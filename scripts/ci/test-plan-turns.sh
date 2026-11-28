@@ -25,6 +25,15 @@ expect() { # <name> <want-rc>
 has() { # <name> <exact line>
 	if printf '%s\n' "$out" | grep -qxF -- "$2"; then ok "$1"; else bad "$1: no line '$2' in: $out"; fi
 }
+block() { # <phase>: that phase's lines, from its header to the next phase or plan line
+	printf '%s\n' "$out" | awk -v p="phase $1:" 'index($0, p) == 1 { on = 1; print; next } /^(phase|plan) / { on = 0 } on'
+}
+in_phase() { # <name> <phase> <exact line>
+	if block "$2" | grep -qxF -- "$3"; then ok "$1"; else bad "$1: no line '$3' in phase $2 of: $out"; fi
+}
+lacks_in_phase() { # <name> <phase> <substring>
+	case "$(block "$2")" in *"$3"*) bad "$1: found '$3' in phase $2 of: $out" ;; *) ok "$1" ;; esac
+}
 lacks() { # <name> <substring>
 	case "$out" in *"$2"*) bad "$1: found '$2' in: $out" ;; *) ok "$1" ;; esac
 }
@@ -45,30 +54,63 @@ has "no window: no Log entry names it" "phase delta: no window: no Log entry nam
 # start entry (same session, before the window), an Edit and a grep that only mention
 # plan-step.sh, another plan's path, and a turn between the windows; one message split over
 # two records counts once; a path that ends a sentence still names the plan.
-has "alpha main and sub-agent turns apart" "  plan turns: main 4, sub-agent 2"
-has "beta main and sub-agent turns apart" "  plan turns: main 3, sub-agent 1"
+in_phase "alpha main and sub-agent turns apart" alpha "  plan turns: main 4, sub-agent 2"
+in_phase "beta main and sub-agent turns apart" beta "  plan turns: main 3, sub-agent 1"
 
 # The three ways a turn counts. In beta, a script's late call after a Poll-only turn belongs
 # to the REPL turn that started the script, which already counts, not to the Poll turn.
-has "alpha: outer call and plan script" "  counted by: outer call 4, Code Mode script 0, plan script 2"
-has "beta: call inside a Code Mode script (repl_ and toolu_cc_ ids)" "  counted by: outer call 1, Code Mode script 2, plan script 1"
+in_phase "alpha: outer call and plan script" alpha "  counted by: outer call 4, Code Mode script 0, plan script 2"
+in_phase "beta: call inside a Code Mode script (repl_ and toolu_cc_ ids)" beta "  counted by: outer call 1, Code Mode script 2, plan script 1"
 
 # Entries the plan gained inside the window, an entry for no phase included.
-has "alpha entries" "  entries: 3 (Log 2, Validation 1), plan turns per entry 2.00"
-has "beta entries" "  entries: 4 (Log 3, Validation 1), plan turns per entry 1.00"
+in_phase "alpha entries" alpha "  entries: 3 (Log 2, Validation 1), plan turns per entry 2.00"
+in_phase "beta entries" beta "  entries: 4 (Log 3, Validation 1), plan turns per entry 1.00"
 
 # Code Mode per session: Poll is left out of the ratio, inner records never count.
-has "alpha session row, Code Mode off" "  session 1: 2026-01-10 claude 2.1.0, Code Mode off: main 4, sub-agent 2"
-has "alpha sub-agent row, Code Mode off" "    sub-agent 1: Code Mode off: 2"
-has "beta session row, Code Mode on" "  session 1: 2026-01-10 claude 2.2.0, Code Mode on: main 3, sub-agent 1"
-has "beta sub-agent row, Code Mode on" "    sub-agent 1: Code Mode on: 1"
+in_phase "alpha session row, Code Mode off" alpha "  session 1: 2026-01-10 claude 2.1.0, Code Mode off: main 4, sub-agent 2"
+in_phase "alpha sub-agent row, Code Mode off" alpha "    sub-agent 1: Code Mode off: 2"
+in_phase "beta session row, Code Mode on" beta "  session 1: 2026-01-10 claude 2.2.0, Code Mode on: main 3, sub-agent 1"
+in_phase "beta sub-agent row, Code Mode on" beta "    sub-agent 1: Code Mode on: 1"
 
 # A plan script run in a session family that never names the plan does not count.
-lacks "no other session family" "session 2:"
+lacks_in_phase "no other session family in alpha" alpha "session 2:"
+lacks_in_phase "no other session family in beta" beta "session 2:"
+
+# beta has a second, later verdict, and a plan turn and an entry after the first one:
+# the window closes at the first verdict, so none of them shows in beta's row.
+in_phase "beta closes at its first verdict, not its last" beta \
+	"phase beta: window 2026-01-10T12:00:00Z to 2026-01-10T13:00:00Z, from the first entry that names it, verdict REQUEST_CHANGES"
+
+# epsilon, session 1: a plan script inside quotes, a here-string or a heredoc read by cat is a
+# mention; a run after an unquoted ';' glued to a word, after a newline, inside "$( )",
+# in bash -c '...' and in a heredoc read by bash counts. A path that goes on past .md
+# (plan.md.bak) does not name the plan. The close stamp is written to the minute and covers
+# a turn 30 s into that minute.
+# Session 2: a replayed in-script call at the head of the file is dropped, not credited to
+# the next REPL turn; one in-script call is marked only by isVirtual, one only by its repl_
+# id; outer calls are exactly half REPL, so Code Mode is off; the same message id in its
+# sub-agent file counts once. Session 3: a main session of REPL calls only that never names
+# the plan still gets its Code Mode label.
+has "epsilon window, closed by a minute-precision stamp" \
+	"phase epsilon: window 2026-01-11T10:00:00Z to 2026-01-11T11:00:00Z, from its start entry, verdict APPROVE"
+in_phase "epsilon main and sub-agent turns apart" epsilon "  plan turns: main 9, sub-agent 1"
+in_phase "epsilon: a plan-script run counts, a mention does not" epsilon \
+	"  counted by: outer call 4, Code Mode script 1, plan script 5"
+in_phase "epsilon entries" epsilon "  entries: 3 (Log 2, Validation 1), plan turns per entry 3.33"
+in_phase "epsilon session 1: runs, not mentions, and the whole close minute" epsilon \
+	"  session 1: 2026-01-11 claude 2.3.0, Code Mode off: main 7, sub-agent 0"
+in_phase "epsilon session 2: replay dropped, both virtual marks, half is off, one id once" epsilon \
+	"  session 2: 2026-01-11 claude 2.4.0, Code Mode off: main 2, sub-agent 0"
+in_phase "epsilon session 3: REPL-only main that never names the plan is Code Mode on" epsilon \
+	"  session 3: 2026-01-11 claude 2.5.0, Code Mode on: main 0, sub-agent 1"
+in_phase "epsilon session 3 sub-agent row" epsilon "    sub-agent 1: Code Mode off: 1"
+lacks_in_phase "epsilon: the copied message id adds no sub-agent row to session 2" epsilon "session 4:"
+has "no window: first verdict before the window opens" \
+	"phase zeta: no window: its first verdict comes before its window opens"
 
 # No session id, transcript file name or project directory in the output.
 leak=""
-for id in fx-session-alpha fx-session-beta fx-session-gamma agent-fx-scout agent-fx-worker \
+for id in fx-session- agent-fx- fx-session-alpha fx-session-beta fx-session-gamma agent-fx-scout agent-fx-worker \
 	-home-fixture-repo -home-fixture-other fx-msg- fx-virt- toolu_fx repl_fx toolu_cc_fx; do
 	case "$out" in *"$id"*) leak="$leak $id" ;; esac
 done
@@ -79,6 +121,8 @@ mkdir -p "$tmp/home"
 run env HOME="$tmp/home" python3 -I "$script" "$fx/plan.md"
 expect "default transcripts directory absent" 0
 case "$out" in *"does not exist"*) ok "absent directory names the reason" ;; *) bad "absent directory reason: $out" ;; esac
+has "absent default named as written" "plan plan: no transcripts: ~/.claude/projects does not exist"
+lacks "absent default prints no home path" "$tmp/home"
 
 # Usage errors.
 run python3 -I "$script"
@@ -87,6 +131,8 @@ run python3 -I "$script" "$tmp/missing.md"
 expect "usage: plan not found" 2
 run python3 -I "$script" "$fx/plan.md" "$fx/transcripts" extra
 expect "usage: too many arguments" 2
+run python3 -I "$script" "$fx/plan.md" "$tmp/no-such-dir"
+expect "usage: given transcripts directory not found" 2
 
 echo "plan-turns: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

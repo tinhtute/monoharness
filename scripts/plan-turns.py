@@ -21,6 +21,11 @@ with its own timestamp inside the window, in which:
   - a call made inside a Code Mode script names the plan path, or
   - a Bash command (outer or inside a script) runs plan-step.sh, baseline.sh
     or plan-slice.sh; a mention (an edit, a grep) does not count.
+A command runs a plan script when one of its simple commands starts with it, past
+assignments, env, time and a shell word. Simple commands split on unquoted ; newline
+&& || | & ( ) $( and backtick, so a run inside $( ), backticks, "$( )" or bash -c '...'
+counts, and a name inside quotes or a here-string is a mention. A heredoc body is a
+mention, unless a shell reads it (bash <<'EOF'), when its lines are commands too.
 The plan path is .monows/plans/active/SLUG.md or .monows/plans/completed/SLUG.md,
 absolute or relative. A turn that only runs a plan script counts when its
 session family (a main session and its sub-agents) names the plan path somewhere.
@@ -31,7 +36,8 @@ earlier non-virtual assistant message in the same file that holds a REPL call,
 so a detached script's late call is not credited to a later Poll or Bash turn,
 and takes that turn's timestamp; one with no such turn (a replay at the head
 of a resumed file) is dropped. Virtual records are never turns of their own. A session is Code Mode
-on when more than half of its outer calls, Poll left out, are REPL.
+on when more than half of its outer calls, Poll left out, are REPL; a session that never
+names the plan or a plan script still gets its label when its family has a plan turn.
 
 Each phase row gives the window, plan turns of main and sub-agent sessions apart,
 which way each turn counted, the Log and Validation entries the plan gained in
@@ -44,18 +50,19 @@ import glob
 import json
 import os
 import re
+import shlex
 import sys
 
-PROJECTS = os.path.expanduser("~/.claude/projects")
+PROJECTS = "~/.claude/projects"
 DASH = chr(0x2014)
 STAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)"
 ENTRY = re.compile(r"^- " + STAMP + r" " + DASH + r" (.+?) " + DASH + r" (.*)$")
 VERDICT = re.compile(r"^verdict: ?([A-Z_]+)")
 PHASE_SLUG = re.compile(r"^\s*-?\s*phase_slug:\s*`?([A-Za-z0-9_.-]+)`?")
 PLAN_SCRIPTS = ("plan-step.sh", "baseline.sh", "plan-slice.sh")
-SEPARATORS = re.compile(r"&&|\|\||[;|&\n()`]|\$\(")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 SHELLS = {"bash", "sh", "zsh", "dash", "command", "exec", "env", "time"}
+SCRIPT_SHELLS = {"bash", "sh", "zsh", "dash"}
 INNER_PREFIXES = ("repl_", "repl-", "toolu_cc_")
 WAYS = ("outer call", "Code Mode script", "plan script")
 
@@ -132,29 +139,135 @@ def window(phase, entries):
             "label0": iso(opening["first"]), "label1": iso(closing["first"])}, None
 
 
-def runs_plan_script(command):
+def first_word(text):
+    words = text.split()
+    while words and (ASSIGN.match(words[0]) or words[0] in ("command", "exec", "env", "time")):
+        words.pop(0)
+    return os.path.basename(words[0]) if words else ""
+
+
+def command_segments(line):
+    """The simple commands of a shell line, split on unquoted ; newline && || | & ( ) $( and backtick.
+    Quoted text stays inside its segment. A heredoc body is dropped, unless a shell reads it
+    (bash <<EOF), when its lines are commands too."""
+    out, cur, stack, heredocs = [], [], [], []
+    dq, i, n = False, 0, len(line)
+
+    def cut():
+        text = "".join(cur).strip()
+        if text:
+            out.append(text)
+        del cur[:]
+
+    while i < n:
+        c = line[i]
+        if c == "\\":
+            cur.append(line[i:i + 2])
+            i += 2
+            continue
+        opener = "$(" if line.startswith("$(", i) else c if c in "(`" else None
+        if c == "`" and stack and stack[-1][0] == "`":
+            opener = None
+        if opener and (not dq or opener != "("):
+            stack.append((")" if opener != "`" else "`", list(cur), dq))
+            cut()
+            dq = False
+            i += len(opener)
+            continue
+        if not dq and stack and c == stack[-1][0]:
+            cut()
+            _, saved, dq = stack.pop()
+            cur[:] = saved + ["_"]
+            i += 1
+            continue
+        if dq:
+            dq = c != '"'
+            cur.append(c)
+            i += 1
+            continue
+        if c == "'":
+            j = line.find("'", i + 1)
+            j = n - 1 if j < 0 else j
+            cur.append(line[i:j + 1])
+            i = j + 1
+        elif c == '"':
+            dq = True
+            cur.append(c)
+            i += 1
+        elif line.startswith("<<", i) and not line.startswith("<<<", i):
+            m = re.compile(r"<<(-?)\s*('([^']*)'|\"([^\"]*)\"|\\?([^\s;&|<>()]+))").match(line, i)
+            if not m:
+                cur.append("<<")
+                i += 2
+                continue
+            delim = next(g for g in m.groups()[2:] if g is not None)
+            heredocs.append((delim, m.group(1) == "-", first_word("".join(cur)) in SCRIPT_SHELLS))
+            i = m.end()
+        elif line.startswith("<<<", i):
+            cur.append("<<<")
+            i += 3
+        elif c in ";\n|&":
+            if c == "&" and cur and cur[-1].endswith((">", "<")):
+                cur.append(c)  # a redirection such as 2>&1, not a separator
+                i += 1
+                continue
+            cut()
+            i += 2 if line.startswith(("&&", "||"), i) else 1
+            if c == "\n" and heredocs:
+                for delim, tabs, to_shell in heredocs:
+                    body = []
+                    while i < n:
+                        j = line.find("\n", i)
+                        j = n if j < 0 else j
+                        text = line[i:j]
+                        i = j + 1
+                        if (text.lstrip("\t") if tabs else text) == delim:
+                            break
+                        body.append(text)
+                    if to_shell:
+                        out.extend(command_segments("\n".join(body)))
+                heredocs = []
+        else:
+            cur.append(c)
+            i += 1
+    cut()
+    return out
+
+
+def runs_plan_script(command, depth=0):
     """True when a simple command in the line runs one of PLAN_SCRIPTS, not when it only names one."""
-    if not isinstance(command, str):
+    if not isinstance(command, str) or depth > 3:
         return False
-    for part in SEPARATORS.split(command):
-        words = part.split()
+    for segment in command_segments(command):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            words = segment.split()
+        shell = False
         while words and (ASSIGN.match(words[0]) or words[0] in SHELLS or words[0].startswith("-")):
-            words.pop(0)
-        if words and os.path.basename(words[0].strip("'\"")) in PLAN_SCRIPTS:
+            word = words.pop(0)
+            shell = shell or word in SCRIPT_SHELLS
+            if shell and re.match(r"^-[a-z]*c[a-z]*$", word) and words:
+                if runs_plan_script(words[0], depth + 1):  # bash -c '...'
+                    return True
+                words = []
+        if words and os.path.basename(words[0]) in PLAN_SCRIPTS:
             return True
     return False
 
 
-def scan_file(path, plan_re, seen):
-    """Turns that touched the plan, outer-call counts, and whether the file names the plan."""
+def scan_file(path, plan_re, seen, full=False):
+    """Turns that touched the plan, outer-call counts, and whether the file names the plan.
+    A file that names neither the plan nor a plan script returns early with counts None,
+    unless full is set."""
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             raw = fh.read()
     except OSError:
         return [], 0, 0, False
     names_plan = bool(plan_re.search(raw))
-    if not names_plan and not any(s in raw for s in PLAN_SCRIPTS):
-        return [], 0, 0, False
+    if not full and not names_plan and not any(s in raw for s in PLAN_SCRIPTS):
+        return [], None, None, False
     turns, order, outer, repl = {}, [], 0, 0
     current = None  # the latest outer turn that holds a REPL call
     counted_ids = set()
@@ -217,12 +330,20 @@ def collect(tdir, slug):
         key = os.path.dirname(os.path.dirname(path)) if is_sub else path[:-len(".jsonl")]
         fam = families.setdefault(key, {"main": None, "subs": [], "names_plan": False})
         hits, outer, repl, names = scan_file(path, plan_re, seen)
-        info = {"hits": hits, "code_mode": bool(outer) and repl / outer > 0.5}
+        info = {"hits": hits, "path": path, "outer": outer, "repl": repl}
         fam["names_plan"] = fam["names_plan"] or names
         if is_sub:
             fam["subs"].append(info)
         else:
             fam["main"] = info
+    for fam in families.values():
+        for info in ([fam["main"]] if fam["main"] else []) + fam["subs"]:
+            if info["outer"] is None and (fam["main"] and fam["main"]["hits"] or any(s["hits"] for s in fam["subs"])):
+                # a session that never names the plan, in a family that touched it: count its calls
+                _, info["outer"], info["repl"], _ = scan_file(info["path"], plan_re, set(), full=True)
+            outer, repl = info.pop("outer") or 0, info.pop("repl") or 0
+            info["code_mode"] = bool(outer) and repl / outer > 0.5
+            del info["path"]
     return list(families.values())
 
 
@@ -283,11 +404,11 @@ def main(argv):
         bad_usage("plan not found: " + plan)
     if len(argv) == 2 and not os.path.isdir(argv[1]):
         bad_usage("transcripts directory not found: " + argv[1])
-    tdir = argv[1] if len(argv) == 2 else PROJECTS
+    tdir = argv[1] if len(argv) == 2 else os.path.expanduser(PROJECTS)
     slug = os.path.basename(plan)
     slug = slug[:-3] if slug.endswith(".md") else slug
     if not os.path.isdir(tdir):
-        print("plan %s: no transcripts: %s does not exist" % (slug, tdir))
+        print("plan %s: no transcripts: %s does not exist" % (slug, PROJECTS))
         return 0
     phases, entries = read_plan(plan)
     if not phases:

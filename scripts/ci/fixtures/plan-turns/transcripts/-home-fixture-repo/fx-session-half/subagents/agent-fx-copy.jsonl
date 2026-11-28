@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-01-11T10:23:00.000Z","sessionId":"fx-session-half","version":"2.4.0","isSidechain":true,"message":{"id":"fx-msg-z06","role":"assistant","model":"fixture-model","content":[{"type":"tool_use","id":"toolu_fx_z06","name":"Read","input":{"file_path":".monows/plans/active/plan.md"}}]}}
