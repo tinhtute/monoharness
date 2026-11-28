@@ -27,9 +27,10 @@ session family (a main session and its sub-agents) names the plan path somewhere
 
 A call made inside a script is a virtual record (isVirtual, or an id starting
 repl_, repl- such as repl-error-, or toolu_cc_). It belongs to the nearest
-earlier non-virtual assistant message in the same file and takes that turn's
-timestamp; one with no such turn (a replay at the head of a resumed file) is
-dropped. Virtual records are never turns of their own. A session is Code Mode
+earlier non-virtual assistant message in the same file that holds a REPL call,
+so a detached script's late call is not credited to a later Poll or Bash turn,
+and takes that turn's timestamp; one with no such turn (a replay at the head
+of a resumed file) is dropped. Virtual records are never turns of their own. A session is Code Mode
 on when more than half of its outer calls, Poll left out, are REPL.
 
 Each phase row gives the window, plan turns of main and sub-agent sessions apart,
@@ -155,7 +156,7 @@ def scan_file(path, plan_re, seen):
     if not names_plan and not any(s in raw for s in PLAN_SCRIPTS):
         return [], 0, 0, False
     turns, order, outer, repl = {}, [], 0, 0
-    current = None
+    current = None  # the latest outer turn that holds a REPL call
     counted_ids = set()
     for line in raw.split("\n"):
         if '"tool_use"' not in line:
@@ -177,23 +178,27 @@ def scan_file(path, plan_re, seen):
                               "version": rec.get("version") or "?", "dup": mid in seen}
                 order.append(mid)
                 seen.add(mid)
-            current = mid
+            if any(b.get("name") == "REPL" for b in blocks):
+                current = mid
         elif current is None:
-            continue  # a replayed call with no outer turn before it
+            continue  # a replayed call with no script turn before it
         for b in blocks:
             bid = str(b.get("id", ""))
             if bid in counted_ids:
                 continue
             counted_ids.add(bid)
             inner = virtual or bid.startswith(INNER_PREFIXES)
+            if inner and current is None:
+                continue
             if not inner and b.get("name") != "Poll":
                 outer += 1
                 repl += b.get("name") == "REPL"
             inp = b.get("input") or {}
+            owner = turns[current] if inner else turns[msg.get("id") or rec.get("uuid")]
             if plan_re.search(json.dumps(inp, ensure_ascii=False)):
-                turns[current]["ways"].add(WAYS[1] if inner else WAYS[0])
+                owner["ways"].add(WAYS[1] if inner else WAYS[0])
             if b.get("name") == "Bash" and isinstance(inp, dict) and runs_plan_script(inp.get("command")):
-                turns[current]["ways"].add(WAYS[2])
+                owner["ways"].add(WAYS[2])
     hits = []
     for mid in order:
         turn = turns[mid]
@@ -204,7 +209,7 @@ def scan_file(path, plan_re, seen):
 
 
 def collect(tdir, slug):
-    plan_re = re.compile(r"\.monows/plans/(?:active|completed)/" + re.escape(slug) + r"\.md(?![A-Za-z0-9_.-])")
+    plan_re = re.compile(r"\.monows/plans/(?:active|completed)/" + re.escape(slug) + r"\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9])")
     families, seen = {}, set()
     mains = sorted(glob.glob(os.path.join(tdir, "*", "*.jsonl")))
     subs = sorted(glob.glob(os.path.join(tdir, "*", "*", "subagents", "*.jsonl")))

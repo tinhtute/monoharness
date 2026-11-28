@@ -44,20 +44,21 @@ has "no window: no Log entry names it" "phase delta: no window: no Log entry nam
 # Main and sub-agent turns apart. alpha leaves out: the turn between the decision and the
 # start entry (same session, before the window), an Edit and a grep that only mention
 # plan-step.sh, another plan's path, and a turn between the windows; one message split over
-# two records counts once.
-has "alpha main and sub-agent turns apart" "  plan turns: main 3, sub-agent 2"
+# two records counts once; a path that ends a sentence still names the plan.
+has "alpha main and sub-agent turns apart" "  plan turns: main 4, sub-agent 2"
 has "beta main and sub-agent turns apart" "  plan turns: main 3, sub-agent 1"
 
-# The three ways a turn counts.
-has "alpha: outer call and plan script" "  counted by: outer call 3, Code Mode script 0, plan script 2"
+# The three ways a turn counts. In beta, a script's late call after a Poll-only turn belongs
+# to the REPL turn that started the script, which already counts, not to the Poll turn.
+has "alpha: outer call and plan script" "  counted by: outer call 4, Code Mode script 0, plan script 2"
 has "beta: call inside a Code Mode script (repl_ and toolu_cc_ ids)" "  counted by: outer call 1, Code Mode script 2, plan script 1"
 
 # Entries the plan gained inside the window, an entry for no phase included.
-has "alpha entries" "  entries: 3 (Log 2, Validation 1), plan turns per entry 1.67"
+has "alpha entries" "  entries: 3 (Log 2, Validation 1), plan turns per entry 2.00"
 has "beta entries" "  entries: 4 (Log 3, Validation 1), plan turns per entry 1.00"
 
 # Code Mode per session: Poll is left out of the ratio, inner records never count.
-has "alpha session row, Code Mode off" "  session 1: 2026-01-10 claude 2.1.0, Code Mode off: main 3, sub-agent 2"
+has "alpha session row, Code Mode off" "  session 1: 2026-01-10 claude 2.1.0, Code Mode off: main 4, sub-agent 2"
 has "alpha sub-agent row, Code Mode off" "    sub-agent 1: Code Mode off: 2"
 has "beta session row, Code Mode on" "  session 1: 2026-01-10 claude 2.2.0, Code Mode on: main 3, sub-agent 1"
 has "beta sub-agent row, Code Mode on" "    sub-agent 1: Code Mode on: 1"
