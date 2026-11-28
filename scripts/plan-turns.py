@@ -24,7 +24,7 @@ with its own timestamp inside the window, in which:
 A command runs a plan script when one of its simple commands starts with it, past
 assignments, env, time and a shell word. Simple commands split on unquoted ; newline
 && || | & ( ) $( and backtick, so a run inside $( ), backticks, "$( )" or bash -c '...'
-counts, and a name inside quotes or a here-string is a mention. A heredoc body is a
+counts, and a name inside quotes, a comment or a here-string is a mention. A heredoc body is a
 mention, unless a shell reads it (bash <<'EOF'), when its lines are commands too.
 The plan path is .monows/plans/active/SLUG.md or .monows/plans/completed/SLUG.md,
 absolute or relative. A turn that only runs a plan script counts when its
@@ -203,6 +203,12 @@ def command_segments(line):
             delim = next(g for g in m.groups()[2:] if g is not None)
             heredocs.append((delim, m.group(1) == "-", first_word("".join(cur)) in SCRIPT_SHELLS))
             i = m.end()
+        elif c == "#" and (not cur or cur[-1][-1:].isspace()):
+            j = line.find("\n", i)  # a comment runs to the end of its line
+            i = n if j < 0 else j
+        elif c == ")":  # unmatched, as after a case pattern
+            cut()
+            i += 1
         elif line.startswith("<<<", i):
             cur.append("<<<")
             i += 3

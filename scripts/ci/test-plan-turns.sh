@@ -83,7 +83,8 @@ in_phase "beta closes at its first verdict, not its last" beta \
 
 # epsilon, session 1: a plan script inside quotes, a here-string or a heredoc read by cat is a
 # mention; a run after an unquoted ';' glued to a word, after a newline, inside "$( )",
-# in bash -c '...' and in a heredoc read by bash counts. A path that goes on past .md
+# in bash -c '...', in a heredoc read by bash, after a comment holding a quote and after a
+# case pattern counts. A path that goes on past .md
 # (plan.md.bak) does not name the plan. The close stamp is written to the minute and covers
 # a turn 30 s into that minute.
 # Session 2: a replayed in-script call at the head of the file is dropped, not credited to
@@ -93,12 +94,12 @@ in_phase "beta closes at its first verdict, not its last" beta \
 # the plan still gets its Code Mode label.
 has "epsilon window, closed by a minute-precision stamp" \
 	"phase epsilon: window 2026-01-11T10:00:00Z to 2026-01-11T11:00:00Z, from its start entry, verdict APPROVE"
-in_phase "epsilon main and sub-agent turns apart" epsilon "  plan turns: main 9, sub-agent 1"
+in_phase "epsilon main and sub-agent turns apart" epsilon "  plan turns: main 11, sub-agent 1"
 in_phase "epsilon: a plan-script run counts, a mention does not" epsilon \
-	"  counted by: outer call 4, Code Mode script 1, plan script 5"
-in_phase "epsilon entries" epsilon "  entries: 3 (Log 2, Validation 1), plan turns per entry 3.33"
+	"  counted by: outer call 4, Code Mode script 1, plan script 7"
+in_phase "epsilon entries" epsilon "  entries: 3 (Log 2, Validation 1), plan turns per entry 4.00"
 in_phase "epsilon session 1: runs, not mentions, and the whole close minute" epsilon \
-	"  session 1: 2026-01-11 claude 2.3.0, Code Mode off: main 7, sub-agent 0"
+	"  session 1: 2026-01-11 claude 2.3.0, Code Mode off: main 9, sub-agent 0"
 in_phase "epsilon session 2: replay dropped, both virtual marks, half is off, one id once" epsilon \
 	"  session 2: 2026-01-11 claude 2.4.0, Code Mode off: main 2, sub-agent 0"
 in_phase "epsilon session 3: REPL-only main that never names the plan is Code Mode on" epsilon \
