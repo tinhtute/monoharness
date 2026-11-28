@@ -24,12 +24,12 @@ with its own timestamp inside the window, in which:
 A command runs a plan script when one of its simple commands starts with it, past
 assignments, env, time, a shell word, the keywords if then else elif do while until
 ! {, nohup, sudo, command, and timeout or gtimeout with its flags and duration;
-bash -n (a syntax check) and command -v or -V (a lookup) run nothing, nor do type,
+bash -n (a syntax check) and command with -v or -V (a lookup) run nothing, nor do type,
 which, test and [. Simple commands split on unquoted ; newline && || | & ( ) $( and
 backtick, so a run inside $( ), backticks, "$( )" or bash -c '...' counts, and a
 name inside quotes, a comment or a here-string is a mention; a ( inside double
-quotes opens no subshell, and << inside $(( )) or an arithmetic (( )) command (where
-a command starts) is a shift, not a heredoc. A heredoc
+quotes opens no subshell, and << inside $(( )), an arithmetic (( )) command (where
+a command starts) or for (( )) is a shift, not a heredoc. A heredoc
 body is a mention, unless a shell reads it (bash <<'EOF'), when its lines are
 commands too.
 The plan path is .monows/plans/active/SLUG.md or .monows/plans/completed/SLUG.md,
@@ -182,7 +182,7 @@ def command_segments(line):
         if opener and (not dq or opener != "("):
             prev = "".join(cur).split()  # (( opens an arithmetic command where a command starts
             arith = (line.startswith("$((", i) if opener == "$(" else opener == "(" and line.startswith("((", i)
-                     and (not prev or prev[-1] in HEADS))
+                     and (not prev or prev[-1] in HEADS or prev[-1] == "for"))
             stack.append((")" if opener != "`" else "`", list(cur), dq, arith))
             cut()
             dq = False
@@ -271,7 +271,8 @@ def runs_plan_script(command, depth=0):
                          or words[0] in TIMEOUTS or words[0].startswith("-")):
             word = words.pop(0)
             shell = shell or word in SCRIPT_SHELLS
-            if word == "command" and words and LOOKUP.match(words[0]):
+            if word == "command" and any(LOOKUP.match(w) for w in words[:next(
+                    (k for k, w in enumerate(words) if not w.startswith("-")), len(words))]):
                 words = []  # command -v names a script, it runs nothing
             elif word in TIMEOUTS:
                 while words and words[0].startswith("-"):

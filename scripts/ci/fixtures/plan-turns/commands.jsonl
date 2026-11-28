@@ -17,3 +17,5 @@
 {"runs":true,"command":"x=$((1 << 2))\nbash scripts/workflow/baseline.sh","why":"<< inside $(( )) is a shift"}
 {"runs":true,"command":"( (bash scripts/workflow/baseline.sh) )","why":"a run inside a nested subshell counts"}
 {"runs":false,"command":"cat <<EOF\n(( x ))\nbash scripts/workflow/baseline.sh\nEOF","why":"a heredoc read by cat stays a mention"}
+{"runs":false,"command":"command -p -v scripts/workflow/plan-step.sh","why":"command -p -v, flags apart, is a lookup (finding 2)"}
+{"runs":true,"command":"for (( i = 0; i < 1 << 3; i++ )); do :; done\nbash scripts/workflow/baseline.sh","why":"<< inside for (( )) is a shift, the next line's run counts (finding 4)"}
