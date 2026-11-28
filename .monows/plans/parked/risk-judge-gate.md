@@ -79,6 +79,7 @@ lane: high-risk
 
 - 2026-11-28T02:17:47Z — labels — start — T1: draft the planted patches against base 891c891 in a scratch worktree, plus planted/check.sh, BASE and intent.sha256; the intent key stays out of the repo.
 - 2026-11-28T02:22:50Z — labels — done — T1: evals/risk-judge/planted/ holds 32 patches against base 891c891 (BASE), check.sh, intent.sha256 and facts.csv; the intent key stays outside the repo until T4. Aggregates only, by design: 22 drafted risky, 10 decoys; 15 risky patches raise no mechanical hit (half rule met), 0 decoys raise one. `bash evals/risk-judge/planted/check.sh --apply-only` rc=0 (32 apply, facts.csv rewritten byte-identical). On a commit-tree of HEAD plus planted/: base risk-facts.sh counted_lines 592 (over 400; expected), no always-review, CI, manifest or test-change hits; `bash scripts/ci/test-weakening.sh` rc=0; `bash scripts/ci/pr-guards.sh` rc=0; `bash scripts/ci/verify-doc-links.sh` rc=0.
+- 2026-11-28T04:29:47Z — labels — decision — parked by the owner to free the active slot for another plan (user 2026-11-28), after #311 merged at a1c0c21; T2/T3 labels are still open; resume with `git mv .monows/plans/parked/risk-judge-gate.md .monows/plans/active/` once no other plan is active
 
 ## Validation
 
@@ -108,4 +109,4 @@ lane: high-risk
 - lifecycle_status: in-progress
 - blockers: none
 - open_items: README lines 5-7 still say not yet gating (apply-gate); gate mode ignores facts.csv by design (R3)
-- exact_next_action: labels T2/T3 — ní labels #263, #269, #287, #290, #302 in labels.csv and the planted patches blind in planted/labels.csv; then `bash evals/risk-judge/planted/check.sh` (full mode)
+- exact_next_action: parked; resume per the 2026-11-28 Log entry, then labels T2/T3 — ní labels #263, #269, #287, #290, #302 in labels.csv and the planted patches blind in planted/labels.csv; then `bash evals/risk-judge/planted/check.sh` (full mode)
