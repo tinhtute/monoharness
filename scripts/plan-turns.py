@@ -22,10 +22,14 @@ with its own timestamp inside the window, in which:
   - a Bash command (outer or inside a script) runs plan-step.sh, baseline.sh
     or plan-slice.sh; a mention (an edit, a grep) does not count.
 A command runs a plan script when one of its simple commands starts with it, past
-assignments, env, time and a shell word. Simple commands split on unquoted ; newline
-&& || | & ( ) $( and backtick, so a run inside $( ), backticks, "$( )" or bash -c '...'
-counts, and a name inside quotes, a comment or a here-string is a mention. A heredoc body is a
-mention, unless a shell reads it (bash <<'EOF'), when its lines are commands too.
+assignments, env, time, a shell word, the keywords if then else elif do while until
+! {, nohup, sudo, and timeout with its flags and duration; bash -n (a syntax check)
+runs nothing. Simple commands split on unquoted ; newline && || | & ( ) $( and
+backtick, so a run inside $( ), backticks, "$( )" or bash -c '...' counts, and a
+name inside quotes, a comment or a here-string is a mention; a ( inside double
+quotes opens no subshell, and << inside $(( )) is a shift, not a heredoc. A heredoc
+body is a mention, unless a shell reads it (bash <<'EOF'), when its lines are
+commands too.
 The plan path is .monows/plans/active/SLUG.md or .monows/plans/completed/SLUG.md,
 absolute or relative. A turn that only runs a plan script counts when its
 session family (a main session and its sub-agents) names the plan path somewhere.
@@ -63,6 +67,9 @@ PLAN_SCRIPTS = ("plan-step.sh", "baseline.sh", "plan-slice.sh")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 SHELLS = {"bash", "sh", "zsh", "dash", "command", "exec", "env", "time"}
 SCRIPT_SHELLS = {"bash", "sh", "zsh", "dash"}
+HEADS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "nohup", "sudo"}
+TIMEOUT_ARG_FLAGS = {"-k", "-s", "--kill-after", "--signal"}
+DURATION = re.compile(r"^[0-9.]+[smhd]?$")
 INNER_PREFIXES = ("repl_", "repl-", "toolu_cc_")
 WAYS = ("outer call", "Code Mode script", "plan script")
 
@@ -169,14 +176,15 @@ def command_segments(line):
         if c == "`" and stack and stack[-1][0] == "`":
             opener = None
         if opener and (not dq or opener != "("):
-            stack.append((")" if opener != "`" else "`", list(cur), dq))
+            arith = opener == "$(" and line.startswith("$((", i)
+            stack.append((")" if opener != "`" else "`", list(cur), dq, arith))
             cut()
             dq = False
             i += len(opener)
             continue
         if not dq and stack and c == stack[-1][0]:
             cut()
-            _, saved, dq = stack.pop()
+            _, saved, dq, _ = stack.pop()
             cur[:] = saved + ["_"]
             i += 1
             continue
@@ -194,6 +202,9 @@ def command_segments(line):
             dq = True
             cur.append(c)
             i += 1
+        elif line.startswith("<<", i) and not line.startswith("<<<", i) and any(s[3] for s in stack):
+            cur.append("<<")  # a shift inside $(( )), not a heredoc
+            i += 2
         elif line.startswith("<<", i) and not line.startswith("<<<", i):
             m = re.compile(r"<<(-?)\s*('([^']*)'|\"([^\"]*)\"|\\?([^\s;&|<>()]+))").match(line, i)
             if not m:
@@ -242,7 +253,7 @@ def command_segments(line):
 
 def runs_plan_script(command, depth=0):
     """True when a simple command in the line runs one of PLAN_SCRIPTS, not when it only names one."""
-    if not isinstance(command, str) or depth > 3:
+    if not isinstance(command, str) or depth > 3 or not any(s in command for s in PLAN_SCRIPTS):
         return False
     for segment in command_segments(command):
         try:
@@ -250,10 +261,19 @@ def runs_plan_script(command, depth=0):
         except ValueError:
             words = segment.split()
         shell = False
-        while words and (ASSIGN.match(words[0]) or words[0] in SHELLS or words[0].startswith("-")):
+        while words and (ASSIGN.match(words[0]) or words[0] in SHELLS or words[0] in HEADS
+                         or words[0] == "timeout" or words[0].startswith("-")):
             word = words.pop(0)
             shell = shell or word in SCRIPT_SHELLS
-            if shell and re.match(r"^-[a-z]*c[a-z]*$", word) and words:
+            if word == "timeout":
+                while words and words[0].startswith("-"):
+                    if words.pop(0) in TIMEOUT_ARG_FLAGS and words:
+                        words.pop(0)
+                if words and DURATION.match(words[0]):
+                    words.pop(0)
+            elif shell and re.match(r"^-[a-z]*n[a-z]*$", word):
+                words = []  # bash -n checks syntax, it runs nothing
+            elif shell and re.match(r"^-[a-z]*c[a-z]*$", word) and words:
                 if runs_plan_script(words[0], depth + 1):  # bash -c '...'
                     return True
                 words = []
