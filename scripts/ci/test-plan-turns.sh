@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Fixture tests for scripts/plan-turns.py over hand-made transcripts.
+# Run: bash scripts/ci/test-plan-turns.sh
+# Needs only bash (3.2 or later) and python3 with its standard library; no network.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+script="$here/scripts/plan-turns.py"
+fx="$here/scripts/ci/fixtures/plan-turns"
+
+tmp=$(mktemp -d)
+cleanup() { if command -v trash >/dev/null 2>&1; then trash "$tmp" 2>/dev/null || true; else rm -rf "${tmp:?}"; fi; }
+trap cleanup EXIT
+
+pass=0
+fail=0
+ok() { pass=$((pass + 1)); echo "  ok  - $1"; }
+bad() { fail=$((fail + 1)); echo "  FAIL - $1"; }
+
+out=""
+rc=0
+run() { rc=0; out=$("$@" 2>&1) || rc=$?; }
+expect() { # <name> <want-rc>
+	if [ "$rc" -eq "$2" ]; then ok "$1 (rc=$rc)"; else bad "$1: want rc=$2, got rc=$rc: $out"; fi
+}
+has() { # <name> <exact line>
+	if printf '%s\n' "$out" | grep -qxF -- "$2"; then ok "$1"; else bad "$1: no line '$2' in: $out"; fi
+}
+lacks() { # <name> <substring>
+	case "$out" in *"$2"*) bad "$1: found '$2' in: $out" ;; *) ok "$1" ;; esac
+}
+
+run python3 -I "$script" "$fx/plan.md" "$fx/transcripts"
+expect "fixture run" 0
+
+# Windows: alpha opens at its start entry although a decision entry names it earlier;
+# beta has no start entry and opens at the first entry that names it.
+has "window from a start entry, past an earlier decision entry" \
+	"phase alpha: window 2026-01-10T10:00:00Z to 2026-01-10T11:00:00Z, from its start entry, verdict APPROVE"
+has "window from the first entry that names the phase" \
+	"phase beta: window 2026-01-10T12:00:00Z to 2026-01-10T13:00:00Z, from the first entry that names it, verdict REQUEST_CHANGES"
+has "no window: no verdict yet" "phase gamma: no window: no verdict yet"
+has "no window: no Log entry names it" "phase delta: no window: no Log entry names it"
+
+# Main and sub-agent turns apart. alpha leaves out: the turn between the decision and the
+# start entry (same session, before the window), an Edit and a grep that only mention
+# plan-step.sh, another plan's path, and a turn between the windows; one message split over
+# two records counts once.
+has "alpha main and sub-agent turns apart" "  plan turns: main 3, sub-agent 2"
+has "beta main and sub-agent turns apart" "  plan turns: main 3, sub-agent 1"
+
+# The three ways a turn counts.
+has "alpha: outer call and plan script" "  counted by: outer call 3, Code Mode script 0, plan script 2"
+has "beta: call inside a Code Mode script (repl_ and toolu_cc_ ids)" "  counted by: outer call 1, Code Mode script 2, plan script 1"
+
+# Entries the plan gained inside the window, an entry for no phase included.
+has "alpha entries" "  entries: 3 (Log 2, Validation 1), plan turns per entry 1.67"
+has "beta entries" "  entries: 4 (Log 3, Validation 1), plan turns per entry 1.00"
+
+# Code Mode per session: Poll is left out of the ratio, inner records never count.
+has "alpha session row, Code Mode off" "  session 1: 2026-01-10 claude 2.1.0, Code Mode off: main 3, sub-agent 2"
+has "alpha sub-agent row, Code Mode off" "    sub-agent 1: Code Mode off: 2"
+has "beta session row, Code Mode on" "  session 1: 2026-01-10 claude 2.2.0, Code Mode on: main 3, sub-agent 1"
+has "beta sub-agent row, Code Mode on" "    sub-agent 1: Code Mode on: 1"
+
+# A plan script run in a session family that never names the plan does not count.
+lacks "no other session family" "session 2:"
+
+# No session id, transcript file name or project directory in the output.
+leak=""
+for id in fx-session-alpha fx-session-beta fx-session-gamma agent-fx-scout agent-fx-worker \
+	-home-fixture-repo -home-fixture-other fx-msg- fx-virt- toolu_fx repl_fx toolu_cc_fx; do
+	case "$out" in *"$id"*) leak="$leak $id" ;; esac
+done
+if [ -z "$leak" ]; then ok "no session id in the output"; else bad "output names:$leak"; fi
+
+# Default transcripts directory absent: exit 0 and name the reason.
+mkdir -p "$tmp/home"
+run env HOME="$tmp/home" python3 -I "$script" "$fx/plan.md"
+expect "default transcripts directory absent" 0
+case "$out" in *"does not exist"*) ok "absent directory names the reason" ;; *) bad "absent directory reason: $out" ;; esac
+
+# Usage errors.
+run python3 -I "$script"
+expect "usage: no plan" 2
+run python3 -I "$script" "$tmp/missing.md"
+expect "usage: plan not found" 2
+run python3 -I "$script" "$fx/plan.md" "$fx/transcripts" extra
+expect "usage: too many arguments" 2
+
+echo "plan-turns: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]
