@@ -23,11 +23,13 @@ with its own timestamp inside the window, in which:
     or plan-slice.sh; a mention (an edit, a grep) does not count.
 A command runs a plan script when one of its simple commands starts with it, past
 assignments, env, time, a shell word, the keywords if then else elif do while until
-! {, nohup, sudo, and timeout with its flags and duration; bash -n (a syntax check)
-runs nothing. Simple commands split on unquoted ; newline && || | & ( ) $( and
+! {, nohup, sudo, command, and timeout or gtimeout with its flags and duration;
+bash -n (a syntax check) and command -v or -V (a lookup) run nothing, nor do type,
+which, test and [. Simple commands split on unquoted ; newline && || | & ( ) $( and
 backtick, so a run inside $( ), backticks, "$( )" or bash -c '...' counts, and a
 name inside quotes, a comment or a here-string is a mention; a ( inside double
-quotes opens no subshell, and << inside $(( )) is a shift, not a heredoc. A heredoc
+quotes opens no subshell, and << inside $(( )) or an arithmetic (( )) command (where
+a command starts) is a shift, not a heredoc. A heredoc
 body is a mention, unless a shell reads it (bash <<'EOF'), when its lines are
 commands too.
 The plan path is .monows/plans/active/SLUG.md or .monows/plans/completed/SLUG.md,
@@ -68,7 +70,9 @@ ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 SHELLS = {"bash", "sh", "zsh", "dash", "command", "exec", "env", "time"}
 SCRIPT_SHELLS = {"bash", "sh", "zsh", "dash"}
 HEADS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "nohup", "sudo"}
+TIMEOUTS = {"timeout", "gtimeout"}
 TIMEOUT_ARG_FLAGS = {"-k", "-s", "--kill-after", "--signal"}
+LOOKUP = re.compile(r"^-[pvV]*[vV][pvV]*$")  # command -v / -V: a lookup, not a run
 DURATION = re.compile(r"^[0-9.]+[smhd]?$")
 INNER_PREFIXES = ("repl_", "repl-", "toolu_cc_")
 WAYS = ("outer call", "Code Mode script", "plan script")
@@ -176,7 +180,9 @@ def command_segments(line):
         if c == "`" and stack and stack[-1][0] == "`":
             opener = None
         if opener and (not dq or opener != "("):
-            arith = opener == "$(" and line.startswith("$((", i)
+            prev = "".join(cur).split()  # (( opens an arithmetic command where a command starts
+            arith = (line.startswith("$((", i) if opener == "$(" else opener == "(" and line.startswith("((", i)
+                     and (not prev or prev[-1] in HEADS))
             stack.append((")" if opener != "`" else "`", list(cur), dq, arith))
             cut()
             dq = False
@@ -203,7 +209,7 @@ def command_segments(line):
             cur.append(c)
             i += 1
         elif line.startswith("<<", i) and not line.startswith("<<<", i) and any(s[3] for s in stack):
-            cur.append("<<")  # a shift inside $(( )), not a heredoc
+            cur.append("<<")  # a shift inside $(( )) or (( )), not a heredoc
             i += 2
         elif line.startswith("<<", i) and not line.startswith("<<<", i):
             m = re.compile(r"<<(-?)\s*('([^']*)'|\"([^\"]*)\"|\\?([^\s;&|<>()]+))").match(line, i)
@@ -262,10 +268,12 @@ def runs_plan_script(command, depth=0):
             words = segment.split()
         shell = False
         while words and (ASSIGN.match(words[0]) or words[0] in SHELLS or words[0] in HEADS
-                         or words[0] == "timeout" or words[0].startswith("-")):
+                         or words[0] in TIMEOUTS or words[0].startswith("-")):
             word = words.pop(0)
             shell = shell or word in SCRIPT_SHELLS
-            if word == "timeout":
+            if word == "command" and words and LOOKUP.match(words[0]):
+                words = []  # command -v names a script, it runs nothing
+            elif word in TIMEOUTS:
                 while words and words[0].startswith("-"):
                     if words.pop(0) in TIMEOUT_ARG_FLAGS and words:
                         words.pop(0)
