@@ -21,6 +21,9 @@ on:
       - "scripts/ci/test-weakening.sh"
       - "scripts/ci/risk-verdict.sh"
       - "scripts/ci/test-risk-verdict.sh"
+      - "scripts/plan-turns.py"
+      - "scripts/ci/test-plan-turns.sh"
+      - "scripts/ci/fixtures/plan-turns/**"
       - "models.json"
       - "scripts/ci/fixtures/skill-scripts/**"
       - "evals/risk-judge/**"
@@ -79,3 +82,12 @@ jobs:
 
       - name: Risk-judge eval report tests
         run: python3 -I -B evals/risk-judge/test_report.py
+
+  plan-turns:
+    # plan-io-turns measure/T2: fixture test for the plan-turns measuring script.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Plan turns fixtures
+        run: bash scripts/ci/test-plan-turns.sh

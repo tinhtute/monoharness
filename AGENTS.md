@@ -51,6 +51,9 @@ bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && p
 # [CI] Risk-judge eval report tests — .github/workflows/skills-ci.yml, job `risk-facts`
 python3 -I -B evals/risk-judge/test_report.py
 
+# [CI] plan-turns measuring script fixtures — .github/workflows/skills-ci.yml, job `plan-turns`
+bash scripts/ci/test-plan-turns.sh
+
 # [CI] Test-weakening gate (PRs only; the `allow-test-weakening` label overrides) — .github/workflows/test-weakening.yml, job `test-weakening`
 bash scripts/ci/test-weakening.sh origin/master HEAD
 
