@@ -204,6 +204,7 @@ psrepo() { # a fresh repo whose one active plan is the committed fixture plan
 	rm -rf "${tmp:?}/ps"
 	mkdir -p "$tmp/ps/.monows/plans/active"
 	cp "$psfx/plan.md" "$psp"
+	chmod u+w "$psp" # a read-only checkout carries 0444 into the copy
 	git -C "$tmp/ps" init -q
 	git -C "$tmp/ps" config user.email fixture@example.invalid
 	git -C "$tmp/ps" config user.name fixture
@@ -337,6 +338,189 @@ expect "plan-step precondition: two active plans and no PLAN argument" 1
 case "$out" in *"found 2"*) ok "plan-step names the active plan count" ;; *) bad "plan-step two-plan output: $out" ;; esac
 pstep start gamma "$psp"
 expect "plan-step start: an explicit PLAN argument" 0
+
+# fix round 1: every precondition and read-back check has a case that goes red without it
+psvariant() { # <awk program>: the repo's plan becomes the fixture rewritten by awk
+	psrepo
+	awk "$1" "$psfx/plan.md" > "$psp"
+}
+pschecked() { # beta through start, done and an APPROVED gate; extra args go to the gate
+	pstep start beta
+	pstep "done" beta --entry "$tmp/ps-done.txt"
+	pstep gate beta --entry "$psfx/gate-approved.md" "$@"
+	expect "plan-step setup: beta reaches checked" 0
+}
+psunchanged() { # <label> <before-file>
+	if cmp -s "$2" "$psp"; then ok "plan-step $1 leaves the plan unchanged"; else bad "plan-step $1 changed the plan"; fi
+}
+psmsg() { # <label> <pattern>
+	case "$out" in *"$2"*) ok "plan-step $1 names the cause" ;; *) bad "plan-step $1 output: $out" ;; esac
+}
+
+psrepo
+pstep "done" beta --entry "$tmp/ps-done.txt"
+expect "plan-step precondition: done on a planned phase" 1
+psmsg "done on a planned phase" "phase beta is 'planned', done needs in-progress"
+psunchanged "done on a planned phase" "$psfx/plan.md"
+
+pstep gate beta --entry "$psfx/gate-approved.md"
+expect "plan-step precondition: gate on a planned phase" 1
+psmsg "gate on a planned phase" "phase beta is 'planned', gate needs in-progress"
+psunchanged "gate on a planned phase" "$psfx/plan.md"
+
+psrepo
+pschecked --blockers none
+cp "$psp" "$tmp/ps-before.md"
+pstep start beta
+expect "plan-step precondition: start on a checked phase" 1
+psmsg "start on a checked phase" "phase beta is 'checked', start needs planned or in-progress"
+psunchanged "start on a checked phase" "$tmp/ps-before.md"
+pstep close beta
+expect "plan-step setup: beta closed" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep start beta
+expect "plan-step precondition: start on a done phase" 1
+psmsg "start on a done phase" "phase beta is 'done', start needs planned or in-progress"
+psunchanged "start on a done phase" "$tmp/ps-before.md"
+
+psvariant '!/baseline:/ && !/alpha\/T1 — done/'
+pstep start beta
+expect "plan-step setup: start beta on a plan with no baseline line" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep "done" beta --entry "$tmp/ps-done.txt"
+expect "plan-step precondition: the first done with no baseline line" 1
+psmsg "first done with no baseline" "first done needs a baseline"
+psunchanged "first done with no baseline" "$tmp/ps-before.md"
+
+# gamma without its depends_on: start refuses while another phase is open,
+# and close refuses while an earlier phase is not done
+psindep='/^- phase_slug: .gamma.$/ {g = 1} g && /depends_on:/ {sub(/depends_on: .*/, "depends_on: none"); g = 0} {print}'
+psvariant "$psindep"
+pstep start beta
+expect "plan-step setup: start beta with gamma independent" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep start gamma
+expect "plan-step precondition: start gamma while beta is in-progress" 1
+psmsg "start while another phase is in-progress" "another phase is open: beta(in-progress)"
+psunchanged "start while another phase is in-progress" "$tmp/ps-before.md"
+pstep "done" beta --entry "$tmp/ps-done.txt"
+pstep gate beta --entry "$psfx/gate-approved.md"
+expect "plan-step setup: beta checked with gamma independent" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep start gamma
+expect "plan-step precondition: start gamma while beta is checked" 1
+psmsg "start while another phase is checked" "another phase is open: beta(checked)"
+psunchanged "start while another phase is checked" "$tmp/ps-before.md"
+
+psvariant "$psindep"
+# shellcheck disable=SC2016 # literal backticks
+sed 's/phase .beta./phase `gamma`/' "$psfx/gate-approved.md" > "$tmp/ps-gamma.md"
+pstep start gamma
+pstep "done" gamma --entry "$tmp/ps-done.txt"
+pstep gate gamma --entry "$tmp/ps-gamma.md"
+expect "plan-step setup: gamma checked while beta is planned" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep close gamma
+expect "plan-step precondition: close gamma while the earlier beta is not done" 1
+psmsg "close with an earlier phase open" "earlier phases not done: beta"
+psunchanged "close with an earlier phase open" "$tmp/ps-before.md"
+
+# close refuses when the phase's latest verdict is REQUEST_CHANGES, or a blocker is open
+psrepo
+pschecked --blockers none
+# shellcheck disable=SC2016 # literal backticks
+{ printf '%s\n' '- 2026-01-02T00:00:00Z — phase `beta` — verdict: REQUEST_CHANGES — mode: gate'; sed '1d' "$psfx/gate-request-changes.md"; } > "$tmp/ps-rc.md"
+awk -v f="$tmp/ps-rc.md" 'function add(  l) { print ""; while ((getline l < f) > 0) print l; close(f) }
+	/^## / { if (inv) add(); inv = ($0 == "## Validation") } { print } END { if (inv) add() }' "$psp" > "$tmp/ps-edit.md" && cat "$tmp/ps-edit.md" > "$psp"
+cp "$psp" "$tmp/ps-before.md"
+pstep close beta
+expect "plan-step precondition: close when the phase's latest verdict is REQUEST_CHANGES" 1
+psmsg "close after a later REQUEST_CHANGES" "precondition: the latest Validation entry for phase beta is 'REQUEST_CHANGES'"
+psunchanged "close after a later REQUEST_CHANGES" "$tmp/ps-before.md"
+
+psrepo
+pschecked --blockers "1. open thing"
+cp "$psp" "$tmp/ps-before.md"
+pstep close beta
+expect "plan-step precondition: close while Current State blockers is not none" 1
+psmsg "close with an open blocker" "blockers is '1. open thing', close needs none"
+psunchanged "close with an open blocker" "$tmp/ps-before.md"
+
+# a slug that is a prefix of another: beta2 comes first and stays as it is
+# shellcheck disable=SC2016 # literal backticks
+psvariant '/^- phase_slug: .beta.$/ { print "- phase_slug: `beta2`"; print "  status: done"; print "  - goal: R1 | depends_on: none" } {print}'
+pstep start beta
+expect "plan-step start: beta next to the prefix-sharing beta2" 0
+case "$out" in *"phase beta2: done"*"phase beta: in-progress"*) ok "plan-step start leaves beta2 alone" ;; *) bad "plan-step prefix slug output: $out" ;; esac
+
+# the stamp is UTC whatever TZ says (a POSIX TZ string, no tzdata needed)
+psrepo
+psu1=$(date -u +%Y-%m-%dT%H)
+# shellcheck disable=SC2016 # expanded by the inner bash
+run env TZ=PST-14 bash -c 'd=$1; shift; cd "$d" && exec bash "$@"' _ "$tmp/ps" "$step" start beta
+psu2=$(date -u +%Y-%m-%dT%H)
+expect "plan-step start under TZ=PST-14" 0
+psstamp=$(pslast | cut -c3-15)
+if [ "$psstamp" = "$psu1" ] || [ "$psstamp" = "$psu2" ]; then ok "plan-step stamps in UTC under TZ=PST-14"; else bad "plan-step stamp $psstamp is not the UTC hour $psu1"; fi
+
+# a gate entry with CRLF and trailing blanks is normalized, then read back
+psrepo
+pstep start beta
+pstep "done" beta --entry "$tmp/ps-done.txt"
+awk '{ printf "%s  \r\n", $0 }' "$psfx/gate-approved.md" > "$tmp/ps-crlf.md"
+pstep gate beta --entry "$tmp/ps-crlf.md" --blockers none
+expect "plan-step gate: an entry with CRLF and trailing blanks" 0
+if pssec "$psp" "## Validation" | grep -q '[[:space:]]$'; then bad "plan-step gate wrote a CR or trailing blank"; else ok "plan-step gate strips CRs and trailing blanks from the entry"; fi
+if psvtail | grep -q "^- $tsre — phase \`beta\` — verdict: APPROVED — mode: gate\$"; then ok "plan-step gate writes the normalized first line"; else bad "plan-step gate CRLF first line: $(psvtail)"; fi
+
+# a read-only plan is refused with its cause
+if [ "$(id -u)" -ne 0 ]; then
+	psrepo
+	chmod a-w "$psp"
+	pstep start beta
+	expect "plan-step precondition: a read-only plan" 1
+	psmsg "read-only plan" "is not writable"
+	psunchanged "read-only plan" "$psfx/plan.md"
+	chmod u+w "$psp"
+fi
+
+# fault injection: an awk that corrupts only the rewrite pass. The read-back must
+# catch a changed Validation tail and a lost line outside the owned ones.
+mkdir -p "$tmp/psawk"
+cat > "$tmp/psawk/awk" <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+	case "$a" in *'ENVIRON["VALE"]'*)
+		case "$PSAWK" in
+			corrupt) "$PSAWK_REAL" "$@" | sed 's/stubmarker/stubmarkeX/' ;;
+			drop) "$PSAWK_REAL" "$@" | sed '$d' ;;
+		esac
+		exit ;;
+	esac
+done
+exec "$PSAWK_REAL" "$@"
+EOF
+chmod +x "$tmp/psawk/awk"
+psawk() { # <mode> <plan-step args...>
+	local m=$1; shift
+	# shellcheck disable=SC2016 # expanded by the inner bash
+	run env PATH="$tmp/psawk:$PATH" PSAWK="$m" PSAWK_REAL="$(command -v awk)" \
+		bash -c 'd=$1; shift; cd "$d" && exec bash "$@"' _ "$tmp/ps" "$step" "$@"
+}
+psrepo
+pstep start beta
+pstep "done" beta --entry "$tmp/ps-done.txt"
+{ cat "$psfx/gate-approved.md"; printf '%s\n' '  - note: stubmarker'; } > "$tmp/ps-mark.md"
+cp "$psp" "$tmp/ps-before.md"
+psawk corrupt gate beta --entry "$tmp/ps-mark.md"
+expect "plan-step read-back: a Validation tail that differs from the entry written" 1
+psmsg "Validation tail mismatch" "read-back: the ## Validation tail is not the entry written"
+psunchanged "Validation tail mismatch" "$tmp/ps-before.md"
+cat "$tmp/ps-before.md" > "$psp"
+psawk drop gate beta --entry "$tmp/ps-mark.md"
+expect "plan-step read-back: a line lost outside the owned ones" 1
+psmsg "lost line" "lines, expected"
+psunchanged "lost line" "$tmp/ps-before.md"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

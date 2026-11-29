@@ -4,8 +4,8 @@
 # Usage:
 #   plan-step.sh <start|done|gate|close> <phase-slug> [options] [PLAN]
 #
-#   start   the phase must be planned (or in-progress, a resume) and every
-#           depends_on phase done; sets the phase status: and Current State
+#   start   the phase must be planned (or in-progress, a resume), every
+#           depends_on phase done and no other phase in-progress or checked; sets the phase status: and Current State
 #           (active_phase, lifecycle_status) to in-progress and appends one
 #           start entry to ## Log.
 #   done    the phase must be in-progress in both places; appends one done
@@ -17,7 +17,8 @@
 #           lifecycle_status to checked; REQUEST_CHANGES keeps in-progress and
 #           needs --blockers.
 #   close   the phase must be checked in both places, every earlier phase
-#           done and the phase's latest Validation entry approving; sets the
+#           done, the phase's latest Validation entry approving and Current
+#           State blockers none; sets the
 #           phase and lifecycle_status to done; appends nothing. Moving the
 #           plan to completed/, the absorb entry and compaction stay manual.
 #
@@ -27,7 +28,8 @@
 #                      after "<phase>[/<task>] — done — "; gate: required
 #                      Validation entry, first line "- [<UTC> — ]phase
 #                      `<slug>` — verdict: <VERDICT> — mode: ...", every
-#                      further line indented; close: not accepted.
+#                      further line indented; close: not accepted. CRs and
+#                      trailing blanks are stripped from every line.
 #   --task ID          done only: the task id, written as <phase>/<ID>.
 #   --blockers TEXT    sets the Current State blockers: line
 #   --open-items TEXT  sets the Current State open_items: line
@@ -38,8 +40,9 @@
 # The script writes only the phase status: line, existing Current State
 # lines, and one append to ## Log or ## Validation, through a temp file and
 # one rename. It reads the result back and compares the phase status with
-# Current State (gate and close: also with the Validation tail) before and
-# after the rename. Every run prints the ## Current State and Next Action
+# Current State (gate and close: also with the Validation tail) and the line
+# count with the original plus the append, before and after the rename. A
+# plan that is not writable fails the precondition. Every run prints the ## Current State and Next Action
 # block and one "phase <slug>: <status>" line per phase; close also prints
 # "active_plans: N", the non-empty *.md files beside PLAN.
 #
@@ -51,7 +54,7 @@ set -u
 LC_ALL=C
 export LC_ALL
 
-usage() { sed -n '3,48p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,51p' "$0" | sed 's/^# \{0,1\}//'; }
 die_usage() { echo "plan-step: $1" >&2; echo "run plan-step.sh --help for usage" >&2; exit 2; }
 one_line() { case "$2" in *"
 "*) die_usage "$1 must be one line" ;; esac; }
@@ -111,8 +114,9 @@ if [ -n "$entry_src" ]; then
     [ -f "$entry_src" ] || die_usage "no entry file: $entry_src"
     entry=$(cat "$entry_src") || die_usage "cannot read $entry_src"
   fi
-  # drop leading blank lines; $(...) already dropped the trailing ones
-  entry=$(printf '%s\n' "$entry" | awk 'NF { on = 1 } on')
+  # strip CRs and trailing blanks from every line, then drop leading blank
+  # lines; $(...) already dropped the trailing ones
+  entry=$(printf '%s\n' "$entry" | sed 's/[[:space:]]*$//' | awk 'NF { on = 1 } on')
   [ -n "$entry" ] || die_usage "the entry is empty"
 fi
 
@@ -251,6 +255,7 @@ if [ -z "$plan" ]; then
   [ "$n" -eq 1 ] || { plan=""; fail "expected one non-empty active plan, found $n; pass PLAN"; }
 fi
 if [ ! -f "$plan" ] || [ ! -r "$plan" ]; then p=$plan; plan=""; fail "no readable plan at $p"; fi
+[ -w "$plan" ] || fail "precondition: the plan $plan is not writable (check its mode)"
 
 rec=$(parse "$plan")
 q_has_phase "$phase" || fail "precondition: no phase_slug '$phase' under ## Phases and Verification"
@@ -266,6 +271,8 @@ need_in_progress() {
 case "$cmd" in
   start)
     case "$st" in planned|in-progress) ;; *) fail "precondition: phase $phase is '$st', start needs planned or in-progress" ;; esac
+    others=$(printf '%s\n' "$rec" | awk -F '\t' -v s="$phase" '$1 == "P" && $2 != s && ($3 == "in-progress" || $3 == "checked") { printf "%s%s(%s)", sep, $2, $3; sep = " " }')
+    [ -z "$others" ] || fail "precondition: another phase is open: $others; close it before starting $phase"
     for d in $(q_deps "$phase"); do
       ds=$(q_status "$d")
       [ "$ds" = "done" ] || fail "precondition: depends_on phase $d is '${ds:-missing}', not done"
@@ -291,6 +298,8 @@ case "$cmd" in
     [ -z "$open" ] || fail "precondition: earlier phases not done: $open"
     lv=$(q_latest_verdict "$phase")
     case "$lv" in APPROVED|APPROVE_WITH_REQUESTS) ;; *) fail "precondition: the latest Validation entry for phase $phase is '${lv:-none}', close needs APPROVED or APPROVE_WITH_REQUESTS" ;; esac
+    bl=$(q_cs blockers)
+    [ "$bl" = none ] || fail "precondition: Current State blockers is '$bl', close needs none"
     exp_st="done" ;;
 esac
 
@@ -332,6 +341,7 @@ verify() { # <plan-file>; prints one line per mismatch, rc 1 on any
   [ "$set_b" = 0 ] || { got=$(q_cs_raw blockers); [ "$got" = "$val_b" ] || { echo "read-back: blockers is '$got'"; bad=1; }; }
   [ "$set_o" = 0 ] || { got=$(q_cs_raw open_items); [ "$got" = "$val_o" ] || { echo "read-back: open_items is '$got'"; bad=1; }; }
   [ "$set_n" = 0 ] || { got=$(q_cs_raw exact_next_action); [ "$got" = "$val_n" ] || { echo "read-back: exact_next_action is '$got'"; bad=1; }; }
+  got=$(awk 'END { print NR }' "$1"); [ "$got" = "$exp_n" ] || { echo "read-back: the plan has $got lines, expected $exp_n (a line outside the owned ones was added or lost)"; bad=1; }
   if [ -n "$loge" ]; then got=$(q_last_log); [ "$got" = "$loge" ] || { echo "read-back: the last ## Log entry is not the one written"; bad=1; }; fi
   if [ "$cmd" = gate ]; then
     got=$(last_validation "$1"); [ "$got" = "$vale" ] || { echo "read-back: the ## Validation tail is not the entry written"; bad=1; }
@@ -346,6 +356,10 @@ verify() { # <plan-file>; prints one line per mismatch, rc 1 on any
   return $bad
 }
 
+# the line count the write must produce: the original plus the one append
+exp_n=$(awk 'END { print NR }' "$plan")
+[ -z "$loge" ] || exp_n=$((exp_n + 1))
+[ -z "$vale" ] || exp_n=$((exp_n + 1 + $(printf '%s\n' "$vale" | awk 'END { print NR }')))
 tmp=$(mktemp "$(dirname "$plan")/.plan-step.XXXXXX") || fail "cannot create a temp file beside $plan"
 trap 'rm -f "$tmp"' EXIT
 if ! { cp -p "$plan" "$tmp" && rewrite "$plan" > "$tmp"; }; then fail "cannot write the temp file $tmp"; fi
