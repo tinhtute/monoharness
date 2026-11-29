@@ -1,11 +1,11 @@
 # Plan I/O turns
 
-Research note for the plan `plan-io-turns`. The question: the harness felt slow where a session updates one plan file step by step, so where does that time go? The method was a transcript measurement on one machine on 2026-11-28, a read of the step text and its pins, and the skills CLI docs. Measured session lines follow in the last section, added on 2026-11-29.
+Research note for the plan `plan-io-turns`. The question: the harness felt slow where a session updates one plan file step by step, so where does that time go? The method was a transcript measurement on one machine on 2026-11-28, a read of the step text and its pins, and the skills CLI docs. Measured session lines follow in the last section, added on 2026-11-29. Sections 1 to 7 describe the step text as it stood at `a1c0c21`, before this plan's `wording` phase landed; a bullet that describes the text after that phase says so.
 
 ## 1. Summary
 
 - **The cost is turn count, not file size.** A plan turn re-reads about 100k context tokens and takes about 17 s whatever the edit size. Plan turns are at most 21% of generation time and output tokens, an upper bound.
-- **The step text asks for many calls.** Taken one call per read and write, one phase costs about 13 plan reads and 11 plan writes. No pinned rule forbids one call that reads several sections or one write that sets several fields.
+- **The step text before the `wording` phase asked for many calls.** Taken one call per read and write, one phase costs about 13 plan reads and 11 plan writes. No pinned rule forbids one call that reads several sections or one write that sets several fields.
 - **Code Mode already batches plan calls, but its effect per transition is unproven.** It makes 2.46 plan operations per plan turn against 1.05 with it off. The per-transition unit is not yet a reliable comparison.
 - **A script reaches a consumer only inside the skill that owns it.** `npx skills add` copies a skill's `scripts/` with it, and nothing else ships a script.
 - **A cross-skill lookup can rely on the skill layout.** Every skill sits at `<root>/<name>/`, so `check` and `handoff` can test for the work skill's script beside them and fall back to a hand-made write.
@@ -27,7 +27,7 @@ Sources: transcript measurement on this machine, 2026-11-28 (a scratch script; `
 
 ## 3. What each step asks for and what is pinned
 
-Sources: `cli/src/embedded.rs` lines 277 to 338, 365 to 368, 471, 472, 576; `skills/stages/work/references/work-full.md`; `skills/stages/to-plan/references/to-plan.md`; `skills/stages/wayfinder/references/wayfinder.md`; `skills/stages/check/references/check-durable.md`; `skills/stages/handoff/references/handoff.md`; a scout report, 2026-11-28.
+Sources: `cli/src/embedded.rs` lines 277 to 338 and 365 to 368 (the same on `a1c0c21` and on `57d750c`, the base these positions were read from), and 471, 472 and 576 as they stood at `a1c0c21` (485 and 486 after the `wording` phase added 14 lines above them, and 612 after it added 36); `skills/stages/work/references/work-full.md`; `skills/stages/to-plan/references/to-plan.md`; `skills/stages/wayfinder/references/wayfinder.md`; `skills/stages/check/references/check-durable.md`; `skills/stages/handoff/references/handoff.md`; a scout report, 2026-11-28.
 
 - **Steps read.** work-full steps 1, 3, 6, 7, 8; check-durable steps 2, 8, 10, 11; handoff steps 2, 4, 5, 6, 7; recall step 2; wayfinder step 3; to-plan steps 7, 8.
 - **Cost of the step text.** Taken one call per read and write, the text costs about 13 plan reads and 11 plan writes to carry one phase from start to close. By stage: work-full 4 and 4, the check-durable gate 3 and 2, the handoff close 6 and 5. This is a scout's count from the step text, not from transcripts.
@@ -36,7 +36,7 @@ Sources: `cli/src/embedded.rs` lines 277 to 338, 365 to 368, 471, 472, 576; `ski
   - check-durable: "Read only its selected phase and `## Current State and Next Action`" and "re-reading after any compaction".
   - recall: "never the whole file".
 - **Steps with no pin on calls.** to-plan step 7 is one write and step 8 one verify, with no read or call rule pinned. Wayfinder step 3 is one line edit with no pin on how it is written.
-- **What may merge.** No pinned rule and no step forbids one call that reads several sections or one write that sets several fields. The re-read steps (work-full step 8, check-durable step 11, handoff steps 5 and 7) are not pinned. So each transition can merge into one sectioned read and one write.
+- **What may merge.** No pinned rule and no step forbids one call that reads several sections or one write that sets several fields. The re-read steps (work-full step 8, check-durable step 11, handoff steps 5 and 7) are not pinned. So each transition can merge into one sectioned read and one write. The `wording` phase replaced those re-read steps with one script call each.
 - **Two limits stay.** A `blocked` entry is written at once, and a compaction forces a fresh read.
 
 ## 4. Code Mode and the unit
@@ -67,14 +67,14 @@ Sources: `skills/stages/check/references/check-risk.md` line 7; `skills/stages/r
 
 ## 6. How check and handoff find the work skill's script
 
-Sources: https://vercel-labs-skills.mintlify.app/guides/installation-methods; https://developers.openai.com/codex/skills.md; `scripts/reinstall-all.sh` lines 95 to 107; `diff -rq` of the two installed roots on this machine, 2026-11-28.
+Sources: https://vercel-labs-skills.mintlify.app/guides/installation-methods; https://developers.openai.com/codex/skills.md; `scripts/reinstall-all.sh` lines 95 to 107; `diff -rq` of the two installed roots on this machine, 2026-11-28; `skills/stages/check/references/check-durable.md` and `skills/stages/handoff/references/handoff.md` on `57d750c`, which carry the shipped `../../` lookup the `wording` phase added.
 
 - **Layout.** The skills CLI puts every skill at `<root>/<name>/`. There is a canonical copy under `~/.agents/skills/` (or `.agents/skills/` in a project) and, per agent, a symlink or copy in that agent's own directory. So the work skill sits beside `check` and `handoff` under whichever root the host loaded them from, whenever it was installed.
 - **This machine.** `~/.claude/skills/` and `~/.agents/skills/` hold byte-identical copies.
-- **Lookup.** A step can run `../work/scripts/<script>` relative to its own skill's base directory if that file exists, and otherwise make the write by hand. The existence test relies on no assumed parent. The shipped wording uses the form ../../work/scripts/plan-step.sh from the reference file's directory (written here as plain text), which is the same file as the ../work/scripts form from the skill's base directory.
+- **Lookup.** A step can run `../work/scripts/<script>` relative to its own skill's base directory if that file exists, and otherwise make the write by hand. The existence test relies on no assumed parent. The shipped wording, in `check-durable.md` and `handoff.md` after the `wording` phase, uses the form ../../work/scripts/plan-step.sh from the reference file's directory (written here as plain text), which is the same file as the ../work/scripts form from the skill's base directory.
 - **Consumers without work.** A consumer that installed `check` or `handoff` without `work` lands on the fallback.
 - **Host support.** Claude Code names a skill's base directory when it loads it. Codex reads `.agents/skills` and `~/.codex/skills` per its docs; this was not run here.
-- **Existing calls state no lookup.** The two cross-skill calls today, `skills/stages/work/references/work-swarm.md` line 64 and `skills/poteto/playbooks/orchestrate.md` line 21, state no lookup.
+- **Existing calls state no lookup.** At `a1c0c21` the two cross-skill calls, `skills/stages/work/references/work-swarm.md` line 64 and `skills/poteto/playbooks/orchestrate.md` line 21, state no lookup. The `wording` phase adds two more, in `check-durable.md` steps 10 and 11 and in `handoff.md` step 5, each with a stated lookup and a fallback.
 
 ## 7. Historical windows
 
