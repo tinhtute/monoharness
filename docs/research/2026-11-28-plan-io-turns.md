@@ -27,7 +27,7 @@ Sources: transcript measurement on this machine, 2026-11-28 (a scratch script; `
 
 ## 3. What each step asks for and what is pinned
 
-Sources: `cli/src/embedded.rs` lines 277 to 338 and 365 to 368 (the same on `a1c0c21` and on HEAD `57d750c`), and 471, 472 and 576 as they stood at `a1c0c21` (485, 486 and 612 on HEAD, after the `wording` phase added 36 lines above them); `skills/stages/work/references/work-full.md`; `skills/stages/to-plan/references/to-plan.md`; `skills/stages/wayfinder/references/wayfinder.md`; `skills/stages/check/references/check-durable.md`; `skills/stages/handoff/references/handoff.md`; a scout report, 2026-11-28.
+Sources: `cli/src/embedded.rs` lines 277 to 338 and 365 to 368 (the same on `a1c0c21` and on `57d750c`, the base these positions were read from), and 471, 472 and 576 as they stood at `a1c0c21` (485 and 486 after the `wording` phase added 14 lines above them, and 612 after it added 36); `skills/stages/work/references/work-full.md`; `skills/stages/to-plan/references/to-plan.md`; `skills/stages/wayfinder/references/wayfinder.md`; `skills/stages/check/references/check-durable.md`; `skills/stages/handoff/references/handoff.md`; a scout report, 2026-11-28.
 
 - **Steps read.** work-full steps 1, 3, 6, 7, 8; check-durable steps 2, 8, 10, 11; handoff steps 2, 4, 5, 6, 7; recall step 2; wayfinder step 3; to-plan steps 7, 8.
 - **Cost of the step text.** Taken one call per read and write, the text costs about 13 plan reads and 11 plan writes to carry one phase from start to close. By stage: work-full 4 and 4, the check-durable gate 3 and 2, the handoff close 6 and 5. This is a scout's count from the step text, not from transcripts.
