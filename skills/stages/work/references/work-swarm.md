@@ -40,7 +40,7 @@ Pointers, not copies. A field you cannot fill is a task not yet scoped; do not s
 ```
 GOAL       one sentence a stranger with no chat access can execute
 SCOPE      paths it may write; paths it may not; its worktree or branch
-CONTEXT    plan path + phase/task id, files to read, upstream reports pasted in full
+CONTEXT    plan path + phase/task id (the writer loads its own phase block with one section-sliced call, the Lead pastes no plan text, a verifier reads the plan as before), files to read, upstream reports pasted in full
 DESIGN     the current approach as a hypothesis the agent may challenge, or `open`; never the fix in disguise
 ACCEPTANCE checkable criteria, one per line
 VERIFY     the exact check command, plus known gotchas (hook path, commit-msg format)
