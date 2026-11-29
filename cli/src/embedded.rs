@@ -393,6 +393,7 @@ mod tests {
                     "an exit 127 or \"No such file\" from a relative call is a wrong path, never \"not found\"",
                     "run it by its full path from the repository root, with `<plan>` relative to the root",
                     "log it under step 4's skip rule as `skip: plan-step.sh not found at <path>`",
+                    "in that write log it under step 4's skip rule",
                     "edit them in the same write and print Current State and the phase `status:` lines",
                 ],
                 forbidden: &[
@@ -501,6 +502,7 @@ mod tests {
                     "an exit 127 or \"No such file\" from a relative call is a wrong path, never \"not found\"",
                     "Resolve it to a full path before testing it",
                     "its entry's `proof_gaps:` names `plan-step.sh not found at <path>`",
+                    "which is not a proof class and does not block the verdict",
                     "8. **Draft evidence**",
                     "to a file for step 10",
                     "plan-step.sh gate <phase> --entry",
