@@ -406,11 +406,8 @@ psunchanged "start while another phase is in-progress" "$tmp/ps-before.md"
 pstep "done" beta --entry "$tmp/ps-done.txt"
 pstep gate beta --entry "$psfx/gate-approved.md"
 expect "plan-step setup: beta checked with gamma independent" 0
-cp "$psp" "$tmp/ps-before.md"
 pstep start gamma
-expect "plan-step precondition: start gamma while beta is checked" 1
-psmsg "start while another phase is checked" "another phase is open: beta(checked)"
-psunchanged "start while another phase is checked" "$tmp/ps-before.md"
+expect "plan-step start: gamma while beta is checked (a checked phase does not block a start)" 0
 
 psvariant "$psindep"
 # shellcheck disable=SC2016 # literal backticks
@@ -541,5 +538,106 @@ psunchanged "close --blockers still open" "$tmp/ps-before.md"
 pstep close beta --blockers none
 expect "plan-step close --blockers none: clears the old blocker and closes" 0
 case "$out" in *"- lifecycle_status: done"*"- blockers: none"*"phase beta: done"*) ok "plan-step close --blockers none leaves beta done and blockers none" ;; *) bad "plan-step close --blockers none output: $out" ;; esac
+# fix round 3, request 1: a phase parked at checked while an earlier one is
+# open is not stranded (gamma independent of beta: work-full step 1 lets it
+# start out of order; handoff step 5 keeps it checked until beta is done)
+psvariant "$psindep"
+: > "$tmp/ps/.monows/plans/active/empty.md" # an empty plan file is not an active plan
+pstep start gamma
+pstep "done" gamma --entry "$tmp/ps-done.txt"
+pstep gate gamma --entry "$tmp/ps-gamma.md" --blockers none
+expect "plan-step setup: gamma checked before beta started" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep close gamma
+expect "plan-step precondition: close gamma while beta is not done" 1
+psunchanged "close gamma while beta is not done" "$tmp/ps-before.md"
+pstep start beta
+expect "plan-step start: beta while gamma is checked" 0
+case "$out" in *"- active_phase: beta"*"phase beta: in-progress"*"phase gamma: checked"*) ok "plan-step start beta keeps gamma checked" ;; *) bad "plan-step start beta next to a checked gamma: $out" ;; esac
+cp "$psp" "$tmp/ps-before.md"
+pstep close gamma
+expect "plan-step precondition: close the parked gamma while beta is in-progress" 1
+psunchanged "close the parked gamma while beta is in-progress" "$tmp/ps-before.md"
+pstep "done" beta --entry "$tmp/ps-done.txt"
+pstep gate beta --entry "$psfx/gate-approved.md"
+pstep close beta
+expect "plan-step close: beta while gamma is parked at checked" 0
+pstep close gamma
+expect "plan-step close: the parked gamma once beta is done" 0
+case "$out" in *"- active_phase: gamma"*"- lifecycle_status: done"*"phase beta: done"*"phase gamma: done"*"active_plans: 1"*) ok "plan-step ends with beta and gamma done and one active plan" ;; *) bad "plan-step parked close output: $out" ;; esac
+
+psvariant "$psindep"
+pstep start gamma
+cp "$psp" "$tmp/ps-before.md"
+pstep start beta
+expect "plan-step precondition: start beta while gamma is in-progress" 1
+psmsg "start beta while gamma is in-progress" "another phase is open: gamma(in-progress)"
+psunchanged "start beta while gamma is in-progress" "$tmp/ps-before.md"
+
+# request 2: the Current State half of the done, gate and close rules, on a plan
+# skewed by hand (pscs <field> <value> rewrites one Current State line)
+pscs() { awk -v f="$1" -v v="$2" '/^## /{cs=($0=="## Current State and Next Action")} cs && index($0, "- " f ":") == 1 {$0 = "- " f ": " v} {print}' "$psp" > "$tmp/ps-edit.md" && cat "$tmp/ps-edit.md" > "$psp"; }
+psskew() { # <label> <field> <value> <plan-step args...>: skew, run, expect 1 and no change
+	local label=$1 f=$2 v=$3; shift 3
+	cp "$psp" "$tmp/ps-ok.md"
+	pscs "$f" "$v"
+	cp "$psp" "$tmp/ps-before.md"
+	pstep "$@"
+	expect "plan-step precondition: $label" 1
+	psmsg "$label" "Current State $f is '$v'"
+	psunchanged "$label" "$tmp/ps-before.md"
+	cat "$tmp/ps-ok.md" > "$psp"
+}
+psrepo
+pstep start beta
+psskew "done with lifecycle_status checked" lifecycle_status checked "done" beta --entry "$tmp/ps-done.txt"
+psskew "done with active_phase gamma" active_phase gamma "done" beta --entry "$tmp/ps-done.txt"
+psskew "gate with lifecycle_status checked" lifecycle_status checked gate beta --entry "$psfx/gate-approved.md"
+psskew "gate with active_phase gamma" active_phase gamma gate beta --entry "$psfx/gate-approved.md"
+pstep "done" beta --entry "$tmp/ps-done.txt"
+pstep gate beta --entry "$psfx/gate-approved.md" --blockers none
+expect "plan-step setup: beta checked for the close skews" 0
+psskew "close with lifecycle_status in-progress" lifecycle_status in-progress close beta
+psskew "close with active_phase gamma, lifecycle_status checked" active_phase gamma close beta
+pscs lifecycle_status "done"
+psskew "close with active_phase gamma (planned), lifecycle_status done" active_phase gamma close beta
+
+# request 3: fault injection for the Current State and Log read-backs
+for f in blockers open-items next; do
+	psrepo
+	cp "$psp" "$tmp/ps-before.md"
+	psawk corrupt start beta "--$f" stubmarker
+	expect "plan-step read-back: a --$f line that differs from the value written" 1
+	psmsg "--$f read-back" "read-back: "
+	psunchanged "--$f read-back" "$tmp/ps-before.md"
+done
+psrepo
+pstep start beta
+cp "$psp" "$tmp/ps-before.md"
+psawk corrupt "done" beta --entry - <<'EOF'
+stubmarker
+EOF
+expect "plan-step read-back: a Log entry that differs from the one written" 1
+psmsg "Log read-back" "read-back: the last ## Log entry is not the one written"
+psunchanged "Log read-back" "$tmp/ps-before.md"
+
+# request 4: each usage rule exits 2 with its own message and writes nothing
+psrepo
+# shellcheck disable=SC2016 # literal backticks
+printf '%s\n' '- phase `beta` — verdict: APPROVED — mode: gate' 'unindented' > "$tmp/ps-unind.md"
+psusage() { # <message> <plan-step args...>
+	local m=$1; shift
+	pstep "$@"
+	expect "plan-step usage: $m" 2
+	psmsg "usage $m" "$m"
+}
+psusage "--blockers is empty" start beta --blockers ""
+psusage "--open-items is empty" start beta --open-items ""
+psusage "--next is empty" start beta --next ""
+psusage "--task is for done only" start beta --task T1
+psusage "bad task id" "done" beta --task a/b --entry "$tmp/ps-done.txt"
+psusage "close takes no --entry" close beta --entry "$tmp/ps-done.txt"
+psusage "must be indented and non-blank" gate beta --entry "$tmp/ps-unind.md"
+psunchanged "usage rules" "$psfx/plan.md"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
