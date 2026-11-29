@@ -10,12 +10,14 @@ Loaded by [check.md](check.md) step 2 for `gate`/`full`; numbering follows it.
 
 Only gate/full may append to `## Validation` and update the phase `status:` line and `## Current State and Next Action`. `## Log` is the sole task execution-status source.
 
+Steps 10 and 11 use the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. With it, step 8 drafts the entry and step 10's call appends it. Exit 0: written and read back. Exit 1: a refusal or a read-back mismatch that left the plan unchanged → stop and report it; never hand-edit around it. Exit 2: a usage error → fix the call. Only IF the file is not found, step 10 appends the entry and makes its edits by hand in one write that prints Current State, the phase `status:` lines and the Validation tail in the same call.
+
 ## Durable Steps
 
 4. **Plan alignment** — diff vs Goal, phase surfaces, task checks, Log `decision`s; missing planned proof is a finding. Judge each requirement the phase `goal:` names against its `acceptance:` (else its text) and record it in the entry's `requirements:` line as `met`, `not met`, or `partial (→ <phase>)` when a later phase also names it. `not met` is a material plan contradiction; `partial` is not a finding. `full` on the final phase also judges the Goal's `success_signal:`. Record `rollback_point:`.
 8. **Append evidence** — read [check-validation.md](check-validation.md), then write the entry in that format. Cite only captured output. REQUEST_CHANGES entries may cite deliberately failing commands.
 9. **Declare enforcement** — no verifier runs here. The repository's pre-commit hook is the sole proof guarantee where installed (`bash scripts/install-git-hooks.sh --force`); without it → `enforcement: local-only`. Never assert enforcement the repository does not have.
-10. **Sync plan state**:
-    - `APPROVED`/`APPROVE_WITH_REQUESTS` → set the phase status and Current State lifecycle status to `checked`; route to `handoff` or `git` (final phase after `full` → closing `handoff`).
-    - `REQUEST_CHANGES` → keep the phase and Current State lifecycle status `in-progress`, record findings as blockers, route to `work`.
-11. **Verify** — re-read; statuses must match what you wrote, and Current State must agree with the Validation tail. `check` never marks a phase `done`.
+10. **Sync plan state** — one call, `bash …/plan-step.sh gate <phase> --entry <entry-file> --blockers <b> --next <action> <plan>`, appends step 8's entry and syncs the statuses:
+    - `APPROVED`/`APPROVE_WITH_REQUESTS` → set the phase status and Current State lifecycle status to `checked`; `--blockers none` unless a blocker still holds; route to `handoff` or `git` (final phase after `full` → closing `handoff`).
+    - `REQUEST_CHANGES` → keep the phase and Current State lifecycle status `in-progress`, record findings as blockers (`--blockers` is required), route to `work`.
+11. **Verify** — the call's exit code and printed state stand in for a re-read: statuses must match what you wrote, and Current State must agree with the Validation tail. `check` never marks a phase `done`.
