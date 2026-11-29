@@ -1,0 +1,10 @@
+- phase `beta` — verdict: REQUEST_CHANGES — mode: gate
+  - `test -f b.txt` — rc=1
+  - scope: incomplete — b.txt is missing
+  - proof_classes: output, unit
+  - requirements: R1 not met (b.txt is missing)
+  - rollback_point: 0123abcd
+  - requests: 1. write b.txt
+  - judge: same-session
+  - judge_model: fixture
+  - judged_sha: 0123abcd
