@@ -11,6 +11,7 @@ cleanup() { if command -v trash >/dev/null 2>&1; then trash "$d" 2>/dev/null || 
 trap cleanup EXIT
 p="$d/plan.md"
 cp "$here/plan.md" "$p"
+chmod u+w "$p" # a read-only checkout carries 0444 into the copy
 
 echo "== start beta"
 bash "$step" start beta --next "write b.txt, then log task T1" "$p"
