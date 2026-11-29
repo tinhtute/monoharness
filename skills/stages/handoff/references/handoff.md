@@ -16,7 +16,7 @@ Step 5 closes with the work skill's `scripts/plan-step.sh`: its path from the ho
 4. **Incomplete handoff** — update Current State: honest status, `blockers:`, `open_items:`, one exact next action. The plan stays active.
 5. Close every cleanly checked phase:
    - Require: phase `checked`, prior phases `done`, latest Validation `APPROVED`/`APPROVE_WITH_REQUESTS` for this phase's work, no open blocker or proof gap.
-   - Set the phase and Current State to `done` with one call, `plan-step.sh close <phase> --next <action> <plan>`, adding `--blockers none` only when the Require bullet holds but a stale blocker line remains; its exit code and output confirm it. When Current State names another phase, only this phase's `status:` line changes.
+   - Set the phase and Current State to `done` with one call, `bash …/plan-step.sh close <phase> --next <action> <plan>`, adding `--blockers none` only when the Require bullet holds but a stale blocker line remains; its exit code and output confirm it. When Current State names another phase, only this phase's `status:` line changes: leave out `--next` and `--blockers`.
    - IF a dependent phase remains → keep frontmatter `status: active` and the same active path; next action `work full phase {next-slug}`.
 6. **Complete the initiative**:
    - Before closing the final phase, require every prior phase to be `done` and the final phase's latest Validation entry to carry mode `full` and `judge: independent`. No other path.
