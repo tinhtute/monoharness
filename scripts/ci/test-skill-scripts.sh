@@ -564,7 +564,50 @@ pstep close beta
 expect "plan-step close: beta while gamma is parked at checked" 0
 pstep close gamma
 expect "plan-step close: the parked gamma once beta is done" 0
-case "$out" in *"- active_phase: gamma"*"- lifecycle_status: done"*"phase beta: done"*"phase gamma: done"*"active_plans: 1"*) ok "plan-step ends with beta and gamma done and one active plan" ;; *) bad "plan-step parked close output: $out" ;; esac
+case "$out" in *"- active_phase: beta"*"- lifecycle_status: done"*"phase beta: done"*"phase gamma: done"*"active_plans: 1"*) ok "plan-step ends with beta and gamma done and one active plan" ;; *) bad "plan-step parked close output: $out" ;; esac
+
+# fix round 4: a close on a phase Current State does not name changes only that
+# phase's status line. The judge's sequence: beta checked, gamma started and
+# gated, close beta (Current State stays on gamma), close gamma
+psvariant "$psindep"
+pstep start beta
+pstep "done" beta --entry "$tmp/ps-done.txt"
+pstep gate beta --entry "$psfx/gate-approved.md" --blockers none
+pstep start gamma
+pstep "done" gamma --entry "$tmp/ps-done.txt"
+pstep gate gamma --entry "$tmp/ps-gamma.md"
+expect "plan-step setup: beta checked, then gamma started and gated" 0
+pstep close beta
+expect "plan-step close: beta while Current State names a checked gamma" 0
+case "$out" in *"- active_phase: gamma"*"- lifecycle_status: checked"*"phase beta: done"*"phase gamma: checked"*) ok "plan-step close beta leaves Current State on gamma" ;; *) bad "plan-step close beta next to a checked gamma: $out" ;; esac
+pstep close gamma
+expect "plan-step close: gamma after beta closed" 0
+case "$out" in *"- active_phase: gamma"*"- lifecycle_status: done"*"phase beta: done"*"phase gamma: done"*) ok "plan-step judge's sequence ends with beta and gamma done" ;; *) bad "plan-step judge's sequence output: $out" ;; esac
+# three independent phases gated in order, then closed in order
+# shellcheck disable=SC2016 # literal backticks
+psthree='/^- phase_slug: .gamma.$/ {g = 1} g && /depends_on:/ {sub(/depends_on: .*/, "depends_on: none")} {print} g && /^  - proof:/ {print "- phase_slug: `delta`"; print "  status: planned"; print "  - goal: R1 | depends_on: none"; print "  - proof: unit `test -d .`"; g = 0}'
+psvariant "$psthree"
+# shellcheck disable=SC2016 # literal backticks
+sed 's/phase .beta./phase `delta`/' "$psfx/gate-approved.md" > "$tmp/ps-delta.md"
+for p in beta gamma delta; do
+	pstep start "$p"
+	pstep "done" "$p" --entry "$tmp/ps-done.txt"
+	case $p in beta) g="$psfx/gate-approved.md" ;; *) g="$tmp/ps-$p.md" ;; esac
+	pstep gate "$p" --entry "$g" --blockers none
+	expect "plan-step setup: $p gated in order" 0
+done
+for p in beta gamma delta; do
+	pstep close "$p"
+	expect "plan-step close: $p, three phases closed in order" 0
+done
+case "$out" in *"- active_phase: delta"*"- lifecycle_status: done"*"phase beta: done"*"phase gamma: done"*"phase delta: done"*) ok "plan-step three phases end done" ;; *) bad "plan-step three phases output: $out" ;; esac
+# the state walk: from every state two independent phases reach, all done stays reachable
+if command -v python3 >/dev/null 2>&1; then
+	run python3 -I "$psfx/walk.py" "$step" 2
+	expect "plan-step walk: every reachable state of two independent phases can still reach all done" 0
+else
+	echo "skip: plan-step walk (python3 not found)"
+fi
 
 psvariant "$psindep"
 pstep start gamma
@@ -601,6 +644,18 @@ psskew "close with lifecycle_status in-progress" lifecycle_status in-progress cl
 psskew "close with active_phase gamma, lifecycle_status checked" active_phase gamma close beta
 pscs lifecycle_status "done"
 psskew "close with active_phase gamma (planned), lifecycle_status done" active_phase gamma close beta
+# the parked branch still refuses a Current State that disagrees with the phase it names
+psvariant "$psindep"
+pstep start beta
+pstep "done" beta --entry "$tmp/ps-done.txt"
+pstep gate beta --entry "$psfx/gate-approved.md" --blockers none
+pstep start gamma
+pscs lifecycle_status checked
+cp "$psp" "$tmp/ps-before.md"
+pstep close beta
+expect "plan-step precondition: close beta while Current State names gamma (in-progress) as checked" 1
+psmsg "close with a skewed Current State on another phase" "Current State active_phase is 'gamma' (status 'in-progress') while lifecycle_status is 'checked'"
+psunchanged "close with a skewed Current State on another phase" "$tmp/ps-before.md"
 
 # request 3: fault injection for the Current State and Log read-backs
 for f in blockers open-items next; do
@@ -638,6 +693,17 @@ psusage "--task is for done only" start beta --task T1
 psusage "bad task id" "done" beta --task a/b --entry "$tmp/ps-done.txt"
 psusage "close takes no --entry" close beta --entry "$tmp/ps-done.txt"
 psusage "must be indented and non-blank" gate beta --entry "$tmp/ps-unind.md"
+psnl='a
+b'
+psusage "--blockers must be one line" start beta --blockers "$psnl"
+psusage "--open-items must be one line" start beta --open-items "$psnl"
+psusage "--next must be one line" start beta --next "$psnl"
+printf '%s\n' 'first line' 'second line' > "$tmp/ps-two.txt"
+psusage "the start entry must be one line" start beta --entry "$tmp/ps-two.txt"
 psunchanged "usage rules" "$psfx/plan.md"
+pstep start beta
+cp "$psp" "$tmp/ps-before.md"
+psusage "the done entry must be one line" "done" beta --entry "$tmp/ps-two.txt"
+psunchanged "the done entry one-line rule" "$tmp/ps-before.md"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -17,14 +17,15 @@
 #           from date -u. APPROVED or APPROVE_WITH_REQUESTS sets the phase and
 #           lifecycle_status to checked; REQUEST_CHANGES keeps in-progress and
 #           needs --blockers.
-#   close   the phase must be checked in both places (or, parked at checked
-#           while another phase ran, Current State must name that phase as
-#           done), every earlier phase done, the phase's latest Validation
-#           entry approving and Current State blockers none (--blockers none
-#           clears an old blocker line; without it the line must already be
-#           none); sets the phase and lifecycle_status to done; appends
-#           nothing. Moving the plan to completed/, the absorb entry and
-#           compaction stay manual.
+#   close   the phase must be checked, every earlier phase done, the phase's
+#           latest Validation entry approving and Current State blockers none
+#           (--blockers none clears an old blocker line; without it the line
+#           must already be none). When Current State names the phase,
+#           lifecycle_status must be checked and both become done. When it
+#           names another phase (one that ran while this one waited at
+#           checked), lifecycle_status must equal that phase's status and only
+#           this phase's status: line changes. Appends nothing. Moving the plan
+#           to completed/, the absorb entry and compaction stay manual.
 #
 # Options:
 #   --entry FILE|-     entry text, from FILE or stdin (-). start: optional
@@ -58,7 +59,7 @@ set -u
 LC_ALL=C
 export LC_ALL
 
-usage() { sed -n '3,55p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,56p' "$0" | sed 's/^# \{0,1\}//'; }
 die_usage() { echo "plan-step: $1" >&2; echo "run plan-step.sh --help for usage" >&2; exit 2; }
 one_line() { case "$2" in *"
 "*) die_usage "$1 must be one line" ;; esac; }
@@ -125,7 +126,7 @@ if [ -n "$entry_src" ]; then
 fi
 
 ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-loge="" vale="" verdict=""
+loge="" vale="" verdict="" parked=0
 case "$cmd" in
   start)
     text=$entry
@@ -299,9 +300,13 @@ case "$cmd" in
     if [ "$active" = "$phase" ]; then
       [ "$life" = checked ] || fail "precondition: Current State lifecycle_status is '$life', close needs checked"
     else
-      # parked at checked while another phase ran (work-full step 1): close it once that phase is done
-      { [ "$life" = "done" ] && [ "$(q_status "$active")" = "done" ]; } ||
-        fail "precondition: Current State active_phase is '$active' (lifecycle_status '$life'), not $phase; a phase parked at checked closes only once the active phase is done"
+      # Current State names another phase (work-full step 1 ran it while this one
+      # waited at checked): close changes only this phase's status line, and
+      # refuses a Current State that disagrees with the phase it names
+      ast=$(q_status "$active")
+      [ "$life" = "$ast" ] ||
+        fail "precondition: Current State active_phase is '$active' (status '${ast:-none}') while lifecycle_status is '$life'; close refuses a skewed Current State"
+      parked=1
     fi
     open=$(q_earlier_not_done "$phase" | tr '\n' ' ')
     [ -z "$open" ] || fail "precondition: earlier phases not done: $open"
@@ -318,7 +323,7 @@ rewrite() { # <plan-file> -> stdout
   SLUG=$phase NEWST=$exp_st LOGE=$loge VALE=$vale \
   SET_blockers=$set_b CV_blockers=$val_b SET_open_items=$set_o CV_open_items=$val_o \
   SET_exact_next_action=$set_n CV_exact_next_action=$val_n \
-  SET_active_phase=1 CV_active_phase=$phase SET_lifecycle_status=1 CV_lifecycle_status=$exp_st awk '
+  SET_active_phase=$((1 - parked)) CV_active_phase=$phase SET_lifecycle_status=$((1 - parked)) CV_lifecycle_status=$exp_st awk '
     function flush() {
       if (sec == "Log" && ENVIRON["LOGE"] != "") print ENVIRON["LOGE"]
       if (sec == "Validation" && ENVIRON["VALE"] != "") { print ""; print ENVIRON["VALE"] }
@@ -346,8 +351,13 @@ verify() { # <plan-file>; prints one line per mismatch, rc 1 on any
   local bad=0 got
   rec=$(parse "$1")
   got=$(q_status "$phase"); [ "$got" = "$exp_st" ] || { echo "read-back: phase $phase status is '$got', expected '$exp_st'"; bad=1; }
-  got=$(q_cs lifecycle_status); [ "$got" = "$exp_st" ] || { echo "read-back: Current State lifecycle_status is '$got', phase $phase is '$exp_st'"; bad=1; }
-  got=$(q_cs active_phase); [ "$got" = "$phase" ] || { echo "read-back: Current State active_phase is '$got', expected '$phase'"; bad=1; }
+  if [ "$parked" = 1 ]; then # Current State keeps naming the other phase, and agrees with it
+    got=$(q_cs active_phase); [ "$got" = "$active" ] || { echo "read-back: Current State active_phase is '$got', expected '$active'"; bad=1; }
+    got=$(q_cs lifecycle_status); [ "$got" = "$(q_status "$active")" ] || { echo "read-back: Current State lifecycle_status is '$got', phase $active is '$(q_status "$active")'"; bad=1; }
+  else
+    got=$(q_cs lifecycle_status); [ "$got" = "$exp_st" ] || { echo "read-back: Current State lifecycle_status is '$got', phase $phase is '$exp_st'"; bad=1; }
+    got=$(q_cs active_phase); [ "$got" = "$phase" ] || { echo "read-back: Current State active_phase is '$got', expected '$phase'"; bad=1; }
+  fi
   [ "$set_b" = 0 ] || { got=$(q_cs_raw blockers); [ "$got" = "$val_b" ] || { echo "read-back: blockers is '$got'"; bad=1; }; }
   [ "$set_o" = 0 ] || { got=$(q_cs_raw open_items); [ "$got" = "$val_o" ] || { echo "read-back: open_items is '$got'"; bad=1; }; }
   [ "$set_n" = 0 ] || { got=$(q_cs_raw exact_next_action); [ "$got" = "$val_n" ] || { echo "read-back: exact_next_action is '$got'"; bad=1; }; }
