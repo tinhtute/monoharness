@@ -5,9 +5,10 @@
 #   plan-step.sh <start|done|gate|close> <phase-slug> [options] [PLAN]
 #
 #   start   the phase must be planned (or in-progress, a resume), every
-#           depends_on phase done and no other phase in-progress or checked; sets the phase status: and Current State
-#           (active_phase, lifecycle_status) to in-progress and appends one
-#           start entry to ## Log.
+#           depends_on phase done and no other phase in-progress (a checked
+#           one may wait for an earlier phase); sets the phase status: and
+#           Current State (active_phase, lifecycle_status) to in-progress and
+#           appends one start entry to ## Log.
 #   done    the phase must be in-progress in both places; appends one done
 #           entry to ## Log built from --task and --entry; changes no status.
 #           The plan's first done needs a baseline: line above it.
@@ -16,12 +17,14 @@
 #           from date -u. APPROVED or APPROVE_WITH_REQUESTS sets the phase and
 #           lifecycle_status to checked; REQUEST_CHANGES keeps in-progress and
 #           needs --blockers.
-#   close   the phase must be checked in both places, every earlier phase
-#           done, the phase's latest Validation entry approving and Current
-#           State blockers none (--blockers none clears an old blocker line;
-#           without it the line must already be none); sets the
-#           phase and lifecycle_status to done; appends nothing. Moving the
-#           plan to completed/, the absorb entry and compaction stay manual.
+#   close   the phase must be checked in both places (or, parked at checked
+#           while another phase ran, Current State must name that phase as
+#           done), every earlier phase done, the phase's latest Validation
+#           entry approving and Current State blockers none (--blockers none
+#           clears an old blocker line; without it the line must already be
+#           none); sets the phase and lifecycle_status to done; appends
+#           nothing. Moving the plan to completed/, the absorb entry and
+#           compaction stay manual.
 #
 # Options:
 #   --entry FILE|-     entry text, from FILE or stdin (-). start: optional
@@ -55,7 +58,7 @@ set -u
 LC_ALL=C
 export LC_ALL
 
-usage() { sed -n '3,53p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,55p' "$0" | sed 's/^# \{0,1\}//'; }
 die_usage() { echo "plan-step: $1" >&2; echo "run plan-step.sh --help for usage" >&2; exit 2; }
 one_line() { case "$2" in *"
 "*) die_usage "$1 must be one line" ;; esac; }
@@ -272,7 +275,7 @@ need_in_progress() {
 case "$cmd" in
   start)
     case "$st" in planned|in-progress) ;; *) fail "precondition: phase $phase is '$st', start needs planned or in-progress" ;; esac
-    others=$(printf '%s\n' "$rec" | awk -F '\t' -v s="$phase" '$1 == "P" && $2 != s && ($3 == "in-progress" || $3 == "checked") { printf "%s%s(%s)", sep, $2, $3; sep = " " }')
+    others=$(printf '%s\n' "$rec" | awk -F '\t' -v s="$phase" '$1 == "P" && $2 != s && $3 == "in-progress" { printf "%s%s(%s)", sep, $2, $3; sep = " " }')
     [ -z "$others" ] || fail "precondition: another phase is open: $others; close it before starting $phase"
     for d in $(q_deps "$phase"); do
       ds=$(q_status "$d")
@@ -293,8 +296,13 @@ case "$cmd" in
     case "$verdict" in REQUEST_CHANGES) exp_st=in-progress ;; *) exp_st=checked ;; esac ;;
   close)
     [ "$st" = checked ] || fail "precondition: phase $phase is '$st', close needs checked"
-    [ "$life" = checked ] || fail "precondition: Current State lifecycle_status is '$life', close needs checked"
-    [ "$active" = "$phase" ] || fail "precondition: Current State active_phase is '$active', not $phase"
+    if [ "$active" = "$phase" ]; then
+      [ "$life" = checked ] || fail "precondition: Current State lifecycle_status is '$life', close needs checked"
+    else
+      # parked at checked while another phase ran (work-full step 1): close it once that phase is done
+      { [ "$life" = "done" ] && [ "$(q_status "$active")" = "done" ]; } ||
+        fail "precondition: Current State active_phase is '$active' (lifecycle_status '$life'), not $phase; a phase parked at checked closes only once the active phase is done"
+    fi
     open=$(q_earlier_not_done "$phase" | tr '\n' ' ')
     [ -z "$open" ] || fail "precondition: earlier phases not done: $open"
     lv=$(q_latest_verdict "$phase")
