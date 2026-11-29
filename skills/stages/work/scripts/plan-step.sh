@@ -18,7 +18,8 @@
 #           needs --blockers.
 #   close   the phase must be checked in both places, every earlier phase
 #           done, the phase's latest Validation entry approving and Current
-#           State blockers none; sets the
+#           State blockers none (--blockers none clears an old blocker line;
+#           without it the line must already be none); sets the
 #           phase and lifecycle_status to done; appends nothing. Moving the
 #           plan to completed/, the absorb entry and compaction stay manual.
 #
@@ -54,7 +55,7 @@ set -u
 LC_ALL=C
 export LC_ALL
 
-usage() { sed -n '3,51p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,53p' "$0" | sed 's/^# \{0,1\}//'; }
 die_usage() { echo "plan-step: $1" >&2; echo "run plan-step.sh --help for usage" >&2; exit 2; }
 one_line() { case "$2" in *"
 "*) die_usage "$1 must be one line" ;; esac; }
@@ -298,8 +299,9 @@ case "$cmd" in
     [ -z "$open" ] || fail "precondition: earlier phases not done: $open"
     lv=$(q_latest_verdict "$phase")
     case "$lv" in APPROVED|APPROVE_WITH_REQUESTS) ;; *) fail "precondition: the latest Validation entry for phase $phase is '${lv:-none}', close needs APPROVED or APPROVE_WITH_REQUESTS" ;; esac
-    bl=$(q_cs blockers)
-    [ "$bl" = none ] || fail "precondition: Current State blockers is '$bl', close needs none"
+    # the blockers value close leaves in the plan: --blockers when given, else the line
+    if [ "$set_b" = 1 ]; then bl=$val_b; else bl=$(q_cs blockers); fi
+    [ "$bl" = none ] || fail "precondition: Current State blockers is '$bl', close needs none; pass --blockers none once the blocker is resolved"
     exp_st="done" ;;
 esac
 

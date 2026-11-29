@@ -522,5 +522,24 @@ expect "plan-step read-back: a line lost outside the owned ones" 1
 psmsg "lost line" "lines, expected"
 psunchanged "lost line" "$tmp/ps-before.md"
 
+# a blocker left by REQUEST_CHANGES does not strand the checked phase: close
+# --blockers none clears it, close alone or with another value still refuses
+psrepo
+pstep start beta
+pstep "done" beta --entry "$tmp/ps-done.txt"
+pstep gate beta --entry "$psfx/gate-request-changes.md" --blockers "1. write b.txt"
+pstep gate beta --entry "$psfx/gate-approved.md"
+expect "plan-step setup: beta checked with the old blocker still on the line" 0
+cp "$psp" "$tmp/ps-before.md"
+pstep close beta
+expect "plan-step precondition: close without --blockers on an old blocker" 1
+psmsg "close on an old blocker" "pass --blockers none once the blocker is resolved"
+psunchanged "close on an old blocker" "$tmp/ps-before.md"
+pstep close beta --blockers "still open"
+expect "plan-step precondition: close --blockers with a value that is not none" 1
+psunchanged "close --blockers still open" "$tmp/ps-before.md"
+pstep close beta --blockers none
+expect "plan-step close --blockers none: clears the old blocker and closes" 0
+case "$out" in *"- lifecycle_status: done"*"- blockers: none"*"phase beta: done"*) ok "plan-step close --blockers none leaves beta done and blockers none" ;; *) bad "plan-step close --blockers none output: $out" ;; esac
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
