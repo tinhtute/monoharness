@@ -1,6 +1,6 @@
 # Plan I/O turns
 
-Research note for the plan `plan-io-turns`. The question: the harness felt slow where a session updates one plan file step by step, so where does that time go? The method was a transcript measurement on one machine on 2026-11-28, a read of the step text and its pins, and the skills CLI docs. Measured session lines follow in the last section, added separately.
+Research note for the plan `plan-io-turns`. The question: the harness felt slow where a session updates one plan file step by step, so where does that time go? The method was a transcript measurement on one machine on 2026-11-28, a read of the step text and its pins, and the skills CLI docs. Measured session lines follow in the last section, added on 2026-11-29.
 
 ## 1. Summary
 
@@ -10,6 +10,7 @@ Research note for the plan `plan-io-turns`. The question: the harness felt slow 
 - **A script reaches a consumer only inside the skill that owns it.** `npx skills add` copies a skill's `scripts/` with it, and nothing else ships a script.
 - **A cross-skill lookup can rely on the skill layout.** Every skill sits at `<root>/<name>/`, so `check` and `handoff` can test for the work skill's script beside them and fall back to a hand-made write.
 - **History gives no usable before number.** Transcripts on this machine cover 2 of 19 historical phase windows.
+- **The first after measurement shows no drop.** Plan turns per entry were 1.27 in the first before phase and 3.56 in the after phase. The entry mix differs between the phases, and section 8 gives the limits.
 
 ## 2. What plan I/O costs today
 
@@ -92,3 +93,25 @@ Context only. These windows are not a proof and not a before number. A window ru
   - No turn sat in the trial's 120 s padding.
 - **Another window.** Phase `tooling` of `code-mode` has a window and no plan turn.
 - **Why history gives no before number.** 17 of 19 windows have no transcript here, and the 2 that do are one phase each, in mixed Code Mode states. The before number comes from the first phase of the plan itself, run under today's step wording on this machine and repository.
+
+## 8. Measured sessions
+
+Sources: `python3 -I scripts/plan-turns.py` run on the plan `plan-io-turns` on this machine, 2026-11-29; the plan's Log and Validation entries; the installed skill directories under `~/.claude/skills/` and `~/.agents/skills/`, listed 2026-11-29.
+
+A plan turn is a model turn in which a tool call names the plan path or runs `plan-step.sh`, `baseline.sh` or `plan-slice.sh`. A window runs from a phase's `start` entry to the first verdict entry the plan holds for it. Entries are the Log and Validation entries the plan gained in the window.
+
+- session: 2026-11-28 claude 2.1.332 before phase measure, Code Mode on: main 37, sub-agent 15, entries 41
+- session: 2026-11-29 claude 2.1.332 before phase script, Code Mode on: main 14, sub-agent 24, entries 17
+- session: 2026-11-29 claude 2.1.332 after phase wording, Code Mode on: main 11, sub-agent 21, entries 9
+
+Plan turns per entry did not fall: they were 1.27 in `measure`, 2.24 in `script` and 3.56 in `wording`.
+
+- **Before and after.** In `measure` and `script` every transition was written by hand under the old step wording. In `wording` every start, done, gate and close ran through `skills/stages/work/scripts/plan-step.sh`, called from the checkout.
+- **Installed wording.** The installed skills still held the old step wording in all three phases. Neither installed `work` skill has a `scripts/` directory, and the installed work-full, check-durable and handoff references do not name `plan-step.sh`. The lead session followed the new wording from the checkout.
+- **Main session only.** Main turns per entry were 0.90 (37 / 41), 0.82 (14 / 17) and 1.22 (11 / 9). They did not fall either.
+- **The narrower `measure` window.** A history rewrite replaced the first verdict of `measure`. Up to that first verdict the window held main 18, sub-agent 10 and 36 entries, 0.78 plan turns per entry. The comparison comes out the same against either window.
+- **The entries differ in kind.** The 41 entries of `measure` are 1 start, 6 done, 1 blocked, 32 decision and 1 verdict. The 9 entries of `wording` are 1 start, 4 done, 3 decision and 1 verdict. A decision entry is a hand append in every phase, and one turn can append several, so a phase with many decision entries has a low ratio whatever the step wording.
+- **Transitions in `wording`.** The script made 6 transitions in the window (1 start, 4 done, 1 gate). The 11 main turns also hold the 3 decision appends and two turns the Log names as needed by no transition: one grep of the phase block after a context compaction, and one second script after the first threw.
+- **How the turns counted.** Of the 32 plan turns in `wording`, 17 counted by an outer call, 5 by a call inside a Code Mode script and 10 by a plan script. In `measure` the split was 28, 22 and 2.
+- **Sub-agent turns.** The 21 sub-agent turns of `wording` come from four sessions with 2, 2, 9 and 8. The new wording changes how the lead session writes a transition. It leaves how a verifier or a judge reads the plan as it was, by design.
+- **Limits.** These are three phases of one plan on one machine, each measured once, all with Code Mode on. The phases differ in work, entry mix and sub-agent count. Three data points cannot carry a claim about the wording's effect, in either direction. The plan sets no numeric target.
