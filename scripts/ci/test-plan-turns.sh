@@ -111,6 +111,31 @@ lacks_in_phase "epsilon: the copied message id adds no sub-agent row to session 
 has "no window: first verdict before the window opens" \
 	"phase zeta: no window: its first verdict comes before its window opens"
 
+# Run or mention, one shell command at a time (commands.jsonl): each case is checked on its own,
+# so a missed run and a false run cannot cancel out in a phase total.
+cases=$(python3 -I -B - "$script" "$fx/commands.jsonl" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("plan_turns", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+with open(sys.argv[2], encoding="utf-8") as fh:
+    rows = [json.loads(line) for line in fh if line.strip()]
+if len(rows) < 20:
+    print("FAIL\tcommands.jsonl holds %d cases, want 20 or more" % len(rows))
+for case in rows:
+    got = mod.runs_plan_script(case["command"])
+    word = "run" if case["runs"] else "mention"
+    status = "ok" if got == case["runs"] else "FAIL"
+    print("%s\t%s: %s" % (status, word, case["why"]))
+PY
+) || cases="FAIL	command cases did not run"
+while IFS='	' read -r status name; do
+	[ -n "$status" ] || continue
+	if [ "$status" = ok ]; then ok "$name"; else bad "$name"; fi
+done <<EOF
+$cases
+EOF
+
 # No session id, transcript file name or project directory in the output.
 leak=""
 for id in fx-session- agent-fx- fx-session-alpha fx-session-beta fx-session-gamma agent-fx-scout agent-fx-worker \
