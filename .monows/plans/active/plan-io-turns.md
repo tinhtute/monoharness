@@ -46,7 +46,7 @@ lane: high-risk
 - recovery: each phase is one revertable commit set; `measure` stands alone; reverting `script` first needs `wording` reverted; reverting `wording` leaves `plan-step.sh` unused and harmless; stop and ask the owner on any `escalate_when`
 - seams: `scripts/ci/test-skill-scripts.sh` fixture cases, the ZGUARD-CORE extraction `scripts/ci/test-guards.sh` uses, `PlaybookContract` in `cli/src/embedded.rs`, `validate-skills.sh` and `verify-doc-links.sh` (all existing); new: `scripts/ci/test-plan-turns.sh` with its `skills-ci` job (R5, approved user 2026-11-28)
 - phase_slug: `measure`
-  status: in-progress
+  status: checked
   - goal: R5 | depends_on: none
   - surfaces: `scripts/plan-turns.py`, `scripts/ci/test-plan-turns.sh`, `scripts/ci/fixtures/plan-turns/`, `.github/workflows/skills-ci.yml`, `AGENTS.md` | avoided: `skills/`, `cli/`, `scripts/install-git-hooks.sh`, `scripts/workflow/`
   - escalate_when: a counting rule in R5 cannot be told from the transcript fields a hand-made fixture can carry, or a fixture would need text copied from a real session
@@ -137,12 +137,27 @@ lane: high-risk
 - 2026-11-29T00:18:25Z — measure — decision — the first gate's window, measured before the rewrite with the script that has the requests fix, machine-local and not a proof: 2026-11-28T09:09:03Z to 2026-11-28T11:32:45Z, main 18, sub-agent 10, Code Mode on, 36 entries, 0.78 plan turns per entry; writing and committing that verdict by hand took main to 23, and closing the phase by hand to 25; the second gate widens this window with the rewrite and the fix round, so script/T1 records both figures
 - 2026-11-29T00:18:25Z — measure — decision — requests 2 to 4 went to an engineer (opus) on branch work/measure-gate-fix; brief with today's CONTEXT line, the judge's findings pasted in full; left as it is: a sudo flag that takes an argument, the logged limit
 - 2026-11-29T00:18:25Z — measure — done — gate requests fix: check `bash scripts/ci/test-plan-turns.sh && python3 -I scripts/plan-turns.py scripts/ci/fixtures/plan-turns/plan.md scripts/ci/fixtures/plan-turns/transcripts` rc=0 (58 passed, 0 failed, under bash and /bin/bash 3.2) on the combined tree 862173e (dirty only by the owner's to-plan.md edit and this plan's own Log); now a mention: `command -v`, `-V`, `-pv` and `-p -v` on a plan script, while a run behind `command` still counts; now a run: a plan script behind gtimeout; `<<` inside (( )) at the start of a command, after if or in for, is a shift, and ( (cmd) ) still finds its run; 21 one-command cases in a new fixture file, each checked on its own; the Lead's own mutation run: the script from 224de41 against the new test gives 49 passed, 9 failed; test-weakening.sh finds none in 224de41...25a2c91; surfaces: scripts/plan-turns.py, scripts/ci/test-plan-turns.sh, scripts/ci/fixtures/plan-turns/commands.jsonl (62 lines added, 7 removed); engineer (opus), branch work/measure-gate-fix, commits c695835 and 25a2c91, merged by the Lead as 862173e; red first: 49 passed, 7 failed, then 56 passed, 2 failed for the second commit; the historical rows are unchanged (code-mode notes main 28, sub-agent 19; monows-layout repo main 4, sub-agent 1); stop_if: not matched
+- 2026-11-29T00:28:20Z — measure — decision — second gate, by a fresh independent judge (claude-opus-5-5): APPROVED, with 2 minor requests and 2 nits on rare command forms; they stay as logged limits and get no fix round, because no instruction in phase wording calls a plan script behind a variable duration, time (( )), "$(command -v bash)" or a ((cmd … ) ) subshell; the Lead reopens them if the after measurement shows such a form
 
 ## Validation
 
+- 2026-11-29T00:26:41Z — phase `measure` — verdict: APPROVED — mode: gate
+  - `bash scripts/ci/test-plan-turns.sh` — plan-turns: 58 passed, 0 failed (0.25 s under sh -c; 58 passed under /bin/bash 3.2 too)
+  - `bash scripts/ci/test-plan-turns.sh && grep -q 'test-plan-turns.sh' .github/workflows/skills-ci.yml && grep -q 'test-plan-turns.sh' AGENTS.md` — rc=0
+  - `python3 -I scripts/plan-turns.py scripts/ci/fixtures/plan-turns/plan.md scripts/ci/fixtures/plan-turns/transcripts` — rc=0; plan plan: 6 phases, 3 with a window; alpha main 4, sub-agent 2 (2.00 per entry), beta main 3, sub-agent 1, epsilon main 16, sub-agent 1; gamma, delta and zeta named with their no-window reason
+  - scope: on target — the phase diff a1c0c21..0d325ed touches only scripts/plan-turns.py, scripts/ci/test-plan-turns.sh, scripts/ci/fixtures/plan-turns/, .github/workflows/skills-ci.yml (job plan-turns, 3 push paths), AGENTS.md (one gate line) and this plan; the one other file in the range, the park commit 6dd8a4e, is the owner's logged branch base, not phase work; nothing under avoided:; no plan-step.sh exists at the judged commit, so no transition ran through it
+  - proof_classes: output, unit, integration
+  - requirements: R5 met (acceptance rc=0: 58 passed, 0 failed; the skills-ci job plan-turns and the AGENTS.md gate line both name test-plan-turns.sh; fixtures are hand-made, each id fx-session-*/agent-fx-*, no real tool or message id; one case per counting way: outer call, Code Mode script, plan script)
+  - rollback_point: 6dd8a4e (the branch base before the phase's first commit 0cc8f9f; reverting to a1c0c21 would also undo the park commit and leave two active plans)
+  - requests: 1) minor: scripts/plan-turns.py:281 a non-literal or compound duration reads a run behind timeout or gtimeout as a mention (gtimeout "$T" bash scripts/workflow/baseline.sh, timeout ${T:-300} ..., timeout 5m30s ... all give False); 2) minor: scripts/plan-turns.py:184-185 a bare (( )) after time is not seen as arithmetic, so its << is read as a heredoc and hides the run on the next line (time (( 1 << 2 )) then bash scripts/workflow/baseline.sh gives False); 3) nit: scripts/plan-turns.py:289 a run through "$(command -v bash)" scripts/workflow/baseline.sh reads as a mention; 4) nit: scripts/plan-turns.py:184-185 a nested subshell written ((cat <<EOF ... ) ) is taken for arithmetic, so the heredoc body read by cat counts as a run
+  - judge: independent
+  - judge_model: claude-opus-5-5
+  - judged_sha: 0d325edec780b4f94128c34f81afc4b8ec460a54
+  - proof_gaps: none in proof classes; testimony the guards cannot check: judge: independent and this requirements: line; the first gate's Validation entry was committed and then left history in the unpushed rewrite, so no guard saw it removed; the skills-ci job plan-turns has never run, and no Linux run of the suite exists
+
 ## Current State and Next Action
 - active_phase: measure
-- lifecycle_status: in-progress
+- lifecycle_status: checked
 - blockers: none
-- open_items: none
-- exact_next_action: measure gate: an independent judge runs the durable gate for phase measure on the committed tree
+- open_items: second measure gate requests, all on rare command forms and left as logged limits: 1) a run behind timeout or gtimeout with a non-literal or compound duration; 2) `<<` in a bare (( )) after time; 3) a run through "$(command -v bash)"; 4) a nested subshell written ((cmd … ) )
+- exact_next_action: handoff closes phase measure, then `work full` phase script
