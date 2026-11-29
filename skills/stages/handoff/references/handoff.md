@@ -8,7 +8,13 @@ The closing phase's `status:` line (only to `done`), `## Current State and Next 
 
 ## Steps
 
-Step 5 closes with the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. It is not found only IF `test -f` on the resolved path fails; an exit 127 or "No such file" from a relative call is a wrong path, never "not found". Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path. Exit 0: written and read back. Exit 1: a refusal or a read-back mismatch that left the plan unchanged → stop and report it; never hand-edit around it. Exit 2: a usage error → fix the call. Only IF the file is not found, make the edit by hand in one write that prints Current State and the phase `status:` lines in the same call, and in that write add `plan-step.sh not found at <path>` to Current State `open_items:`.
+Step 5 closes with the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path.
+
+- **Exit 0** — written and read back.
+- **Exit 1** — a refusal or a read-back mismatch that left the plan unchanged → stop and report it; never hand-edit around it.
+- **Exit 2** — a usage error → fix the call.
+- **Not found** — only IF `test -f` on the resolved path fails; an exit 127 or "No such file" from a relative call is a wrong path, never "not found".
+- **Only IF the file is not found**, the same condition as the bullet above — make the edit by hand in one write that prints Current State and the phase `status:` lines in the same call, and in that write add `plan-step.sh not found at <path>` to Current State `open_items:`.
 
 1. **Repository state** — `git status --short --branch`, recent `git log`, diff stats.
 2. **Plan state** — by section, never the whole file (slice as in `work-full.md` step 1): Current State and the `## Log`/`## Validation` tails; stop on any status disagreement.

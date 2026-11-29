@@ -10,7 +10,13 @@ Loaded by [check.md](check.md) step 2 for `gate`/`full`; numbering follows it.
 
 Only gate/full may append to `## Validation` and update the phase `status:` line and `## Current State and Next Action`. `## Log` is the sole task execution-status source.
 
-Steps 10 and 11 use the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. It is not found only IF `test -f` on the resolved path fails; an exit 127 or "No such file" from a relative call is a wrong path, never "not found". Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path. With it, step 8 drafts the entry and step 10's call appends it. Exit 0: written and read back. Exit 1: a refusal or a read-back mismatch that left the plan unchanged → stop and report it; never hand-edit around it. Exit 2: a usage error → fix the call. Only IF the file is not found, step 10 appends the entry and makes its edits by hand in one write that prints Current State, the phase `status:` lines and the Validation tail in the same call; its entry's `proof_gaps:` names `plan-step.sh not found at <path>`, which is not a proof class and does not block the verdict.
+Steps 10 and 11 use the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path. With it, step 8 drafts the entry and step 10's call appends it.
+
+- **Exit 0** — written and read back.
+- **Exit 1** — a refusal or a read-back mismatch that left the plan unchanged → stop and report it; never hand-edit around it.
+- **Exit 2** — a usage error → fix the call.
+- **Not found** — only IF `test -f` on the resolved path fails; an exit 127 or "No such file" from a relative call is a wrong path, never "not found".
+- **Only IF the file is not found**, the same condition as the bullet above — step 10 appends the entry and makes its edits by hand in one write that prints Current State, the phase `status:` lines and the Validation tail in the same call; its entry's `proof_gaps:` names `plan-step.sh not found at <path>`, which is not a proof class and does not block the verdict.
 
 ## Durable Steps
 
