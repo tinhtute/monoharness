@@ -60,7 +60,7 @@ lane: high-risk
     - T3 run `plan-turns.py` on `.monows/plans/completed/monows-layout.md` and `.monows/plans/completed/code-mode.md` with this machine's transcripts and compare with the Q11 trial (`monows-layout` phase `repo`: 4 main, 2 sub-agent; `code-mode` phase `notes`: 30 main, 19 sub-agent); machine-local, not a proof (owner: Lead, writes one `decision` Log entry only) — output: a `decision` entry with both rows and whether each matches the trial, with no session id — check: `python3 -I scripts/plan-turns.py .monows/plans/completed/code-mode.md && python3 -I scripts/plan-turns.py .monows/plans/completed/monows-layout.md` — stop_if: a row differs from the trial and the cause is not a counting rule R5 added after the trial
   - phase check: `bash scripts/ci/test-plan-turns.sh && grep -q 'test-plan-turns.sh' .github/workflows/skills-ci.yml && grep -q 'test-plan-turns.sh' AGENTS.md && bash scripts/ci/verify-doc-links.sh`
 - phase_slug: `script`
-  status: checked
+  status: done
   - goal: R1 | depends_on: measure
   - surfaces: `skills/stages/work/scripts/plan-step.sh`, `scripts/ci/test-skill-scripts.sh`, `scripts/ci/fixtures/skill-scripts/` | avoided: stage references, `cli/`, `scripts/install-git-hooks.sh`, `scripts/workflow/`
   - escalate_when: a transition cannot be written without changing a line the guards parse (NG1); a `gate` or `done` append needs a shape `check-validation.md` or `work-full.md` does not define; the script would have to write outside the phase `status:` line, Current State, `## Log` or `## Validation`; T1 finds no row for `measure`
@@ -193,7 +193,7 @@ lane: high-risk
 
 ## Current State and Next Action
 - active_phase: script
-- lifecycle_status: checked
+- lifecycle_status: done
 - blockers: none
 - open_items: second measure gate requests, all on rare command forms and left as logged limits: 1) a run behind timeout or gtimeout with a non-literal or compound duration; 2) `<<` in a bare (( )) after time; 3) a run through "$(command -v bash)"; 4) a nested subshell written ((cmd … ) ); script gate requests: 1) a checked later phase blocks start on an earlier one while close waits for it; 2) no failing case for the Current State half of the done, gate and close rules; 3) no failing case for the blockers, open_items, exact_next_action and last Log entry read-backs; 4) no failing case for several usage rules; script delta limits, logged 2026-11-29: a) owner choice: a depends_on that names a later phase cannot finish, under the script and under the hand procedure alike; b) an empty or unknown Current State passes the skew rule of a close; c) close --blockers none clears a blocker another phase wrote; d) no failing case for the read-back of a close on a phase Current State does not name
-- exact_next_action: handoff closes phase script, then `work full` phase wording
+- exact_next_action: `work full` phase wording, the after phase: every transition is one call to skills/stages/work/scripts/plan-step.sh from the checkout; wave 1 T1 (an engineer rewords the eight steps and pins them), wave 2 T2 (a worker adds the brief line, the README cells and the changelog line)
