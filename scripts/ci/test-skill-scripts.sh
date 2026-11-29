@@ -195,5 +195,148 @@ case "$out" in *$'\n3\tERROR\t'*"Could not resolve"*) ok "pr-state prints an err
 run bash "$prs"
 expect "pr-state usage: no argument" 2
 
+# plan-step.sh: one plan transition per call, proved by reading the plan back
+# (plan-io-turns R1). Every call runs on a fixture copy inside a temp repo.
+step="$root/skills/stages/work/scripts/plan-step.sh"
+psfx="$fx/plan-step"
+psp="$tmp/ps/.monows/plans/active/p.md"
+psrepo() { # a fresh repo whose one active plan is the committed fixture plan
+	rm -rf "${tmp:?}/ps"
+	mkdir -p "$tmp/ps/.monows/plans/active"
+	cp "$psfx/plan.md" "$psp"
+	git -C "$tmp/ps" init -q
+	git -C "$tmp/ps" config user.email fixture@example.invalid
+	git -C "$tmp/ps" config user.name fixture
+	git -C "$tmp/ps" add -A
+	git -C "$tmp/ps" commit -qm base
+}
+pstep() { run bash -c 'd=$1; shift; cd "$d" && exec bash "$@"' _ "$tmp/ps" "$step" "$@"; }
+pssec() { awk -v h="$2" '/^## /{on=($0==h); next} on' "$1"; }
+psrest() { # the plan outside Log, Validation and Current State, beta's status line masked
+	awk '/^## /{sec=$0} sec=="## Log"||sec=="## Validation"||sec=="## Current State and Next Action"{next}
+		/^- phase_slug:/{b=($0 ~ /beta/)} b && /^[[:space:]]+status:/{print "  status: <beta>"; b=0; next} {print}' "$1"
+}
+pslast() { pssec "$psp" "## Log" | grep '^- ' | tail -1; }
+psvtail() { pssec "$psp" "## Validation" | grep '^- ' | tail -1; }
+cat > "$tmp/psguard.sh" <<'EOF'
+# <checkout> <repo>: stage the repo and run the pre-commit plan guards on its active plan
+set -u
+g=$(mktemp)
+awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$1/scripts/install-git-hooks.sh" > "$g"
+# shellcheck disable=SC1090
+. "$g"
+for f in zharness_guard_plan_shape zharness_guard_append_only zharness_guard_baseline zhuards_guard_plans; do
+	type "$f" >/dev/null 2>&1 || { echo "the ZGUARD-CORE extraction lacks $f"; exit 3; }
+done
+cd "$2" || exit 3
+git add -A
+git diff --cached --quiet && { echo "nothing staged: the plan was not written"; exit 4; }
+d=$(mktemp -d)
+ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d"
+EOF
+tsre='[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'
+
+# usage errors exit 2 and write nothing
+psrepo
+psbad=""
+for a in "" "start" "bogus beta" "start be/ta" "done beta" "gate beta" "start beta --bogus" "close beta --entry x" "start beta a.md b.md"; do
+	# shellcheck disable=SC2086
+	pstep $a
+	[ "$rc" -eq 2 ] || psbad="$psbad [$a]=$rc"
+done
+pstep gate beta --entry "$psfx/gate-request-changes.md"
+[ "$rc" -eq 2 ] || psbad="$psbad [gate REQUEST_CHANGES without --blockers]=$rc"
+# shellcheck disable=SC2016 # literal backticks
+printf '%s\n' '- phase `gamma` — verdict: APPROVED — mode: gate' > "$tmp/ps-wrong.md"
+pstep gate beta --entry "$tmp/ps-wrong.md"
+[ "$rc" -eq 2 ] || psbad="$psbad [gate entry for another phase]=$rc"
+cmp -s "$psfx/plan.md" "$psp" || psbad="$psbad plan-changed"
+out="usage cases not exiting 2:$psbad"
+if [ -z "$psbad" ]; then rc=2; else rc=1; fi
+expect "plan-step usage: a bad call exits 2 and writes nothing" 2
+
+# a failed precondition: start gamma while beta is planned
+pstep start gamma
+expect "plan-step precondition: start gamma before its depends_on beta is done" 1
+case "$out" in *"depends_on phase beta"*"- active_phase: alpha"*"phase beta: planned"*"phase gamma: planned"*) ok "plan-step precondition prints the reason, Current State and phase statuses" ;; *) bad "plan-step precondition output: $out" ;; esac
+if cmp -s "$psfx/plan.md" "$psp"; then ok "plan-step precondition leaves the plan unchanged"; else bad "plan-step precondition changed the plan"; fi
+
+# a read-back mismatch: Current State has no lifecycle_status line to write
+grep -v '^- lifecycle_status:' "$psfx/plan.md" > "$psp"
+cp "$psp" "$tmp/ps-before.md"
+pstep start beta
+expect "plan-step read-back: a mismatch exits 1 (no lifecycle_status line to write)" 1
+case "$out" in *"read-back"*"lifecycle_status"*"- active_phase: alpha"*"phase beta: planned"*) ok "plan-step read-back mismatch prints the mismatch, Current State and phase statuses" ;; *) bad "plan-step read-back output: $out" ;; esac
+if cmp -s "$tmp/ps-before.md" "$psp"; then ok "plan-step read-back mismatch leaves the plan unchanged"; else bad "plan-step read-back mismatch changed the plan"; fi
+psleft=""; for f in "$tmp/ps/.monows/plans/active"/.plan-step.*; do [ -e "$f" ] && psleft=$f; done
+if [ -n "$psleft" ]; then bad "plan-step left a temp file behind: $psleft"; else ok "plan-step leaves no temp file behind"; fi
+
+# start, done, gate (REQUEST_CHANGES, then APPROVED), close on one plan
+psrepo
+pstep start beta --next "write b.txt, then log task T1"
+expect "plan-step start: beta planned to in-progress" 0
+case "$out" in *"- active_phase: beta"*"- lifecycle_status: in-progress"*"- exact_next_action: write b.txt, then log task T1"*"phase alpha: done"*"phase beta: in-progress"*"phase gamma: planned"*) ok "plan-step start prints Current State and phase statuses" ;; *) bad "plan-step start output: $out" ;; esac
+if pslast | grep -q "^- $tsre — beta — start — phase beta started\$"; then ok "plan-step start appends one start entry"; else bad "plan-step start entry: $(pslast)"; fi
+
+# shellcheck disable=SC2016 # literal backticks
+printf '%s\n' 'check `test -d .` rc=0; surfaces: b.txt' > "$tmp/ps-done.txt"
+pstep "done" beta --task T1 --entry "$tmp/ps-done.txt" --open-items "b.txt has no test"
+expect "plan-step done: a task done entry, status unchanged" 0
+case "$out" in *"- lifecycle_status: in-progress"*"- open_items: b.txt has no test"*"phase beta: in-progress"*) ok "plan-step done keeps beta in-progress" ;; *) bad "plan-step done output: $out" ;; esac
+if pslast | grep -q "^- $tsre — beta/T1 — done — check \`test -d \.\` rc=0; surfaces: b.txt\$"; then ok "plan-step done appends the caller's text"; else bad "plan-step done entry: $(pslast)"; fi
+
+pstep gate beta --entry "$psfx/gate-request-changes.md" --blockers "1. write b.txt"
+expect "plan-step gate REQUEST_CHANGES: beta stays in-progress" 0
+case "$out" in *"- lifecycle_status: in-progress"*"- blockers: 1. write b.txt"*"phase beta: in-progress"*) ok "plan-step gate REQUEST_CHANGES records the blockers" ;; *) bad "plan-step gate REQUEST_CHANGES output: $out" ;; esac
+if psvtail | grep -q "^- $tsre — phase \`beta\` — verdict: REQUEST_CHANGES — mode: gate\$"; then ok "plan-step gate stamps the first line of the entry"; else bad "plan-step gate first line: $(psvtail)"; fi
+
+run bash -c 'd=$1; shift; cd "$d" && exec bash "$@" < "$0"' "$psfx/gate-approved.md" "$tmp/ps" "$step" gate beta --entry - --blockers none --next "close phase beta"
+expect "plan-step gate APPROVED: beta in-progress to checked" 0
+case "$out" in *"- lifecycle_status: checked"*"- blockers: none"*"phase beta: checked"*) ok "plan-step gate APPROVED prints beta checked" ;; *) bad "plan-step gate APPROVED output: $out" ;; esac
+want=$(sed '1d' "$psfx/gate-approved.md")
+got=$(pssec "$psp" "## Validation" | awk '/^- /{e=$0; next} e!=""{e=e "\n" $0} END{print e}' | sed '1d;/^$/d')
+if [ "$got" = "$want" ]; then ok "plan-step gate appends the entry's sub-bullets byte for byte"; else bad "plan-step gate body: $got"; fi
+
+run bash "$tmp/psguard.sh" "$here" "$tmp/ps"
+expect "plan-step ZGUARD-CORE: PLAN-SHAPE, APPEND-ONLY and BASELINE pass after start, done and two gates" 0
+git -C "$tmp/ps" commit -q --allow-empty -m gate
+
+pstep close beta --next "start phase gamma"
+expect "plan-step close: beta checked to done" 0
+case "$out" in *"- lifecycle_status: done"*"- exact_next_action: start phase gamma"*"phase beta: done"*"phase gamma: planned"*"active_plans: 1"*) ok "plan-step close prints Current State, statuses and the active plan count" ;; *) bad "plan-step close output: $out" ;; esac
+run bash "$tmp/psguard.sh" "$here" "$tmp/ps"
+expect "plan-step ZGUARD-CORE: the guards pass on the closed plan over the committed gate" 0
+
+# the diff: nothing moved outside the lines the transitions own
+psok=1
+[ "$(psrest "$psfx/plan.md")" = "$(psrest "$psp")" ] || { psok=0; bad "plan-step diff: a line outside the owned sections changed: $(diff <(psrest "$psfx/plan.md") <(psrest "$psp") | head -5)"; }
+for h in "## Log" "## Validation"; do
+	b=$(pssec "$psfx/plan.md" "$h"); a=$(pssec "$psp" "$h")
+	case "$a" in "$b"*) ;; *) psok=0; bad "plan-step diff: $h is not the old section plus appends" ;; esac
+done
+[ "$(pssec "$psfx/plan.md" "## Log" | grep -c '^- ')" -eq $(( $(pssec "$psp" "## Log" | grep -c '^- ') - 2 )) ] || { psok=0; bad "plan-step diff: ## Log did not gain exactly two entries"; }
+[ "$(pssec "$psfx/plan.md" "## Validation" | grep -c '^- ')" -eq $(( $(pssec "$psp" "## Validation" | grep -c '^- ') - 2 )) ] || { psok=0; bad "plan-step diff: ## Validation did not gain exactly two entries"; }
+csk() { pssec "$1" "## Current State and Next Action" | sed 's/^\(- [a-z_]*:\).*/\1/'; }
+[ "$(csk "$psfx/plan.md")" = "$(csk "$psp")" ] || { psok=0; bad "plan-step diff: Current State gained, lost or reordered a line"; }
+rc=$((1 - psok)); out="see the lines above"
+expect "plan-step diff: no line changed outside the phase status line, Current State, and the Log and Validation appends" 0
+
+# the guard is not vacuous: a rewritten committed entry is rejected
+git -C "$tmp/ps" commit -q --allow-empty -am close
+awk '!d && /requests: none/{sub(/none/, "edited"); d=1} {print}' "$psp" > "$tmp/ps-edit.md" && cat "$tmp/ps-edit.md" > "$psp"
+run bash "$tmp/psguard.sh" "$here" "$tmp/ps"
+expect "plan-step ZGUARD-CORE control: a rewritten committed Validation entry is rejected" 1
+case "$out" in *"APPEND-ONLY GUARD REJECTED"*) ok "plan-step ZGUARD-CORE control names APPEND-ONLY" ;; *) bad "plan-step ZGUARD-CORE control output: $out" ;; esac
+
+# close preconditions, and the plan found without a PLAN argument
+pstep close beta
+expect "plan-step precondition: close on a done phase" 1
+printf 'x\n' > "$tmp/ps/.monows/plans/active/q.md"
+pstep start gamma
+expect "plan-step precondition: two active plans and no PLAN argument" 1
+case "$out" in *"found 2"*) ok "plan-step names the active plan count" ;; *) bad "plan-step two-plan output: $out" ;; esac
+pstep start gamma "$psp"
+expect "plan-step start: an explicit PLAN argument" 0
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
