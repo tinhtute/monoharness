@@ -153,6 +153,7 @@ lane: high-risk
 - 2026-11-29T01:11:22Z — script — decision — unblocked: the fix delta 5adb5ff..5d5ede4 goes back to the same verifier (opus) before the gate
 - 2026-11-29T01:15:19Z — script — decision — verifier (opus) on the fix delta 5adb5ff..5d5ede4: GO with minors; its two majors and three minors are closed (15 mutants of its own each fail a case; the suite, the demo and the guards pass in its read-only worktree); one new minor from the fix: after a REQUEST_CHANGES gate with a blocker, an approving gate without --blockers leaves the phase checked with the old blocker, and close refuses it even with --blockers none, so only a hand edit closes the phase; an old nit: a plan with CRLF line ends is refused as having no such phase
 - 2026-11-29T01:15:19Z — script/T2 — decision — retry 2: close checks the blockers value it is about to leave (the --blockers value when the call passes one, otherwise the current line), so close with --blockers none closes such a phase and the exact-none rule stays; same engineer, branch work/script-t2; the CRLF plan nit stays as it is
+- 2026-11-29T01:19:31Z — script/T2 — done — fix round 2, engineer (opus), commit 1e60a5d on work/script-t2, merged as cef5e0c; close checks the blockers value it is about to leave, so close with --blockers none closes a checked phase whose line holds an old blocker, and close without it still refuses; Lead on the combined tree: phase check rc=0 (145 passed, 0 failed; 20 skills valid; guards 195 passed, 0 failed), demo rc=0, /bin/bash 145 passed, the suite and demo from a read-only git archive of HEAD 145 passed and rc=0, test-weakening 5d5ede4..HEAD none, shellcheck clean; Lead mutant on a copy, the rule removed: 143 passed, 2 failed
 
 ## Validation
 
@@ -175,4 +176,4 @@ lane: high-risk
 - lifecycle_status: in-progress
 - blockers: none
 - open_items: second measure gate requests, all on rare command forms and left as logged limits: 1) a run behind timeout or gtimeout with a non-literal or compound duration; 2) `<<` in a bare (( )) after time; 3) a run through "$(command -v bash)"; 4) a nested subshell written ((cmd … ) )
-- exact_next_action: the engineer makes close honor --blockers none on branch work/script-t2; the Lead merges, re-runs the phase check, then an independent judge runs the gate for phase script
+- exact_next_action: an independent judge (opus, fresh) runs the gate for phase script on the commit that holds this line; the Lead appends its entry word for word
