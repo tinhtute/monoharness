@@ -1,0 +1,11 @@
+- <UTC> — phase `beta` — verdict: APPROVED — mode: gate
+  - `test -d .` — rc=0
+  - scope: on target — fixture
+  - proof_classes: output, unit
+  - requirements: R1 partial (→ gamma)
+  - rollback_point: 0123abcd
+  - requests: none
+  - not_independently_verified: fixture
+  - judge: same-session
+  - judge_model: fixture
+  - judged_sha: 0123abcd

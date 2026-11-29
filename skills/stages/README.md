@@ -69,9 +69,9 @@ Defer to: {one line naming the skills this stage hands off to or resumes from}
 | `grill` | no plan sections, zero writes | non-spine; `skills/stages/grill/references/grill.md`; hands off to `brainstorm lock` or `wayfinder` |
 | `wayfinder` | partial Goal and `## Map` of one active plan until `brainstorm lock` | non-spine; `skills/stages/wayfinder/references/wayfinder.md`; one HITL decision per session |
 | `to-plan` | Phases and Verification: approach, risks, tasks with `output:`/`check:`/`stop_if:`, `escalate_when:` on high-risk; every requirement traced to a check | skill reference + hand-edited markdown |
-| `work` | Log (append-only) | skill reference + hand-edited markdown |
-| `check` | Validation (append-only): proofs, `requirements:` coverage, `rollback_point:` | skill reference + nested proof sub-bullets |
-| `handoff` | Current State and Next Action, phase closure | skill reference + absorb line + `git mv` on completion |
+| `work` | Log (append-only); `plan-step.sh` start and done | skill reference + hand-edited markdown |
+| `check` | Validation (append-only): proofs, `requirements:` coverage, `rollback_point:`; `plan-step.sh` gate | skill reference + nested proof sub-bullets |
+| `handoff` | Current State and Next Action, phase closure; `plan-step.sh` close | skill reference + absorb line + `git mv` on completion |
 | `recall` | console recap | `state`: git + plan reads only; full: also transcripts and connected sources, leads never written to the plan |
 | `git` | no plan sections | enrichment optional, never blocking |
 | `retro` | no plan sections, except an experiment-mode `.monows/plans/active/harness-improvement-{slug}.md` | non-spine; logic `skills/stages/retro/references/retro.md`, digest `skills/stages/retro/scripts/session-digest.py`, guard mode `skills/stages/retro/references/encoding-invariants.md`, experiment mode `skills/stages/retro/references/harness-improvement.md`, recurrence and new skill/rule/script `skills/stages/retro/references/codify.md`; never blocking on a missing binary |
