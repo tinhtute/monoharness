@@ -46,7 +46,7 @@ lane: high-risk
 - recovery: each phase is one revertable commit set; `measure` stands alone; reverting `script` first needs `wording` reverted; reverting `wording` leaves `plan-step.sh` unused and harmless; stop and ask the owner on any `escalate_when`
 - seams: `scripts/ci/test-skill-scripts.sh` fixture cases, the ZGUARD-CORE extraction `scripts/ci/test-guards.sh` uses, `PlaybookContract` in `cli/src/embedded.rs`, `validate-skills.sh` and `verify-doc-links.sh` (all existing); new: `scripts/ci/test-plan-turns.sh` with its `skills-ci` job (R5, approved user 2026-11-28)
 - phase_slug: `measure`
-  status: checked
+  status: done
   - goal: R5 | depends_on: none
   - surfaces: `scripts/plan-turns.py`, `scripts/ci/test-plan-turns.sh`, `scripts/ci/fixtures/plan-turns/`, `.github/workflows/skills-ci.yml`, `AGENTS.md` | avoided: `skills/`, `cli/`, `scripts/install-git-hooks.sh`, `scripts/workflow/`
   - escalate_when: a counting rule in R5 cannot be told from the transcript fields a hand-made fixture can carry, or a fixture would need text copied from a real session
@@ -157,7 +157,7 @@ lane: high-risk
 
 ## Current State and Next Action
 - active_phase: measure
-- lifecycle_status: checked
+- lifecycle_status: done
 - blockers: none
 - open_items: second measure gate requests, all on rare command forms and left as logged limits: 1) a run behind timeout or gtimeout with a non-literal or compound duration; 2) `<<` in a bare (( )) after time; 3) a run through "$(command -v bash)"; 4) a nested subshell written ((cmd … ) )
-- exact_next_action: handoff closes phase measure, then `work full` phase script
+- exact_next_action: `work full` phase script: script/T1 (the Lead records the before number), then script/T2 (an engineer writes plan-step.sh)
