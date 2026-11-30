@@ -6,12 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.38.0] — 2026-11-30
+
 ### Added
 
 - `scripts/reinstall-all.sh --autostash`: stashes tracked edits before the pull, runs the install and the status table on the committed files, then restores the edits with their staged state; a pull that changed, renamed or deleted any of the same files keeps the stash, leaves the pulled tree untouched and exits 1. Only the top stash this script made is restored, so a leftover environment variable or the user's own stash is never popped; a first run from #304's copy still hands its stash over, and a stash is never popped onto a tree with tracked changes. Without the flag a dirty tree is still refused. Comes from `retro codify`: in 2 sessions a tracked local edit stopped the pull-and-reinstall (`cannot pull with rebase`, then a stash by hand around the script).
-- `scripts/reinstall-all.sh`: pulls `master`, trashes retired skills (`mono`, `mono-write`, only while their `SKILL.md` still carries the harness description), re-runs its pulled copy, reinstalls skills, agents, git hooks and `zharness`, then compares every tracked skill and agent file with its installed copy and prints one ✓/✗ table; `--verify` prints only the table. Fixtures: `bash scripts/ci/test-reinstall-all.sh` (local; no CI job yet). Comes from the first `retro codify` run: the same reinstall sequence was rebuilt by hand in 3 sessions.
+- `scripts/reinstall-all.sh`: pulls `master`, trashes retired skills (`mono`, `mono-write`, only while their `SKILL.md` still carries the harness description), re-runs its pulled copy, reinstalls skills, agents, git hooks and `zharness`, then compares every tracked skill and agent file with its installed copy and prints one ✓/✗ table; `--verify` prints only the table. Fixtures: `bash scripts/ci/test-reinstall-all.sh`, run by the `install-script` CI job (#300). Comes from the first `retro codify` run: the same reinstall sequence was rebuilt by hand in 3 sessions.
 - `retro codify` (`skills/stages/retro/references/codify.md`): mines up to 15 recent sessions of the same project in 3 scout slices, counts the distinct sessions behind each pattern, and promotes it to a new skill, script or global rule only when it appears in 2 or more and nothing contradicts it; extending an existing artifact comes first. Findings gain a `recurrence` field and the `script` and `global rule` homes. Mining, confidence grades and draft rules adapt pstack's `automate-me`.
 - `how` skill (`skills/reason/how`), ported from pstack: explains how a subsystem works or where code belongs, with `file:line` citations. A narrow question is traced by the main agent; a complex one first sends 2–4 `scout`s, one per angle. The `investigation` playbook routes "how does X work" to it.
+- `cli/tests/exercise_recipe.rs` runs the AGENTS.md § Exercise recipe on the built `zharness` binary in a fresh `git init` repository with a scratch `XDG_CONFIG_HOME`. After `install` then `uninstall`, `git status --porcelain` is empty, no file is left outside `.git` (ignored ones included), and the repository is no longer registered. A second case runs `install` from a subdirectory and checks that the files land at the git toplevel. The unit tests had covered only the library on a plain tempdir.
+- `architect` agent (`agents/architect.md`, opus, read-only): given one hard-to-reverse trade-off and pointers to its evidence, it returns one sealed report with the alternatives, the strongest counterargument and the reversal conditions. `grill` and `brainstorm` dispatch it only for a trade-off marked `adr candidate`, before the plan lock. Install with `bash scripts/install-agents.sh`. (#283)
+- `retro` supervisor mode: a read-only pass after a wave or a merge, at most 3 findings. `session-digest.py --signals [--since <ISO time>]` prints only a session's failure signals (non-read-only exit 1s, denials, retries, PR numbers); the `swarm` Aggregate step and `orchestrate.md` run it. (#285)
+- `skills/poteto/scripts/pr-state.sh <pr>...`: one row per PR (state, head SHA, check rollup, updated time), read in parallel; `orchestrate.md` and `autopilot.md` use it. `recall.md`, `work-swarm.md` and `codify.md` each gain an optional "On Claude Code in Code Mode" note that batches shell work into one script; nothing changes when Code Mode is off. (#303, #306)
+- `scripts/plan-turns.py PLAN [TRANSCRIPTS_DIR]`: counts, per phase, the model turns that touched one plan; read-only. Fixtures: `bash scripts/ci/test-plan-turns.sh` (CI job `plan-turns`). (#312)
+- Risk-judge eval: `report.py gate` pools the test split and a planted split and passes only with 0 needs-review misses and n≥20; `evals/risk-judge/planted/` holds 32 patches for blind labelling. `Auto-merge: low-risk` is unchanged. (#311)
 
 ### Fixed
 
@@ -21,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `test-risk-facts.sh`, `test-risk-verdict.sh` and `test-agent-models.sh` unset the caller's `GIT_*` environment, so re-running them as a proof from a git hook no longer creates branches, moves refs or flips `core.bare` in the calling repository.
 - `install-agents.sh` retires a `lead.md` only when it carries the old harness agent's description; a user's own `lead.md` is kept. CI covers both cases.
 - `work-fanout.md`: a `BLOCKED (spec)` that names a missing VERIFY or ACCEPTANCE line is the main agent's brief gap (fill it and re-brief), not the owner's; free re-briefs stop at two per unit, and a third `BLOCKED` or brief gap goes to the owner.
+- The nightly `mutants-nightly` job runs cargo-mutants with `--in-place`, so its unmutated baseline passes; it had exited 4 since it landed. (#280)
 
 ### Changed
 
@@ -40,10 +49,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `lead` and `worker` stop with `BLOCKED` on a brief that reads two ways instead of picking a reading, and `worker` refuses a brief with no acceptance command. Reinstall with `bash scripts/install-agents.sh`.
 - `scout`'s description asks the main agent to use it proactively in place of the built-in Explore, inside or outside a wave; pair it with `Agent(Explore)` in `permissions.deny` (monoclaudian settings) to enforce it.
 - `work-fanout.md` maps each role to its harness agent, drops `haiku` from mechanical edits (`scout` never edits), sends an open spec back to the owner before spawning, and extends the retry ladder: add a real check first, then `effort: high`, then the next model (`worker` → `lead` → `lead` on `fable`), never effort past `high`.
-
-### Added
-
-- `cli/tests/exercise_recipe.rs` runs the AGENTS.md § Exercise recipe on the built `zharness` binary in a fresh `git init` repository with a scratch `XDG_CONFIG_HOME`. After `install` then `uninstall`, `git status --porcelain` is empty, no file is left outside `.git` (ignored ones included), and the repository is no longer registered. A second case runs `install` from a subdirectory and checks that the files land at the git toplevel. The unit tests had covered only the library on a plain tempdir.
 
 ## [v0.37.0] — 2026-11-12
 
