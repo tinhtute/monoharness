@@ -29,7 +29,7 @@ After a phase/task definition is written, it is immutable; work/check/handoff ma
 
 1. **Read the Goal** — requirements, non-goals, lane, and the validation expectations (`success_signal:`, each `acceptance:`).
 2. **Approach** — the smallest viable path, the rejected alternative, risks and recovery.
-3. **Phases** — split only for dependency, risk, or independent verification; each phase leaves the system usable.
+3. **Phases** — split only for dependency, risk, or independent verification; each phase leaves the system usable. A requirement only the owner can accept by looking (look, feel, motion) → put that owner look in the first phase, on a tracer that renders enough of the real surface to judge it; later phases depend on it.
 4. **Tasks** — every task traces to a requirement; planning never adds product behavior. Same wave only for tasks that can proceed independently. Vertical tracer bullets (one thin path through every touched layer, one context window each); prefactor first; a wide mechanical refactor is its own task.
 5. **Seams** — prefer existing interfaces; confirm a new seam with the user.
 6. **Checks** — every task gets a command at a seam; a missing check is a planning blocker.
