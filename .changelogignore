@@ -2,3 +2,5 @@
 # scripts/ci/release-guard.sh on a release cut. One per line: "N # reason".
 # The reason is required. Typical reasons: plan or research notes only; a fix
 # to a change that the same release already describes under another PR.
+288 # plan notes only: opens the drift-guards plan
+316 # wording fix to the v0.38.0 entry for #311
