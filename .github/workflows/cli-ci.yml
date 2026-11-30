@@ -15,6 +15,11 @@ on:
       - "agents/**"
       - "models.json"
       - "scripts/ci/test-agent-models.sh"
+      - "scripts/ci/release-guard.sh"
+      - "scripts/ci/test-release-guard.sh"
+      - "CHANGELOG.md"
+      - "README.md"
+      - ".changelogignore"
       - "scripts/install-agents.sh"
       - "scripts/install-zharness.sh"
       - "scripts/ci/test-install-zharness.sh"
@@ -85,6 +90,20 @@ jobs:
           size=$(wc -c < target/x86_64-unknown-linux-musl/release/zharness)
           echo "linux/amd64 stripped binary: $size bytes"
           test "$size" -le 1850000
+
+  release-guard:
+    # README and, on a release cut, CHANGELOG follow cli/Cargo.toml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The guard reads the newest cli/v* tag and the merges since it; a
+          # shallow checkout has neither and the guard fails on it.
+          fetch-depth: 0
+      - name: Release guard fixtures
+        run: bash scripts/ci/test-release-guard.sh
+      - name: Release guard
+        run: bash scripts/ci/release-guard.sh
 
   agent-models:
     # models.json role -> model policy matches agents/*.md frontmatter.

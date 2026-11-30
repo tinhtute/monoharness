@@ -29,6 +29,9 @@ cd cli && cargo build --release --target x86_64-unknown-linux-musl && test "$(wc
 # [CI] Agent model policy (agents/*.md vs models.json) — .github/workflows/cli-ci.yml, job `agent-models`
 bash scripts/ci/test-agent-models.sh
 
+# [CI] Release surfaces: README names the Cargo version; on a release cut the CHANGELOG section cites every PR merged since the last tag, or .changelogignore exempts it with a reason — .github/workflows/cli-ci.yml, job `release-guard`
+bash scripts/ci/test-release-guard.sh && bash scripts/ci/release-guard.sh
+
 # [CI] zharness installer and reinstall-all script fixtures — .github/workflows/cli-ci.yml, job `install-script`
 bash scripts/ci/test-install-zharness.sh && bash scripts/ci/test-reinstall-all.sh
 

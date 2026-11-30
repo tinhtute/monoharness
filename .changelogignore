@@ -1,0 +1,4 @@
+# Pull requests a release's CHANGELOG entry does not cite, read by
+# scripts/ci/release-guard.sh on a release cut. One per line: "N # reason".
+# The reason is required. Typical reasons: plan or research notes only; a fix
+# to a change that the same release already describes under another PR.
