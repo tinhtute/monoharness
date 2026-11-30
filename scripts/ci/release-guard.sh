@@ -3,12 +3,16 @@
 #
 # Always:
 #   README.md "Current release: v<version>" names the version in cli/Cargo.toml.
-# Only on a release cut (cli/Cargo.toml is not the version of the newest cli/v* tag
-# reachable from HEAD):
+# Only on a release cut (cli/Cargo.toml is ahead of the highest cli/v* tag merged
+# into HEAD, prerelease tags aside):
 #   CHANGELOG.md has a dated "## [v<version>] — YYYY-MM-DD" section, and every pull
 #   request merged since that tag is cited in it as #N, or is listed in
-#   .changelogignore as "N # reason". The release PR itself (title starting
-#   "chore(release)") needs no entry.
+#   .changelogignore as "N # reason". A pull request is a first-parent commit whose
+#   subject says "pull request #N" (a merge) or ends in "(#N)" (a squash). The one
+#   that changes the version line of cli/Cargo.toml is the release PR and needs no
+#   entry.
+# A version behind that tag fails. Between the release PR's merge and the tag push,
+# another merged pull request fails the guard until it is cited: push the tag first.
 #
 # Usage: bash scripts/ci/release-guard.sh
 # Env:   RELEASE_GUARD_ROOT (default: this repository), for the fixtures.
@@ -29,11 +33,14 @@ readme="$(sed -n 's/.*Current release: v\([0-9][^;[:space:]]*\);.*/\1/p' README.
 [ "$readme" = "$ver" ] ||
   bad "README.md says \"Current release: v${readme:-?}\", cli/Cargo.toml says $ver"
 
-tag="$(git describe --tags --match 'cli/v*' --abbrev=0 HEAD 2>/dev/null || true)"
+# A prerelease tag (cli/v0.2.0-rc.1) is not a release baseline.
+tag="$(git tag --merged HEAD --list 'cli/v*' --sort=-v:refname | grep -vE '^cli/v.*-' | head -n 1 || true)"
 if [ -z "$tag" ]; then
   bad "no cli/v* tag reachable from HEAD (shallow clone? fetch full history and tags)"
 elif [ "${tag#cli/v}" = "$ver" ]; then
   echo "release-guard: $ver is the tagged release; no release cut to check"
+elif [ "$(printf '%s\n%s\n' "${tag#cli/v}" "$ver" | sort -V | tail -n 1)" != "$ver" ]; then
+  bad "cli/Cargo.toml says $ver, behind the tag $tag"
 else
   section="$(awk -v h="## [v$ver] — " '
     index($0, h) == 1 && $0 ~ /— [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { on = 1; next }
@@ -59,15 +66,17 @@ else
   total=0
   while IFS= read -r sha; do
     [ -n "$sha" ] || continue
-    n="$(git log -1 --format=%s "$sha" | grep -oiE 'pull request #[0-9]+' | grep -oE '[0-9]+$' | head -n 1 || true)"
+    subject="$(git log -1 --format=%s "$sha")"
+    n="$(printf '%s\n' "$subject" | grep -oiE 'pull request #[0-9]+' | grep -oE '[0-9]+$' | head -n 1 || true)"
+    [ -n "$n" ] || n="$(printf '%s\n' "$subject" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p')"
     [ -n "$n" ] || continue
-    title="$(git log -1 --format=%b "$sha" | sed -n '/[^[:space:]]/{p;q;}')"
-    case "$title" in 'chore(release)'*) continue ;; esac
+    # The release PR: the one whose change sets the version line.
+    if git diff "$sha^1" "$sha" -- cli/Cargo.toml | grep -q '^+version = '; then continue; fi
     total=$((total + 1))
     case " $exempt " in *" $n "*) continue ;; esac
     printf '%s\n' "$section" | grep -qE "#$n([^0-9]|\$)" || missing="$missing #$n"
   done <<EOF
-$(git log --merges --format=%H "$tag..HEAD")
+$(git log --first-parent --format=%H "$tag..HEAD")
 EOF
   if [ -n "$missing" ]; then
     bad "CHANGELOG.md [v$ver] cites none of:$missing (merged since $tag). Cite each as #N in an entry, or add \"N # reason\" to .changelogignore"

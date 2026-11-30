@@ -97,6 +97,26 @@ g switch -q -c rel; cut 0.2.0 '- seven (#7)'; g switch -q master
 g merge -q --no-ff rel -m "Merge pull request #9 from o/rel" -m "chore(release): zharness 0.2.0"
 expect "the release pull request itself needs no entry" 0 '1 merged pull request\(s\) checked'
 
+pr 5 "chore(release): tweak the bump script"
+expect "a chore(release) title that sets no version still needs an entry" 1 'cites none of: #5 '
+
+new squash 0.1.0 0.1.0; g tag cli/v0.1.0
+echo s > "$r/s"; g add -A; g commit -q -m "feat: seven (#7)"
+echo t > "$r/t"; g add -A; g commit -q -m "fix: closes the issue (#3) for good"
+cut 0.2.0 '- nothing'
+expect "a squash merge counts; a mid-subject (#N) does not" 1 'cites none of: #7 \(merged'
+
+new upper 0.1.0 0.1.0; g tag cli/v0.1.0; pr 7 "feat: seven" "Merge Pull Request #7 from o/b7"
+cut 0.2.0 '- nothing'
+expect "the merge subject matches in any case" 1 'cites none of: #7 '
+
+new rctag 0.1.0 0.1.0; g tag cli/v0.1.0; pr 3 "feat: three"; g tag cli/v0.2.0-rc.1; pr 4 "feat: four"
+cut 0.2.0 '- four (#4)'
+expect "a prerelease tag does not hide pull requests merged before it" 1 'cites none of: #3 \(merged since cli/v0.1.0\)'
+
+new behind 0.2.0 0.2.0; g tag cli/v0.2.0; bump 0.1.9; g add -A; g commit -q -m back
+expect "a version behind the tag fails" 1 'cli/Cargo.toml says 0.1.9, behind the tag cli/v0.2.0'
+
 new custom 0.1.0 0.1.0; g tag cli/v0.1.0
 pr 7 "Close the plan." "docs(plans): merge pull request #7 from o/b7"; pr 0 "feat: wave" "fix(skills): merge wave/T1"
 cut 0.2.0 '- nothing'
