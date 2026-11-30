@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/ci/release-guard.sh` (CI job `release-guard`): fails when README's "Current release" is not the version in `cli/Cargo.toml`. On a release cut, where that version is ahead of the newest `cli/v*` tag, it also fails unless `CHANGELOG.md` has a dated section for the version that cites every pull request merged since the tag as `#N`; `.changelogignore` exempts one with `N # reason`. The 0.38.0 cut had 6 merged changes with no entry and a README five releases behind. Fixtures: `bash scripts/ci/test-release-guard.sh`.
+
 ## [v0.38.0] — 2026-11-30
 
 ### Added
