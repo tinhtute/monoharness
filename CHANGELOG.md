@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `retro` supervisor mode: a read-only pass after a wave or a merge, at most 3 findings. `session-digest.py --signals [--since <ISO time>]` prints only a session's failure signals (non-read-only exit 1s, denials, retries, PR numbers); the `swarm` Aggregate step and `orchestrate.md` run it. (#285)
 - `skills/poteto/scripts/pr-state.sh <pr>...`: one row per PR (state, head SHA, check rollup, updated time), read in parallel; `orchestrate.md` and `autopilot.md` use it. `recall.md`, `work-swarm.md` and `codify.md` each gain an optional "On Claude Code in Code Mode" note that batches shell work into one script; nothing changes when Code Mode is off. (#303, #306)
 - `scripts/plan-turns.py PLAN [TRANSCRIPTS_DIR]`: counts, per phase, the model turns that touched one plan; read-only. Fixtures: `bash scripts/ci/test-plan-turns.sh` (CI job `plan-turns`). (#312)
-- Risk-judge eval: `report.py gate` pools the test split and a planted split and passes only with 0 needs-review misses and n≥20; `evals/risk-judge/planted/` holds 32 patches for blind labelling. `Auto-merge: low-risk` is unchanged. (#311)
+- Risk-judge eval: `report.py gate` pools the test split and a planted split and passes only when no needs-review item is missed and the pool holds at least 20 of them; `evals/risk-judge/planted/` holds 32 patches for blind labelling. `Auto-merge: low-risk` is unchanged. (#311)
 
 ### Fixed
 
