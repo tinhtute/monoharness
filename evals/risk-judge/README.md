@@ -4,8 +4,7 @@ Measures the check-risk judge (`skills/stages/check/references/check-risk.md`) a
 
 **Status: labeled, not yet gating.** `labels.csv` holds the owner's labels and `predictions.csv` the judge's verdicts; `report.py <split>` prints the current rates. The owner labels PRs by hand; nobody else writes `labels.csv`, and nothing here generates, infers, or imports labels.
 
-**The threshold gate is still open.** Auto-merge policy (`AGENTS.md` § Unattended Shipping) is not yet tied to a measured rate. Three things block it: no threshold is agreed, the owner has not confirmed that it applies to TPR (§ Metrics), and the `test` split holds no `needs-review` label, so its TPR reads `n/a`.
-
+**The threshold gate is still open.** Auto-merge policy (`AGENTS.md` § Unattended Shipping) is not yet tied to a measured rate. Three things block it: no threshold is agreed, the owner has not confirmed that it applies to TPR (§ Metrics), and `planted/labels.csv` does not exist yet, so `report.py gate` cannot run: the `test` split alone holds 3 `needs-review` labels against the 20 the gate requires.
 ## Files
 
 | File | Role |
