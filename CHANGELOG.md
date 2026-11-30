@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.38.1] — 2026-11-30
+
 ### Added
 
-- `scripts/ci/release-guard.sh` (CI job `release-guard`): fails when README's "Current release" is not the version in `cli/Cargo.toml`. On a release cut, where that version is ahead of the newest `cli/v*` tag, it also fails unless `CHANGELOG.md` has a dated section for the version that cites every pull request merged since the tag as `#N`; `.changelogignore` exempts one with `N # reason`. The 0.38.0 cut had 6 merged changes with no entry and a README five releases behind. Fixtures: `bash scripts/ci/test-release-guard.sh`.
+- `scripts/ci/release-guard.sh` (CI job `release-guard`): fails when README's "Current release" is not the version in `cli/Cargo.toml`. On a release cut, where that version is ahead of the newest `cli/v*` tag, it also fails unless `CHANGELOG.md` has a dated section for the version that cites every pull request merged since the tag as `#N`; `.changelogignore` exempts one with `N # reason`. The 0.38.0 cut had 6 merged changes with no entry and a README five releases behind. Fixtures: `bash scripts/ci/test-release-guard.sh`. (#317)
+- `evals/risk-judge`: the owner's labels for the 26 `test`-split PRs and for all 32 planted patches, each with the judge's prediction. `report.py gate` now runs and fails: the judge missed one `needs-review` PR, and the pool holds 7 `needs-review` labels against the 20 the gate requires. `Auto-merge: low-risk` is unchanged. (#318, #319)
+
+### Changed
+
+- `handoff.md`: the `plan-step.sh not found at <path>` mark in `proof_gaps:` does not block closing a phase, and it never covers another gap beside it. `to-plan.md`: a requirement only the owner can accept by looking goes in the first phase, on a tracer that renders enough of the real surface to judge. (#314)
+- `clap` 4.6.7 → 4.6.10. (#308)
 
 ## [v0.38.0] — 2026-11-30
 
