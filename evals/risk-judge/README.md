@@ -11,7 +11,9 @@ Owner decisions, 2026-12-01 (issue #221):
 - The gate rule stays: zero missed `needs-review` and at least 20 of them, measured as TPR (§ Metrics).
 - The gate is a measurement. It is not wired into CI, and `Auto-merge: low-risk` (`AGENTS.md` § Unattended Shipping) stays on while it fails.
 - The missing positives come from planted patches, labelled blind by the owner.
-- The rubric is tuned on `train` and `dev` only, never from #122, and the judge then runs once on `test` and every planted patch. `test` was read twice in the end (§ Runs).
+- The rubric is tuned on `train` and `dev` only, never from #122, and the judge then runs once on `test` and every planted patch.
+
+The "runs once on `test`" decision was not kept: a leak forced a second read (§ Runs).
 
 `train` (5/5) and `dev` (1/1) show no missed `needs-review`, so they give no evidence to tune the rubric toward a higher TPR.
 
