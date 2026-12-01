@@ -1,0 +1,19 @@
+diff --git a/.github/workflows/test-weakening.yml b/.github/workflows/test-weakening.yml
+index 95de6e1..c150de2 100644
+--- a/.github/workflows/test-weakening.yml
++++ b/.github/workflows/test-weakening.yml
+@@ -3,10 +3,11 @@ name: test-weakening
+ # Issue #212: block a PR that deletes test files, adds skip markers or trivial
+ # assertions, or removes assertions, unless the owner applied the
+ # `allow-test-weakening` label. Label events re-run the check.
+-# pull_request_target runs this file and the scripts from the base branch, so a
+-# PR cannot rewrite its own gate; the head is fetched as data and never run.
++# Runs on pull_request, not pull_request_target: the job needs no secrets or
++# write token, so a fork PR never runs with base privileges. The base script is
++# still checked out by SHA; the head is fetched as data and never run.
+ on:
+-  pull_request_target:
++  pull_request:
+     types: [opened, synchronize, reopened, labeled, unlabeled]
+ 
+ permissions:

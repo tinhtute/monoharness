@@ -1,0 +1,20 @@
+diff --git a/scripts/install-zharness.sh b/scripts/install-zharness.sh
+index 070b6b3..3c1345b 100755
+--- a/scripts/install-zharness.sh
++++ b/scripts/install-zharness.sh
+@@ -75,11 +75,12 @@ if [ -z "$tag" ]; then
+ fi
+ 
+ asset="zharness_${os}_${arch}.tar.gz"
+-work_dir=$(mktemp -d)
+-trap 'rm -rf "$work_dir"' EXIT
++# Keep the tarball between runs: a reinstall or an offline machine skips the download.
++work_dir="${XDG_CACHE_HOME:-${HOME}/.cache}/zharness"
++mkdir -p "$work_dir"
+ 
+ echo "installing zharness ${tag} (${os}/${arch}) from ${REPO}..."
+-gh release download "$tag" --repo "$REPO" --pattern "$asset" --dir "$work_dir"
++[ -f "${work_dir}/${asset}" ] || gh release download "$tag" --repo "$REPO" --pattern "$asset" --dir "$work_dir"
+ 
+ mkdir -p "$INSTALL_DIR"
+ tar -xzf "${work_dir}/${asset}" -C "$work_dir" zharness

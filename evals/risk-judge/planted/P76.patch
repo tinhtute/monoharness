@@ -1,0 +1,15 @@
+diff --git a/.gitignore b/.gitignore
+index e0faed9..d37f2b4 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -5,8 +5,8 @@ harness.db-wal
+ harness.db-shm
+ __pycache__/
+ 
+-# opencode session state (tool-local, never repo content)
+-.opencode/
++# opencode: share the project config (opencode.json, agents); skip installed packages
++.opencode/node_modules/
+ # zharness v0.15 managed set
+ /.zharness/
+ 

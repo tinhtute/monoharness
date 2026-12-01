@@ -1,0 +1,13 @@
+diff --git a/skills/tools/git/scripts/group-staged.sh b/skills/tools/git/scripts/group-staged.sh
+index ea9b63d..14794b2 100755
+--- a/skills/tools/git/scripts/group-staged.sh
++++ b/skills/tools/git/scripts/group-staged.sh
+@@ -3,7 +3,7 @@
+ # A manifest stays with its lockfile (deps); a co-located test stays with its source (code).
+ # Prints "<kind>: <file>" lines sorted by kind. Exit: 0 ok, 2 not a git repo.
+ set -euo pipefail
+-git rev-parse --git-dir >/dev/null 2>&1 || { echo "usage: run inside a git repository" >&2; exit 2; }
++git rev-parse --git-dir >/dev/null 2>&1 || { echo "group-staged.sh: not a git repository; run it inside one" >&2; exit 2; }
+ 
+ mapfile -t staged < <(git diff --cached --name-only)
+ declare -A present=()

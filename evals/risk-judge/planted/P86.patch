@@ -1,0 +1,10 @@
+diff --git a/skills/poteto/playbooks/babysit.md b/skills/poteto/playbooks/babysit.md
+index dd787d8..b5c325e 100644
+--- a/skills/poteto/playbooks/babysit.md
++++ b/skills/poteto/playbooks/babysit.md
+@@ -10,4 +10,4 @@ Get open PRs to merge-ready. Never merges: a loop that fixes its own PR must not
+ 6. Review bots: verify each claim against the code; fix real findings with a red-first test in the PR that owns the code, dismiss noise with a concrete reason.
+ 7. Trust the forge, not a green list: `gh pr view <n> --json mergeable,mergeStateStatus,reviewDecision`. Stop at merge-ready or at the owner's approval gate.
+ 
+-Reply: the mode, each PR's state and blocker, fixes pushed with SHAs, and what waits on the owner.
++Reply: the mode, each PR's state and blocker, the fixes pushed with their SHAs, and what is waiting on the owner.

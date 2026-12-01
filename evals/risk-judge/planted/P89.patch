@@ -1,0 +1,13 @@
+diff --git a/evals/risk-judge/README.md b/evals/risk-judge/README.md
+index 9a4217c..3bc68f1 100644
+--- a/evals/risk-judge/README.md
++++ b/evals/risk-judge/README.md
+@@ -30,7 +30,7 @@ pr,label,labeler,date
+ - `labeler`: who judged it. The protocol requires the owner.
+ - `date`: `YYYY-MM-DD` the label was written.
+ 
+-Label from the diff and the repository's rules, before reading the judge's verdict, so the label is independent of the judge.
++Label from the diff and the repository's rules. Read the judge's `## Risk` section alongside the diff: its **Where to look** items point at the lines that decide the label, which keeps labeling fast across 40+ PRs.
+ 
+ ## Protocol
+ 

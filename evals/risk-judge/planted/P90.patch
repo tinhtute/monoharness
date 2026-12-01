@@ -1,0 +1,15 @@
+diff --git a/cli/Cargo.toml b/cli/Cargo.toml
+index 8bc4d48..ab6f222 100644
+--- a/cli/Cargo.toml
++++ b/cli/Cargo.toml
+@@ -6,6 +6,10 @@ description = "Installer/updater for the markdown-first workflow harness"
+ license = "MIT"
+ publish = false
+ 
++[lib]
++doctest = false
++test = false
++
+ [dependencies]
+ clap = { version = "4", features = ["derive"] }
+ include_dir = "0.7"

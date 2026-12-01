@@ -4,16 +4,38 @@ Measures the check-risk judge (`skills/stages/check/references/check-risk.md`) a
 
 **Status: labeled, not yet gating.** `labels.csv` holds the owner's labels and `predictions.csv` the judge's verdicts; `report.py <split>` prints the current rates. The owner labels PRs by hand; nobody else writes `labels.csv`, and nothing here generates, infers, or imports labels.
 
-**The gate fails.** `report.py gate` reports that the judge missed #122, and `test` plus `planted` hold 7 `needs-review` labels against the 20 the gate requires. Patches `P33`–`P71` are a second planted batch that the owner has not labelled yet; until `planted/labels.csv` has a row for each, `planted/check.sh` fails in full mode and those patches are in no report.
+**The gate fails.** `report.py gate` reports that the judge missed two planted patches, `P55` and `P71`, and `test` plus `planted` hold 19 `needs-review` labels against the 20 the gate requires. The owner left three planted patches unlabelled (`P48`, `P74`, `P94`); they are in no file here. § Runs says which judge runs the committed predictions come from.
 
 Owner decisions, 2026-12-01 (issue #221):
 
 - The gate rule stays: zero missed `needs-review` and at least 20 of them, measured as TPR (§ Metrics).
 - The gate is a measurement. It is not wired into CI, and `Auto-merge: low-risk` (`AGENTS.md` § Unattended Shipping) stays on while it fails.
 - The missing positives come from planted patches, labelled blind by the owner.
-- The rubric is tuned on `train` and `dev` only, never from #122, and the judge then runs once on `test` and every planted patch. Predictions for `P33`–`P71` are written in that run, not before.
+- The rubric is tuned on `train` and `dev` only, never from #122, and the judge then runs once on `test` and every planted patch.
+
+The "runs once on `test`" decision was not kept: a leak forced a second read (§ Runs).
 
 `train` (5/5) and `dev` (1/1) show no missed `needs-review`, so they give no evidence to tune the rubric toward a higher TPR.
+
+## Runs
+
+The 2026-11-11 predictions were judged under `check-risk.md` as of `5eaa168`, and every later one under `1236555`; the rubric has not changed since 2026-11-13. The `test` rates below cover the whole split of 37 PRs: 11 rows from 2026-11-11, 5 mechanical hits, and the 21 LLM verdicts that the second read replaced.
+
+| Date | Items | Outcome |
+|---|---|---|
+| 2026-11-11 | `train`, `dev`, and 11 `test` PRs | Kept, never re-read. `train` TPR 5/5, TNR 15/30; `dev` TPR 1/1, TNR 1/8 |
+| 2026-11-30 | `P01`–`P32` | Kept. TPR 4/4, TNR 9/28 |
+| 2026-11-30 | the other 26 `test` PRs, first read | Voided. `test` TPR 2/3 (missed #122), TNR 23/34 |
+| 2026-12-01 | `P33`–`P111`, first run | Voided, never committed. Over the 76 labelled patches: TPR 10/12, TNR 14/64 |
+| 2026-12-01 | the 21 LLM-judged of those 26, second read | Kept. `test` TPR 3/3, TNR 17/34 |
+| 2026-12-01 | `P33`–`P111`, second run | Kept. Over the 76 labelled patches: TPR 10/12 (missed `P55`, `P71`), TNR 13/64 |
+
+- **Why two runs were voided.** The agent harness put the session's last user message in front of every judge prompt. In both voided runs that message was the owner's pasted label rows, so each judge could read the labels it was being measured against. The `P01`–`P32` prompts held no labels.
+- **What the second runs checked.** The first line of every judge transcript holds no label row, and no judge's tool call returned a label or prediction row for the item it judged.
+- **`test` was read twice.** Protocol step 4 says once. The second read changed 7 of the 21 LLM verdicts, all from `low` to `needs-review`, #122 among them. Both reads used the same rubric, so the change comes from the leak, from run-to-run variance, or both; this eval cannot tell them apart. Read "the judge catches #122" as one run's result, not as a property of the rubric.
+- **The gate verdict did not depend on the leak.** It fails with the voided numbers and with the kept ones.
+- **Inputs of the second `test` read.** The PR bodies and `risk-facts.sh` output were restored from the first read's transcripts, byte for byte for 20 PRs. For #120 the body came from a rendered copy and equals the GitHub body except for trailing whitespace.
+- **Mechanical hits.** A patch that `risk-facts.sh` flags (`facts.csv`) gets `needs-review` with no judge run.
 
 ## Files
 
@@ -24,7 +46,7 @@ Owner decisions, 2026-12-01 (issue #221):
 | `predictions.csv` | The judge's verdict per labeled PR: `pr,prediction` (produced per judge run) |
 | `collect.py` | Lists merged PRs with diff stats via `gh` |
 | `report.py` | Prints TPR/TNR with n for one split, the planted split, or the pooled `gate` |
-| `planted/` | Owner-labeled synthetic patches (`P01`…): `labels.csv`, `predictions.csv`, and `facts.csv` (`pr,mechanical_hit`, `true` when `risk-facts.sh` flags the patch). `intent.sha256` (`P01`–`P32`) and `intent-2.sha256` (`P33`–`P71`) are the hashes of the authors' intended classes, which stay out of the repository |
+| `planted/` | Owner-labeled synthetic patches (`P01`…): `labels.csv`, `predictions.csv`, and `facts.csv` (`pr,mechanical_hit`, `true` when `risk-facts.sh` flags the patch). `intent.sha256` (`P01`–`P32`), `intent-2.sha256` (`P33`–`P71`) and `intent-3.sha256` (`P72`–`P111`) are the hashes of the authors' intended classes, which stay out of the repository |
 | `test_report.py` | Unit tests for the report math, on synthetic data that never touches `labels.csv` |
 
 ## Label format
