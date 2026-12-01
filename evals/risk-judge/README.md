@@ -17,14 +17,15 @@ Owner decisions, 2026-12-01 (issue #221):
 
 ## Runs
 
-Every committed `test` and planted prediction was judged under `check-risk.md` as of `1236555`; the rubric has not changed since 2026-11-13.
+The 2026-11-11 predictions were judged under `check-risk.md` as of `5eaa168`, and every later one under `1236555`; the rubric has not changed since 2026-11-13. The `test` rates below cover the whole split of 37 PRs: 11 rows from 2026-11-11, 5 mechanical hits, and the 21 LLM verdicts that the second read replaced.
 
 | Date | Items | Outcome |
 |---|---|---|
+| 2026-11-11 | `train`, `dev`, and 11 `test` PRs | Kept, never re-read. `train` TPR 5/5, TNR 15/30; `dev` TPR 1/1, TNR 1/8 |
 | 2026-11-30 | `P01`–`P32` | Kept. TPR 4/4, TNR 9/28 |
-| 2026-11-30 | `test`, first read | Voided. TPR 2/3 (missed #122), TNR 23/34 |
+| 2026-11-30 | the other 26 `test` PRs, first read | Voided. `test` TPR 2/3 (missed #122), TNR 23/34 |
 | 2026-12-01 | `P33`–`P111`, first run | Voided, never committed. Over the 76 labelled patches: TPR 10/12, TNR 14/64 |
-| 2026-12-01 | `test`, second read | Kept. TPR 3/3, TNR 17/34 |
+| 2026-12-01 | the 21 LLM-judged of those 26, second read | Kept. `test` TPR 3/3, TNR 17/34 |
 | 2026-12-01 | `P33`–`P111`, second run | Kept. Over the 76 labelled patches: TPR 10/12 (missed `P55`, `P71`), TNR 13/64 |
 
 - **Why two runs were voided.** The agent harness put the session's last user message in front of every judge prompt. In both voided runs that message was the owner's pasted label rows, so each judge could read the labels it was being measured against. The `P01`–`P32` prompts held no labels.
