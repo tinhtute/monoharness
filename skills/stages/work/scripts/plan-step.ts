@@ -140,7 +140,8 @@ function utf8(buf: Buffer, what: string): string {
   // into sections the transition does not own. Fail closed instead: a plan
   // that is not valid UTF-8 is refused before anything is written.
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    // ignoreBOM keeps a leading U+FEFF so the rewrite writes the BOM back.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf);
   } catch {
     throw new Error(`${what} is not valid UTF-8`);
   }
