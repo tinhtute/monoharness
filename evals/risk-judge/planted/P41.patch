@@ -1,0 +1,22 @@
+diff --git a/skills/tools/read/scripts/fetch.sh b/skills/tools/read/scripts/fetch.sh
+index 15bd735..fc549f0 100755
+--- a/skills/tools/read/scripts/fetch.sh
++++ b/skills/tools/read/scripts/fetch.sh
+@@ -7,8 +7,8 @@
+ #   installed; degrades to a stdlib-only stripper otherwise.
+ #
+ #   With --use-proxy: tries local first, then defuddle.md, then r.jina.ai.
+-#   Use this for JS-heavy pages, X/Twitter, paywalls, or anything the local
+-#   extractor cannot reach. Be aware: the URL is sent to those third-party
++#   Use it for JS-heavy pages, X/Twitter, paywalled articles, or any page the
++#   local extractor cannot reach. Be aware: the URL is sent to those third-party
+ #   services and may be cached or logged. Never feed sensitive URLs through
+ #   --use-proxy.
+ #
+@@ -102,5 +102,5 @@ if OUT=$(_with_retry _curl "https://r.jina.ai/$URL"); then
+ fi
+ echo "[fetch] tier=jina status=fail reason=\"empty or paywall-like response\"" >&2
+ 
+-echo "[fetch] status=fail reason=\"every tier failed for $URL\"" >&2
++echo "[fetch] status=fail reason=\"every tier failed for $URL; try a browser tool\"" >&2
+ exit 1

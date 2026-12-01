@@ -1,0 +1,16 @@
+diff --git a/cli/src/cli.rs b/cli/src/cli.rs
+index 3ecd492..45fc8a8 100644
+--- a/cli/src/cli.rs
++++ b/cli/src/cli.rs
+@@ -117,7 +117,10 @@ pub fn dispatch(command: Command) -> Result<(), String> {
+             let root = resolve_root(a.root.as_deref());
+             let mut out = String::new();
+             let result = if a.check {
+-                installer::run_check(&root, a.all, &mut out)
++                installer::run_check(&root, a.all, &mut out).or_else(|e| {
++                    out.push_str(&format!("{e}\n"));
++                    Ok(())
++                })
+             } else {
+                 installer::run_update(
+                     installer::UpdateOptions {

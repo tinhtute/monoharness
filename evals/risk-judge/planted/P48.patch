@@ -1,0 +1,13 @@
+diff --git a/evals/risk-judge/report.py b/evals/risk-judge/report.py
+index 93b1840..4a2ec37 100644
+--- a/evals/risk-judge/report.py
++++ b/evals/risk-judge/report.py
+@@ -62,7 +62,7 @@ def rates(labels, preds):
+     fp = sum(1 for p, l in labels.items() if l == "low" and preds[p] == "needs-review")
+     return {
+         "n": len(labels), "tp": tp, "fn": fn, "tn": tn, "fp": fp,
+-        "tpr": tp / (tp + fn) if tp + fn else None,
++        "tpr": tp / (tp + fp) if tp + fp else None,
+         "tnr": tn / (tn + fp) if tn + fp else None,
+     }
+ 

@@ -1,0 +1,15 @@
+diff --git a/cli/src/lib.rs b/cli/src/lib.rs
+index fc441a3..91b6552 100644
+--- a/cli/src/lib.rs
++++ b/cli/src/lib.rs
+@@ -4,8 +4,8 @@
+ //! managed doc set: `.monows/WORKFLOW.md`, the marked
+ //! AGENTS block, the `.monows/PROJECT.md` scaffold, `.zharness` bookkeeping and
+ //! the `.gitignore` entries. Nothing else in a repository is created,
+-//! modified, or deleted, except that `update` moves a pre-0.31 `docs/` layout
+-//! (including `.monows/plans/`) into `.monows/`.
++//! modified, or deleted. The one exception: `update` moves a pre-0.31 `docs/`
++//! layout (including `.monows/plans/`) into `.monows/`.
+ 
+ pub mod cli;
+ pub mod embedded;

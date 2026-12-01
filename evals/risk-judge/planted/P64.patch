@@ -1,0 +1,13 @@
+diff --git a/evals/risk-judge/collect.py b/evals/risk-judge/collect.py
+index 3341c9b..0ba85ac 100644
+--- a/evals/risk-judge/collect.py
++++ b/evals/risk-judge/collect.py
+@@ -58,7 +58,7 @@ def main(argv=None):
+         w = csv.DictWriter(f, fieldnames=FIELDS)
+         w.writeheader()
+         w.writerows(rows)
+-    print(f"wrote {len(rows)} candidates to {args.out} (no labels)")
++    print(f"wrote {len(rows)} candidate PR(s) to {args.out}; labels.csv is written by hand")
+     return 0
+ 
+ 
