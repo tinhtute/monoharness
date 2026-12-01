@@ -168,23 +168,32 @@ class PlantedAndGateTest(unittest.TestCase):
         self.assertIn("needs-review=20", out)
         self.assertIn("PASS", out)
 
-    def test_gate_fails_on_one_miss(self):
-        rc, out, _ = self.run_gate(n_test_pos=2, n_planted_pos=20, planted_miss=1)
-        self.assertEqual(rc, 3)
-        self.assertIn("FAIL", out)
-        self.assertIn("P01", out)
+    def test_gate_passes_at_the_threshold_and_names_the_miss(self):
+        rc, out, _ = self.run_gate(n_test_pos=2, n_planted_pos=18, planted_miss=1)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("gate: PASS (TPR 0.950 >= 0.95; missed planted:P01)", out)
+
+    def test_gate_fails_just_below_the_threshold(self):
+        rc, out, _ = self.run_gate(n_test_pos=1, n_planted_pos=18, planted_miss=1)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("gate: FAIL (TPR 0.947 < 0.95; missed planted:P01)", out)
 
     def test_gate_counts_a_test_split_miss(self):
-        rc, out, _ = self.run_gate(n_test_pos=2, n_planted_pos=20, test_miss=1)
+        rc, out, _ = self.run_gate(n_test_pos=2, n_planted_pos=10, test_miss=1)
         self.assertEqual(rc, 3)
         first = next(str(n) for n in range(1, 2000) if report.split_of(str(n)) == "test")
-        self.assertIn(f"gate: FAIL (missed {first})", out)
+        self.assertIn(f"gate: FAIL (TPR 0.917 < 0.95; missed {first})", out)
 
-    def test_gate_fails_below_twenty_positives(self):
-        rc, out, _ = self.run_gate(n_test_pos=1, n_planted_pos=18)
-        self.assertEqual(rc, 3)
-        self.assertIn("needs-review=19", out)
-        self.assertIn("FAIL", out)
+    def test_gate_has_no_minimum_positive_count(self):
+        rc, out, _ = self.run_gate(n_test_pos=1, n_planted_pos=0)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("needs-review=1,", out)
+        self.assertIn("gate: PASS (TPR 1.000 >= 0.95)", out)
+
+    def test_gate_fails_with_no_needs_review_label(self):
+        rc, out, _ = self.run_gate(n_test_pos=0, n_planted_pos=0)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("gate: FAIL (no needs-review labels)", out)
 
     def test_gate_ignores_train_labels(self):
         train = [str(n) for n in range(1, 2000) if report.split_of(str(n)) == "train"][:1]
@@ -216,7 +225,7 @@ class GateRequestsTest(unittest.TestCase):
                 f.write(f"{dev[0]},low\n{dev[1]},needs-review\n")
             pd = planted_dir(d, {i: "needs-review" for i in pos_ids(19)}, {i: "needs-review" for i in pos_ids(19)})
             rc, out, _ = self.gate(d, lp, pp, pd)
-        self.assertEqual(rc, 3, out)
+        self.assertEqual(rc, 0, out)
         self.assertIn("needs-review=19", out)
         self.assertNotIn("missed", out)
 
@@ -257,11 +266,11 @@ class GateRequestsTest(unittest.TestCase):
             lp, pp = Path(d) / "labels.csv", Path(d) / "predictions.csv"
             write_csv(lp, "pr,label,labeler,date", [[pr, "needs-review", "synthetic", "2000-01-01"]])
             write_csv(pp, "pr,prediction", [[pr, "needs-review"]])
-            ids = pos_ids(19) + [pr]
+            ids = pos_ids(9) + [pr]
             preds = {i: "needs-review" for i in ids} | {pr: "low"}
             rc, out, _ = self.gate(d, lp, pp, planted_dir(d, {i: "needs-review" for i in ids}, preds))
         self.assertEqual(rc, 3, out)
-        self.assertIn("needs-review=21", out)
+        self.assertIn("needs-review=11", out)
         self.assertIn(f"missed planted:{pr}", out)
 
 

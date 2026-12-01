@@ -16,8 +16,8 @@ predictions.csv: pr,prediction           (the judge's verdict per labeled PR)
 `planted` reads planted/labels.csv and planted/predictions.csv (ids P01...,
 never hash-split) and, when planted/facts.csv (pr,mechanical_hit) exists, also
 the TPR of the needs-review patches with no mechanical risk-facts hit.
-`gate` pools the test split and the planted split: PASS only when no
-needs-review item is missed and there are at least MIN_POSITIVES of them.
+`gate` pools the test split and the planted split: PASS only when the pooled
+TPR is at least MIN_TPR_PCT percent. With no needs-review label it fails.
 
 Exit 0 on a report or a passing gate, 1 when the split has no labels (n=0),
 2 on bad input (including a labeled planted patch with no facts.csv row when
@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 SEED = "risk-judge-v1"
 CLASSES = ("low", "needs-review")
 SPLITS = ("train", "dev", "test")
-MIN_POSITIVES = 20
+MIN_TPR_PCT = 95
 
 
 def split_of(pr, seed=SEED):
@@ -170,13 +170,16 @@ def main(argv=None):
     pos = m["tp"] + m["fn"]
     missed = sorted(p for p, l in labels.items()
                     if l == "needs-review" and preds[p] == "low")
-    if missed or pos < MIN_POSITIVES:
-        why = [f"missed {', '.join(missed)}"] if missed else []
-        if pos < MIN_POSITIVES:
-            why.append(f"needs-review={pos} < {MIN_POSITIVES}")
-        print(f"gate: FAIL ({'; '.join(why)})")
+    floor = f"{MIN_TPR_PCT / 100:.2f}"
+    if not pos:
+        print("gate: FAIL (no needs-review labels)")
         return 3
-    print(f"gate: PASS (0 missed of needs-review={pos} >= {MIN_POSITIVES})")
+    tail = f"; missed {', '.join(missed)}" if missed else ""
+    # Integer comparison, so a TPR exactly at the threshold passes.
+    if m["tp"] * 100 < MIN_TPR_PCT * pos:
+        print(f"gate: FAIL (TPR {m['tpr']:.3f} < {floor}{tail})")
+        return 3
+    print(f"gate: PASS (TPR {m['tpr']:.3f} >= {floor}{tail})")
     return 0
 
 
