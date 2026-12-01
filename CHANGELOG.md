@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `scripts/reinstall-all.sh` installs the skills for `pi` as well as for `claude-code`, so the shared `~/.agents/skills` copy that Pi, Codex and Gemini CLI read no longer stays a release behind, and `--verify` compares both installed copies: a stale one fails its row with `agents:` in front of the file name. Fixtures: `bash scripts/ci/test-reinstall-all.sh`.
+- `scripts/reinstall-all.sh` installs the skills for `pi` as well as for `claude-code`, so the shared `~/.agents/skills` copy that Pi, Codex and Gemini CLI read no longer stays a release behind, and `--verify` compares both installed copies: a stale one fails its row with `agents:` in front of the file name. Fixtures: `bash scripts/ci/test-reinstall-all.sh`. (#326)
 
 ### Added
 
