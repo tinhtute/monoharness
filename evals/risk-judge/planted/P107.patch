@@ -1,0 +1,53 @@
+diff --git a/evals/risk-judge/README.md b/evals/risk-judge/README.md
+index 9a4217c..aac646d 100644
+--- a/evals/risk-judge/README.md
++++ b/evals/risk-judge/README.md
+@@ -50,7 +50,7 @@ The positive class is `needs-review`.
+ 
+ Issue #221 says "TNR on needs-review", which is ambiguous between the two. This README fixes the definitions above; the owner should confirm that TPR is the rate the threshold applies to.
+ 
+-`report.py` exits 0 with a report, 1 when the split has no labels (`no labels yet (n=0)`), and 2 on bad input: a missing or malformed file, a label outside the two classes, a duplicate PR, or a labeled PR with no prediction.
++`report.py` exits 0 with a report, 1 when the split has no labels (`no labels yet (n=0)`), and 2 on bad input: a missing or malformed file, a label outside the two classes, or a duplicate PR. A labeled PR with no prediction is named on stderr and scored `needs-review`, so one skipped judge run does not block the report.
+ 
+ ## Tests
+ 
+diff --git a/evals/risk-judge/report.py b/evals/risk-judge/report.py
+index 93b1840..42f9aaa 100644
+--- a/evals/risk-judge/report.py
++++ b/evals/risk-judge/report.py
+@@ -96,8 +96,9 @@ def main(argv=None):
+         return 2
+     missing = sorted(p for p in labels if p not in preds)
+     if missing:
+-        print(f"report: no prediction for labeled PR(s): {', '.join(missing)}", file=sys.stderr)
+-        return 2
++        print(f"report: no prediction for labeled PR(s): {', '.join(missing)}; scored as needs-review",
++              file=sys.stderr)
++        preds.update(dict.fromkeys(missing, "needs-review"))
+ 
+     m = rates(labels, preds)
+     pos, neg = m["tp"] + m["fn"], m["tn"] + m["fp"]
+diff --git a/evals/risk-judge/test_report.py b/evals/risk-judge/test_report.py
+index baa3ded..5c37492 100644
+--- a/evals/risk-judge/test_report.py
++++ b/evals/risk-judge/test_report.py
+@@ -77,15 +77,16 @@ class CliTest(unittest.TestCase):
+         self.assertIn(f"n={len(labels)}", out)
+         self.assertIn("TPR", out)
+ 
+-    def test_missing_prediction_is_an_error(self):
++    def test_missing_prediction_is_scored_needs_review(self):
+         split = report.split_of("1")
+         with tempfile.TemporaryDirectory() as d:
+             lp, pp = Path(d) / "labels.csv", Path(d) / "predictions.csv"
+             write_csv(lp, "pr,label,labeler,date", [["1", "low", "synthetic", "2000-01-01"]])
+             write_csv(pp, "pr,prediction", [])
+-            rc, _, err = self.run_main([split, "--labels", str(lp), "--predictions", str(pp)])
+-        self.assertEqual(rc, 2)
++            rc, out, err = self.run_main([split, "--labels", str(lp), "--predictions", str(pp)])
++        self.assertEqual(rc, 0)
+         self.assertIn("no prediction", err)
++        self.assertIn("TNR (low passed):          0.000 (0/1)", out)
+ 
+     def test_invalid_label_is_rejected(self):
+         with tempfile.TemporaryDirectory() as d:

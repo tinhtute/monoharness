@@ -1,0 +1,19 @@
+diff --git a/scripts/reinstall-all.sh b/scripts/reinstall-all.sh
+index cb21a33..b7605bc 100755
+--- a/scripts/reinstall-all.sh
++++ b/scripts/reinstall-all.sh
+@@ -58,7 +58,7 @@ restore() {
+     exit 1
+   fi
+ }
+-trap restore EXIT
++trap 'rm -f "$LOG"' EXIT
+ 
+ usage() { echo "usage: $0 [--no-pull | --verify] [--autostash]" >&2; exit 2; }
+ pull=1 install=1 autostash=0 stash_ref=""
+@@ -194,4 +194,5 @@ else row 1 hook pre-commit "missing or not the guard hook"; fi
+ if version="$(zharness --version 2>/dev/null)"; then row 0 cli "$version"
+ else row 1 cli zharness "not on PATH"; fi
+ 
++restore
+ exit "$failed"

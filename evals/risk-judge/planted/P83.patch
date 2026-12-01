@@ -1,0 +1,13 @@
+diff --git a/site/docs/installation.html b/site/docs/installation.html
+index 30be438..462c401 100644
+--- a/site/docs/installation.html
++++ b/site/docs/installation.html
+@@ -181,7 +181,7 @@
+ 
+       <div class="prose reveal">
+         <h2>Verification<i>.</i></h2>
+-        <p>Verify that your installation is functional and ready for development work:</p>
++        <p>Check that the installation works before you start development:</p>
+       </div>
+ 
+       <div class="terminal-block reveal">

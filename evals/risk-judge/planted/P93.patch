@@ -1,0 +1,16 @@
+diff --git a/cli/src/lib.rs b/cli/src/lib.rs
+index fc441a3..5ddc011 100644
+--- a/cli/src/lib.rs
++++ b/cli/src/lib.rs
+@@ -42,6 +42,11 @@ pub fn run() -> ExitCode {
+         Ok(()) => ExitCode::SUCCESS,
+         Err(err) => {
+             eprintln!("{err}");
++            // A wrong root is the usual cause: show the git environment the
++            // root was resolved under.
++            for (k, v) in std::env::vars().filter(|(k, _)| k.starts_with("GIT")) {
++                eprintln!("  {k}={v}");
++            }
+             ExitCode::FAILURE
+         }
+     }

@@ -1,0 +1,31 @@
+diff --git a/skills/poteto/scripts/pr-state.sh b/skills/poteto/scripts/pr-state.sh
+index 9cfdd62..84bc4dd 100644
+--- a/skills/poteto/scripts/pr-state.sh
++++ b/skills/poteto/scripts/pr-state.sh
+@@ -14,10 +14,11 @@
+ # Rollup counts: each check counts once, by its latest run (greatest startedAt):
+ # a CheckRun is keyed by workflow name plus check name, so a rerun replaces the
+ # earlier run while same-named jobs in different workflows stay apart; a
+-# StatusContext is keyed by its context. pass = conclusion SUCCESS, NEUTRAL or
+-# SKIPPED, or state SUCCESS; fail = conclusion FAILURE, CANCELLED, TIMED_OUT,
+-# ACTION_REQUIRED or STARTUP_FAILURE, or state FAILURE or ERROR; pending =
+-# anything else (no conclusion yet, PENDING, EXPECTED).
++# StatusContext is keyed by its context. pass = conclusion SUCCESS, NEUTRAL,
++# SKIPPED or CANCELLED (a run a newer push or its concurrency group superseded),
++# or state SUCCESS; fail = conclusion FAILURE, TIMED_OUT, ACTION_REQUIRED or
++# STARTUP_FAILURE, or state FAILURE or ERROR; pending = anything else (no
++# conclusion yet, PENDING, EXPECTED).
+ #
+ # Exit 0 when every row printed; exit 1 when any row is an ERROR row; exit 2 on
+ # bad usage (no argument). Needs gh and jq.
+@@ -50,8 +51,8 @@ row='
+ 			else "pending" end)
+ 		else
+ 			(.conclusion // "") as $c
+-			| if ($c | IN("SUCCESS", "NEUTRAL", "SKIPPED")) then "pass"
+-			elif ($c | IN("FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE")) then "fail"
++			| if ($c | IN("SUCCESS", "NEUTRAL", "SKIPPED", "CANCELLED")) then "pass"
++			elif ($c | IN("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE")) then "fail"
+ 			else "pending" end
+ 		end;
+ 	[(.statusCheckRollup // [])

@@ -1,0 +1,13 @@
+diff --git a/cli/src/embedded.rs b/cli/src/embedded.rs
+index 231b132..3aefcf9 100644
+--- a/cli/src/embedded.rs
++++ b/cli/src/embedded.rs
+@@ -50,7 +50,7 @@ pub fn managed_paths() -> Vec<String> {
+     paths
+ }
+ 
+-/// Every embedded path across both embeds, sorted.
++/// Every embedded path, managed and template alike, sorted.
+ pub fn all_embedded_paths() -> Vec<String> {
+     let mut paths = managed_paths();
+     for f in TEMPLATES.files() {

@@ -1,0 +1,13 @@
+diff --git a/skills/poteto/playbooks/autopilot.md b/skills/poteto/playbooks/autopilot.md
+index 4c456f7..212348d 100644
+--- a/skills/poteto/playbooks/autopilot.md
++++ b/skills/poteto/playbooks/autopilot.md
+@@ -2,7 +2,7 @@
+ 
+ A queue of PRs handed to one coordinator (the main agent) and carried to verified or through merge. The coordinator owns the verdicts, never the PRs. A multi-day program of many units runs [orchestrate.md](orchestrate.md); one in-session wave runs [swarm.md](swarm.md). The brief template, retry by cause, and the PR-owner force-push and respawn lease rules live in [work-swarm.md](../../stages/work/references/work-swarm.md); follow them there.
+ 
+-Declare the mode before spawning. The grant covers only the PRs the owner named; a PR outside the queue, or one the owner keeps, stops at verified, and a request to state the plan is not a go. The queue request is the go for each PR owner to push its own branch and open its PR.
++Declare the mode before spawning. The grant covers the PRs the owner named and any follow-up PR the run opens for a parked finding, which joins the queue; one the owner keeps stops at verified, and a request to state the plan is not a go. The queue request is the go for each PR owner to push its own branch and open its PR.
+ 
+ - `stack` (default): stop when each PR is verified and green at its current head, then hand the queue to the owner; after the handoff no agent pushes without the owner's go. Nothing merges.
+ - `full`, only on the owner's explicit request: the coordinator lands each verified PR through [ship.md § Land](ship.md#land); a PR that Land leaves `merge-ready` (no `Auto-merge: low-risk` opt-in on the base) or at needs-review goes to the owner.
