@@ -19,3 +19,7 @@
 {"runs":false,"command":"cat <<EOF\n(( x ))\nbash scripts/workflow/baseline.sh\nEOF","why":"a heredoc read by cat stays a mention"}
 {"runs":false,"command":"command -p -v scripts/workflow/plan-step.sh","why":"command -p -v, flags apart, is a lookup (finding 2)"}
 {"runs":true,"command":"for (( i = 0; i < 1 << 3; i++ )); do :; done\nbash scripts/workflow/baseline.sh","why":"<< inside for (( )) is a shift, the next line's run counts (finding 4)"}
+{"runs":true,"command":"bun skills/stages/work/scripts/plan-step.ts start beta","why":"bun runs the TypeScript port of plan-step.sh"}
+{"runs":true,"command":"bun plan-step.ts gate beta --entry -","why":"bun runs plan-step.ts with a stdin entry"}
+{"runs":false,"command":"bun install","why":"bun install runs no plan script"}
+{"runs":false,"command":"command -v plan-step.ts","why":"command -v is a lookup, not a run"}

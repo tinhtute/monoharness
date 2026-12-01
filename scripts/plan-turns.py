@@ -65,9 +65,9 @@ STAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)"
 ENTRY = re.compile(r"^- " + STAMP + r" " + DASH + r" (.+?) " + DASH + r" (.*)$")
 VERDICT = re.compile(r"^verdict: ?([A-Z_]+)")
 PHASE_SLUG = re.compile(r"^\s*-?\s*phase_slug:\s*`?([A-Za-z0-9_.-]+)`?")
-PLAN_SCRIPTS = ("plan-step.sh", "baseline.sh", "plan-slice.sh")
+PLAN_SCRIPTS = ("plan-step.sh", "plan-step.ts", "baseline.sh", "plan-slice.sh")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-SHELLS = {"bash", "sh", "zsh", "dash", "command", "exec", "env", "time"}
+SHELLS = {"bash", "sh", "zsh", "dash", "command", "exec", "env", "time", "bun"}
 SCRIPT_SHELLS = {"bash", "sh", "zsh", "dash"}
 HEADS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "nohup", "sudo"}
 TIMEOUTS = {"timeout", "gtimeout"}
