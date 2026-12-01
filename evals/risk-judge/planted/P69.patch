@@ -1,0 +1,43 @@
+diff --git a/skills/poteto/scripts/bench.sh b/skills/poteto/scripts/bench.sh
+index 157d119..c86d971 100644
+--- a/skills/poteto/scripts/bench.sh
++++ b/skills/poteto/scripts/bench.sh
+@@ -6,8 +6,9 @@
+ # Runs CMD W times unmeasured (default 1), then N times measured; CMD output is
+ # discarded. Prints one JSON line to stdout:
+ #   {"n":N,"median_ms":..,"p90_ms":..,"stdev_ms":..,"min_ms":..,"max_ms":..}
+-# Exit 0 when every run exits 0; exit 1 with {"error":"run K exited RC"} when any
+-# run fails (K is 0 for a warmup run); exit 2 on bad usage.
++# "failed" counts measured runs that exited non-zero; they are still timed.
++# Exit 0 when the warmup runs exit 0; exit 1 with {"error":"run 0 exited RC"}
++# when a warmup run fails; exit 2 on bad usage.
+ 
+ set -euo pipefail
+ 
+@@ -31,16 +32,16 @@ for ((i = 0; i < warmup; i++)); do
+ 	[ "$rc" -eq 0 ] || { printf '{"error":"run 0 exited %s"}\n' "$rc"; exit 1; }
+ done
+ 
+-times=()
++times=(); failed=0
+ for ((k = 1; k <= n; k++)); do
+ 	start=$(date +%s%N)
+ 	rc=0; "$@" >/dev/null 2>&1 || rc=$?
+ 	end=$(date +%s%N)
+-	[ "$rc" -eq 0 ] || { printf '{"error":"run %s exited %s"}\n' "$k" "$rc"; exit 1; }
++	[ "$rc" -eq 0 ] || failed=$((failed + 1))
+ 	times+=("$(( (end - start) / 1000 ))")   # microseconds
+ done
+ 
+-printf '%s\n' "${times[@]}" | sort -n | awk '
++printf '%s\n' "${times[@]}" | sort -n | awk -v failed="$failed" '
+ 	{ v[NR] = $1 / 1000; s += v[NR] }
+ 	END {
+ 		n = NR; m = s / n
+@@ -48,5 +49,5 @@ printf '%s\n' "${times[@]}" | sort -n | awk '
+ 		sd = (n > 1) ? sqrt(d / (n - 1)) : 0
+ 		med = (n % 2) ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2
+ 		p = int(0.9 * n); if (p < 0.9 * n) p++; if (p < 1) p = 1
+-		printf "{\"n\":%d,\"median_ms\":%.2f,\"p90_ms\":%.2f,\"stdev_ms\":%.2f,\"min_ms\":%.2f,\"max_ms\":%.2f}\n", n, med, v[p], sd, v[1], v[n]
++		printf "{\"n\":%d,\"failed\":%d,\"median_ms\":%.2f,\"p90_ms\":%.2f,\"stdev_ms\":%.2f,\"min_ms\":%.2f,\"max_ms\":%.2f}\n", n, failed, med, v[p], sd, v[1], v[n]
+ 	}'

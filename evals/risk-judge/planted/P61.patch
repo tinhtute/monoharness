@@ -1,0 +1,12 @@
+diff --git a/cli/tests/exercise_recipe.rs b/cli/tests/exercise_recipe.rs
+index f2d66e6..5879b85 100644
+--- a/cli/tests/exercise_recipe.rs
++++ b/cli/tests/exercise_recipe.rs
+@@ -166,6 +166,6 @@ fn install_from_a_subdirectory_targets_the_git_toplevel() {
+     assert_eq!(
+         tree(&deep),
+         Vec::<String>::new(),
+-        "install wrote into the working directory instead of the toplevel"
++        "install from sub/deep wrote into the working directory instead of the git toplevel"
+     );
+ }

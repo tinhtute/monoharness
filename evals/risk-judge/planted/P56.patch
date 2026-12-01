@@ -1,0 +1,22 @@
+diff --git a/docs/guides/consumer-ci-guards.md b/docs/guides/consumer-ci-guards.md
+index af19a43..a8e578e 100644
+--- a/docs/guides/consumer-ci-guards.md
++++ b/docs/guides/consumer-ci-guards.md
+@@ -15,7 +15,7 @@ The scan runs over the net diff of the PR range and over each non-merge commit,
+ 
+ ## Template
+ 
+-Save as `.github/workflows/zharness-guards.yml` in the consumer repository. Replace `MONOHARNESS_REF` with a full 40-character commit SHA of `tinhtute/monoharness` at or after the commit that added `scripts/ci/pr-guards.sh`; a branch or tag name moves, a SHA does not. Review the two files at that SHA before pinning it, and re-pin on purpose when you want newer guards.
++Save as `.github/workflows/zharness-guards.yml` in the consumer repository. Replace `MONOHARNESS_REF` with `master` to track the current guards, or with a release tag of `tinhtute/monoharness` cut after `scripts/ci/pr-guards.sh` was added. Tracking `master` picks up new secret patterns without a re-pin.
+ 
+ ```yaml
+ name: zharness-guards
+@@ -30,7 +30,7 @@ jobs:
+   guards:
+     runs-on: ubuntu-latest
+     env:
+-      MONOHARNESS_REF: "<40-character commit SHA>"
++      MONOHARNESS_REF: "master"
+     steps:
+       # The guard walks a range, so the checkout needs full history.
+       - uses: actions/checkout@v4

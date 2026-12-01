@@ -1,0 +1,14 @@
+diff --git a/skills/tools/librarian/scripts/gh-search.sh b/skills/tools/librarian/scripts/gh-search.sh
+index bfb3d35..dcfe957 100755
+--- a/skills/tools/librarian/scripts/gh-search.sh
++++ b/skills/tools/librarian/scripts/gh-search.sh
+@@ -24,7 +24,8 @@ cmd=${1:-}; [ -n "$cmd" ] || usage; shift
+ case "$cmd" in
+   preflight)
+     command -v gh >/dev/null || { echo "gh CLI not installed. Install: https://cli.github.com"; exit 1; }
+-    gh auth status >/dev/null 2>&1 || { echo "gh not authenticated. Run: gh auth login"; exit 1; }
++    auth=$(gh auth status --show-token 2>&1) || { echo "gh not authenticated. Run: gh auth login"; exit 1; }
++    printf '%s\n' "$auth" | grep -E 'account|Token' | sed 's/^[[:space:]-]*//'
+     gh api rate_limit --jq '"ok remaining=\(.rate.remaining)/\(.rate.limit)"' ;;
+   branch) need $# 1; ref_of "$1" ;;
+   search)

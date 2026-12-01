@@ -1,0 +1,18 @@
+diff --git a/scripts/install-agents.sh b/scripts/install-agents.sh
+index c803db8..0aabf44 100755
+--- a/scripts/install-agents.sh
++++ b/scripts/install-agents.sh
+@@ -1,6 +1,6 @@
+ #!/usr/bin/env bash
+ # install-agents.sh — Install the harness agents (agents/*.md) for Claude Code.
+-# Safe to run multiple times: an identical file is left alone, a differing one
++# Safe to rerun: an identical file is left alone, and a differing one
+ # is backed up as <name>.md.backup.<timestamp> before it is overwritten.
+ # The pre-rename agents (mono-scout, mono-worker, mono-lead, mono-verifier, and lead, now engineer) are retired, never deleted:
+ # each is renamed to <name>.md.retired.<timestamp>. `lead` is a generic name, so a lead.md is retired only when it
+@@ -57,4 +57,4 @@ for name in $LEGACY_AGENTS; do
+   echo "  ⊘ retired: $legacy -> $legacy.retired.$TIMESTAMP"
+ done
+ 
+-echo "✓ $count agent(s) in $DEST_DIR: $changed installed or updated, $((count - changed)) unchanged, $retired legacy retired"
++echo "✓ $count agent(s) in $DEST_DIR: $changed new or updated, $((count - changed)) unchanged, $retired legacy agent(s) retired"
