@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # reinstall-all.sh — Pull this repository and reinstall everything it ships on this
 # machine (skills, harness agents, git hooks, the zharness CLI), then prove it: every
-# tracked file of every skill and agent is compared byte for byte with the installed
-# copy, and one status table answers "is everything installed?".
+# tracked file of every skill is compared byte for byte with each installed copy, every
+# agent with its one, and one status table answers "is everything installed?".
+#
+# The skills CLI writes one copy per agent, so the skills go to both targets: claude-code
+# into $CLAUDE_DIR/skills, and pi into the shared $AGENTS_SKILLS_DIR root that Codex,
+# Gemini CLI and the rest read. Installing for claude-code alone left that copy a release
+# behind, and `--verify` checked only one of the two.
 #
 # Retired skills (renamed or dropped here; `npx skills add` never removes them) are
 # trashed from both skill directories first, but only when their SKILL.md still
@@ -24,6 +29,7 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"
 AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
 SKILLS_SOURCE="${SKILLS_SOURCE:-git@github.com:tinhtute/monoharness.git}"
+SKILL_AGENTS=(claude-code pi) # one installed copy each; both are compared below
 RETIRED_SKILLS=( # "<name>=<start of its last description>"
   "mono=Entry router: match a task to one of"
   "mono-write=Polish a research or learn draft"
@@ -153,7 +159,7 @@ if [ "$install" = 1 ]; then
   while IFS= read -r dir; do
     [ -z "$dir" ] || step "retired skill trashed: $dir" trash "$dir"
   done <<<"$retired"
-  step "skills ($SKILLS_SOURCE)" npx -y skills add "$SKILLS_SOURCE" -a claude-code -g -y
+  step "skills ($SKILLS_SOURCE)" npx -y skills add "$SKILLS_SOURCE" -a "${SKILL_AGENTS[@]}" -g -y
   step "agents" env CLAUDE_DIR="$CLAUDE_DIR" bash scripts/install-agents.sh
   step "git hooks" bash scripts/install-git-hooks.sh --force
   step "zharness" bash scripts/install-zharness.sh
@@ -169,11 +175,15 @@ echo "Installed state ($(git symbolic-ref --short HEAD 2>/dev/null || echo DETAC
 while IFS= read -r skill_md; do
   src="$(dirname "$skill_md")"
   name="$(basename "$src")"
-  dest="$CLAUDE_DIR/skills/$name"
   bad=""
-  while IFS= read -r f; do
-    cmp -s "$f" "$dest/${f#"$src"/}" || { bad="${f#"$src"/}"; break; }
-  done < <(git ls-files "$src")
+  for root in "$CLAUDE_DIR/skills" "$AGENTS_SKILLS_DIR"; do
+    label=""
+    [ "$root" = "$CLAUDE_DIR/skills" ] || label="agents: "
+    while IFS= read -r f; do
+      cmp -s "$f" "$root/$name/${f#"$src"/}" || { bad="$label${f#"$src"/}"; break; }
+    done < <(git ls-files "$src")
+    [ -z "$bad" ] || break
+  done
   if [ -z "$bad" ]; then row 0 skill "$name"; else row 1 skill "$name" "differs or missing: $bad"; fi
 done < <(git ls-files 'skills/*SKILL.md')
 

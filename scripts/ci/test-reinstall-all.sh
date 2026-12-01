@@ -24,14 +24,33 @@ check() { # check <name> <expected rc> <actual rc> <output> [pattern that must a
   else FAILED=$((FAILED + 1)); echo "FAIL $name (rc want $want got $got)"; printf '     %s\n' "$out"; fi
 }
 
-# Stubs on PATH: npx copies the fixture skills (or a stale copy), trash moves aside.
+# Stubs on PATH: npx copies the fixture skills (or a stale copy) into each agent dir an
+# -a list names, trash moves aside.
 mkdir -p "$ROOT/bin"
 cat >"$ROOT/bin/npx" <<'EOF'
 #!/usr/bin/env bash
 echo "npx $*" >>"$STUB_LOG"
-mkdir -p "$CLAUDE_DIR/skills"
-cp -R "$STUB_REPO/skills/stages/foo" "$CLAUDE_DIR/skills/"
-[ -z "${STUB_STALE:-}" ] || echo stale >"$CLAUDE_DIR/skills/foo/references/a.md"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a|--agent)
+      shift
+      while [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; do
+        agent="$1"; shift
+        case "$agent" in
+          claude-code) d="$CLAUDE_DIR/skills" ;;
+          pi) d="$AGENTS_SKILLS_DIR" ;;
+          *) continue ;;
+        esac
+        rm -rf "$d/foo" && mkdir -p "$d" && cp -R "$STUB_REPO/skills/stages/foo" "$d/"
+        # STUB_STALE: both copies stale; STUB_STALE_AGENTS: only the pi copy.
+        if [ -n "${STUB_STALE:-}" ] || { [ "$agent" = pi ] && [ -n "${STUB_STALE_AGENTS:-}" ]; }; then
+          echo stale >"$d/foo/references/a.md"
+        fi
+      done
+      continue ;;
+  esac
+  shift
+done
 [ -z "${STUB_TOUCH:-}" ] || echo touched >"$STUB_REPO/$STUB_TOUCH"
 EOF
 cat >"$ROOT/bin/trash" <<'EOF'
@@ -62,7 +81,7 @@ EOF
   git -C "$REPO" add -A
   git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm init
   export CLAUDE_DIR="$REPO.claude" AGENTS_SKILLS_DIR="$REPO.agents" STUB_REPO="$REPO"
-  export STUB_LOG="$REPO.npx.log" STUB_TRASH="$REPO.trash" STUB_STALE="" STUB_TOUCH=""
+  export STUB_LOG="$REPO.npx.log" STUB_TRASH="$REPO.trash" STUB_STALE="" STUB_STALE_AGENTS="" STUB_TOUCH=""
   mkdir -p "$CLAUDE_DIR/skills" "$AGENTS_SKILLS_DIR"
   : >"$STUB_LOG"
 }
@@ -80,6 +99,8 @@ retired_skill "$AGENTS_SKILLS_DIR/mono-write" "Polish a research or learn draft 
 retired_skill "$CLAUDE_DIR/skills/mono" "The user's own skill that happens to be called mono"
 run --no-pull
 check "install: all rows ok" 0 "$RC" "$OUT" "✓ skill   foo" "✓ agent   bar" "✓ hook    pre-commit" "✓ cli     zharness version 9.9.9"
+both=1; grep -qF -- "-a claude-code pi" "$STUB_LOG" && both=0
+check "install: skills added for claude-code and pi" 0 "$both" ""
 trashed=1
 if [ ! -e "$CLAUDE_DIR/skills/mono-write" ] && [ ! -e "$AGENTS_SKILLS_DIR/mono-write" ] \
   && [ "$(compgen -G "$STUB_TRASH/mono-write.*" | wc -l | tr -d " ")" = 2 ]; then trashed=0; fi
@@ -104,6 +125,12 @@ check "pull: retired entry from the pulled script applies" 0 "$RC" "$OUT" "✓ g
 new_repo
 STUB_STALE=1 run --no-pull
 check "stale skill file: row fails" 1 "$RC" "$OUT" "✗ skill   foo  differs or missing: references/a.md"
+
+# 3b. A stale copy in the shared root fails the row too, naming that copy: installing for
+#     claude-code alone used to leave this one behind while the table still said ok.
+new_repo
+STUB_STALE_AGENTS=1 run --no-pull
+check "stale agents copy: row fails" 1 "$RC" "$OUT" "✗ skill   foo  differs or missing: agents: references/a.md"
 
 # 4. --verify never installs: nothing installed → rows fail, npx not called.
 new_repo

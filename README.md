@@ -203,7 +203,7 @@ needs local SSH keys:
 
 ```bash
 npx skills add git@github.com:tinhtute/monoharness.git --list   # list without installing
-npx skills add git@github.com:tinhtute/monoharness.git -a claude-code -g -y
+npx skills add git@github.com:tinhtute/monoharness.git -a claude-code pi -g -y
 ```
 
 No skill runs during installation.
@@ -228,7 +228,7 @@ To reinstall rules and skills from scratch, from a monoclaudian clone:
 ```bash
 cp CLAUDE.md ~/.claude/CLAUDE.md
 cp rules/*.md ~/.claude/rules/
-npx skills add git@github.com:tinhtute/monoharness.git -a claude-code -g -y
+npx skills add git@github.com:tinhtute/monoharness.git -a claude-code pi -g -y
 npx skills add git@github.com:tinhtute/monoclaudian.git -a claude-code -g -y
 ```
 
@@ -238,9 +238,10 @@ Trash each dropped skill by name from `~/.claude/skills/` and `~/.agents/skills/
 before reinstalling.
 
 For this repository, `bash scripts/reinstall-all.sh` does it in one step: it pulls
-`master`, trashes the retired skills, reinstalls skills, agents, git hooks and
-`zharness`, and prints a ✓/✗ table comparing every installed file with the
-checkout. `--verify` prints only the table.
+`master`, trashes the retired skills, reinstalls the skills for Claude Code and Pi
+(`~/.claude/skills` and the `~/.agents/skills` root the other agents read), the harness
+agents, git hooks and `zharness`, and prints a ✓/✗ table comparing every installed file
+with the checkout. `--verify` prints only the table.
 
 ## Versions
 
