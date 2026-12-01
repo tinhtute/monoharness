@@ -134,8 +134,20 @@ function lineCount(text: string): number {
   return text.endsWith("\n") ? n - 1 : n;
 }
 
+function utf8(buf: Buffer, what: string): string {
+  // plan-step.sh is byte-oriented; Node's utf8 decode would replace invalid
+  // bytes with U+FFFD and the rewrite would then write those replacements
+  // into sections the transition does not own. Fail closed instead: a plan
+  // that is not valid UTF-8 is refused before anything is written.
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  } catch {
+    throw new Error(`${what} is not valid UTF-8`);
+  }
+}
+
 function readText(p: string): string {
-  return fs.readFileSync(p, "utf8");
+  return utf8(fs.readFileSync(p), p);
 }
 
 // ---------- entry sanitizing (port of the sed/awk pipeline) ----------
@@ -335,7 +347,7 @@ function show(planPath: string, cmd: Cmd): void {
     const dir = path.dirname(planPath);
     let n = 0;
     for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith(".md")) continue;
+      if (f.startsWith(".") || !f.endsWith(".md")) continue;
       try {
         if (fs.statSync(path.join(dir, f)).size > 0) n++;
       } catch {
@@ -531,7 +543,7 @@ async function readEntrySource(src: string): Promise<string> {
   if (src === "-") {
     const chunks: Buffer[] = [];
     for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-    return Buffer.concat(chunks).toString("utf8");
+    return utf8(Buffer.concat(chunks), "stdin");
   }
   let st: fs.Stats;
   try {
@@ -541,8 +553,9 @@ async function readEntrySource(src: string): Promise<string> {
   }
   if (!st.isFile()) dieUsage(`no entry file: ${src}`);
   try {
-    return fs.readFileSync(src, "utf8");
-  } catch {
+    return readText(src);
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("not valid UTF-8")) throw e;
     dieUsage(`cannot read ${src}`);
   }
 }
@@ -689,7 +702,7 @@ async function main(): Promise<void> {
       names = [];
     }
     for (const f of names) {
-      if (!f.endsWith(".md")) continue;
+      if (f.startsWith(".") || !f.endsWith(".md")) continue;
       const p = path.join(dir, f);
       try {
         if (fs.statSync(p).size > 0) found.push(p);
@@ -788,7 +801,7 @@ async function main(): Promise<void> {
 
   // blockers value close leaves in the plan
   let blockersFinal = valB;
-  if (cmd === "close" && setB !== 1) blockersFinal = csRaw(info, "blockers");
+  if (cmd === "close" && setB !== 1) blockersFinal = cs(info, "blockers");
   if (cmd === "close" && blockersFinal !== "none")
     fail(`precondition: Current State blockers is '${blockersFinal}', close needs none; pass --blockers none once the blocker is resolved`);
 
