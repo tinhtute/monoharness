@@ -186,7 +186,7 @@ for workflow execution; retained legacy files are not a fallback. Other skills
 are optional extensions.
 
 `poteto` sits at `skills/poteto`; the other skills live in three groups: `stages`
-(the six workflow skills plus grill, wayfinder and retro), `reason` (think, hunt, how, arena, learn, ambition) and `tools` (git,
+(the six workflow skills plus grill, wayfinder and retro), `reason` (think, hunt, how, arena, learn, ambition, reframe, in-your-own-words) and `tools` (git,
 librarian, read, technical-writing). `retro` is gated: it runs only from a poteto playbook
 step or when the user names it. `technical-writing` covers only what the playbooks need:
 polishing a research draft and writing CHANGELOG entries and release notes.
