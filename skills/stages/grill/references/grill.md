@@ -13,6 +13,7 @@ Turns a fuzzy idea, or a plan to validate, into decisions the user made. Writes 
 
 Grill until the **Done** condition below holds. Map decisions as a tree and work in rounds.
 
+- **Same problem** — before the first decision question, restate the user's goal and problem through `in-your-own-words` as round one's opening question; if the description could name more than one problem, run `reframe` and ask which problem it is in that same round. Each is required where it runs: if a skill this round would run is unavailable, report the missing dependency and stop. `raw` restates only, so it needs only `in-your-own-words`; **One question** skips both and needs neither.
 - **Frontier** — every open decision whose prerequisites are settled; ask it all in one round (question tool, ≤4 per call, recommended option first). Recompute after each answer; a contradiction reopens its branch.
 - **Facts vs decisions** — find facts yourself (repo, docs, `docs/memory/`, or a sub-agent briefed per `work-full.md` step 4 of `work`); put decisions to the user.
 - **Stress-test** — one canonical term per concept (reuse `.monows/PROJECT.md`); probe edge cases; raise code-vs-statement contradictions as questions.

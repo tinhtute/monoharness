@@ -35,6 +35,7 @@ lane: normal
 - 2026-11-13T07:48Z — map — decision — owner: keep the map, do not resolve it yet; collect more multi-repo, multi-day sessions first (Q7). `brainstorm lock` stays blocked until every Q line is decided. Research bar for Q2, Q3, Q5 (ambition depth lens, lint ok): measure the base rate of plan-vs-git drift by replaying `.monows/plans/completed/*.md` Current State against git at every commit that touched them, plus the Q7 transcripts via `session-digest.py`; assumption to refute: at least 3 contradicted claims, and no pickup reconcile ran before the first wrong write; fewer than 3, or pickup did run → guard (a) is the wrong fix and the gap is invocation; judge: counts with path:line or SHA evidence, and a fixture script (drifting repo, pushed-migration repo, clean repo, built under `mktemp -d` as in `scripts/ci/test-guards.sh`) that exits 0 with each rule and non-zero under each rule's mutation; fail: a decision resting on a session's self-report, an asserted count, or a rule surviving its mutation; target: zero false positives over the completed plans
 - 2026-11-13T09:29Z — map — decision — owner interview (the owner asked to resolve lines in this session, overriding wayfinder's one-HITL-per-session limit): Q1 decided (skills plus monoclaudian hooks); Q7 gets a done criterion (at least 5 sessions, at least 2 repos, each at least 2 days with a plan file); Q8 and Q9 stay in scope; success_signal confirmed. Q4, Q6, Q10 stay open until their research lands
 - 2026-11-13T09:55Z — map — decision — owner: drop the legacy plan layouts as a breaking change (NG4); every repo still on an old layout migrates to `.monows/` with `zharness update`
+- 2026-12-01T08:26Z — map — decision — parked by the owner to free the active slot for adopting pstack's `reframe` and `in-your-own-words` skills (user 2026-12-01); Q7 and the 8 other open map lines are unchanged; resume with `git mv .monows/plans/parked/drift-guards.md .monows/plans/active/` once no other plan is active
 
 ## Validation
 
@@ -43,4 +44,4 @@ lane: normal
 - lifecycle_status: planned
 - blockers: Q7, the owner is collecting more multi-repo, multi-day sessions
 - open_items: 9 map lines
-- exact_next_action: owner finishes Q7, then `wayfinder` fans out Q2, Q3, Q5, Q8, Q9 to sub-agents under the 07:48Z Log research bar
+- exact_next_action: parked; resume per the 2026-12-01 Log entry, then owner finishes Q7, then `wayfinder` fans out Q2, Q3, Q5, Q8, Q9 to sub-agents under the 07:48Z Log research bar

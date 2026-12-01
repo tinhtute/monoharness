@@ -66,7 +66,7 @@ Defer to: {one line naming the skills this stage hands off to or resumes from}
 | Skill | Owns | Mechanism |
 | :--- | :--- | :--- |
 | `brainstorm` | Goal: outcome, success_signal, actors, requirements with `acceptance:`, non-goals (lane in frontmatter); locks a decided `wayfinder` map in place | skill reference + hand-edited markdown |
-| `grill` | no plan sections, zero writes | non-spine; `skills/stages/grill/references/grill.md`; hands off to `brainstorm lock` or `wayfinder` |
+| `grill` | no plan sections, zero writes | non-spine; `skills/stages/grill/references/grill.md`; requires `in-your-own-words` and `reframe` (`skills/reason/`); hands off to `brainstorm lock` or `wayfinder` |
 | `wayfinder` | partial Goal and `## Map` of one active plan until `brainstorm lock` | non-spine; `skills/stages/wayfinder/references/wayfinder.md`; one HITL decision per session |
 | `to-plan` | Phases and Verification: approach, risks, tasks with `output:`/`check:`/`stop_if:`, `escalate_when:` on high-risk; every requirement traced to a check | skill reference + hand-edited markdown |
 | `work` | Log (append-only); `plan-step.sh` start and done | skill reference + hand-edited markdown |

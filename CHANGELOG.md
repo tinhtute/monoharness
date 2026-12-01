@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `reframe` and `in-your-own-words` skills (`skills/reason/`), copied from pstack with their names and body text unchanged. `in-your-own-words` restates the user's goal and the problem behind it. `reframe` lists the problems a vague description could be, teaches the expert terms for the likely one, borrows from neighbouring fields and rewrites the description. `grill` restates the problem through `in-your-own-words` before its first decision question and runs `reframe` only when the description could name more than one problem. It stops when a skill it would run is unavailable.
+
 ## [v0.38.1] — 2026-11-30
 
 ### Added
