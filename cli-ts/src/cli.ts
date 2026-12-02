@@ -3,6 +3,7 @@ import { routes } from './routes'
 import { installProject } from './installer/install'
 import { runCheck, ERR_DRIFT } from './installer/check'
 import { updateProject, UpdateError } from './installer/update'
+import { uninstallProject } from './installer/uninstall'
 import { spawnSync } from 'node:child_process'
 
 const version = process.env.ZHARNESS_VERSION ?? '0.0.0-dev'
@@ -136,5 +137,31 @@ if (route.name === 'update') {
   }
 }
 
-console.error(`error: '${route.name}' is not implemented in the TypeScript skeleton yet`)
-process.exit(2)
+
+if (route.name === 'uninstall') {
+  let root: string | undefined
+  const rest = args.slice(1)
+  for (let index = 0; index < rest.length; index += 1) {
+    const arg = rest[index]
+    if (arg === '--root') {
+      const value = rest[index + 1]
+      if (value === undefined) {
+        console.error('error: --root requires a directory')
+        process.exit(2)
+      }
+      root = value
+      index += 1
+    } else {
+      console.error(`error: unknown uninstall argument '${arg}'`)
+      process.exit(2)
+    }
+  }
+  try {
+    const result = uninstallProject(root ?? gitTopLevel(process.cwd()), version)
+    process.stdout.write(result.output)
+    process.exit(0)
+  } catch (error) {
+    console.error(`error: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
+}

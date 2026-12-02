@@ -1,0 +1,276 @@
+import { lstatSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { executeTransaction, type Operation } from '../transaction/plan'
+import { agentsBlockOf, agentsSpan, gitignoreWants } from '../projection/documents'
+import { sha256 } from '../projection/merge-policies'
+import { parseBaseManifest, serializeBaseManifest } from './manifest'
+import {
+  AGENTS_TARGET,
+  GITIGNORE_TARGET,
+  MANIFEST_FILE,
+  originalFileNames,
+  ORIGINAL_DIR,
+  OWNERSHIP_FILE,
+  PROJECT_TARGET,
+  WORKFLOW_TARGET,
+} from './paths'
+import {
+  KIND_FILE,
+  KIND_GITIGNORE,
+  ORIGIN_CREATED,
+  ORIGIN_PREEXISTING,
+  OwnershipLedger,
+} from './ownership'
+import { planRetirement, retiredLegacyPaths } from './retirement'
+import { unregister } from './registry'
+
+const AGENTS_CREATED_HEADER = '# Agents'
+
+export interface UninstallResult {
+  readonly output: string
+  readonly operationsApplied: number
+}
+
+function readRegularFile(root: string, path: string): Uint8Array {
+  const absolute = join(root, path)
+  const stat = lstatSync(absolute)
+  if (stat.isSymbolicLink()) throw new Error(`refusing symlinked managed input: ${path}`)
+  if (!stat.isFile()) throw new Error(`expected a regular file at managed input: ${path}`)
+  return readFileSync(absolute)
+}
+
+function lexicalExists(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return false
+    throw error
+  }
+}
+
+function readIfExists(root: string, path: string): Uint8Array | undefined {
+  const absolute = join(root, path)
+  return lexicalExists(absolute) ? readRegularFile(root, path) : undefined
+}
+
+function stateWrite(path: string, content: string, current: Uint8Array | undefined): Operation {
+  if (current === undefined) return { type: 'write', path, content, expectAbsent: true }
+  return { type: 'write', path, content, expectedSha256: sha256(current) }
+}
+
+function removeFileOperation(path: string, current: Uint8Array | undefined): Operation | undefined {
+  if (current === undefined) return undefined
+  return { type: 'remove', path, expectedSha256: sha256(current) }
+}
+
+function same(left: Uint8Array, right: Uint8Array): boolean {
+  return Buffer.compare(Buffer.from(left), Buffer.from(right)) === 0
+}
+
+interface OriginalEvidence {
+  readonly bytes: Uint8Array | undefined
+  readonly paths: string[]
+  readonly conflicting: boolean
+}
+
+function readOriginal(root: string, path: string): OriginalEvidence {
+  const found: { bytes: Uint8Array; relativePath: string }[] = []
+  for (const name of originalFileNames(path)) {
+    const relativePath = `${ORIGINAL_DIR}/${name}`
+    const absolute = join(root, relativePath)
+    if (lexicalExists(absolute)) found.push({ bytes: readRegularFile(root, relativePath), relativePath })
+  }
+  if (found.length === 0) return { bytes: undefined, paths: [], conflicting: false }
+  const first = found[0] as { bytes: Uint8Array; relativePath: string }
+  const conflicting = found.some((entry) => !same(first.bytes, entry.bytes))
+  return { bytes: conflicting ? undefined : first.bytes, paths: found.map((entry) => entry.relativePath), conflicting }
+}
+
+function decodeUtf8(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+function dropLines(blob: string, lines: readonly string[]): string {
+  const rows = blob.split('\n')
+  for (const line of lines) {
+    const index = rows.findIndex((candidate) => candidate.trim() === line.trim())
+    if (index >= 0) rows.splice(index, 1)
+  }
+  let output = rows.join('\n')
+  while (output.includes('\n\n\n')) output = output.replaceAll('\n\n\n', '\n\n')
+  output = `${output.replace(/\n+$/, '')}\n`
+  return output === '\n' ? '' : output
+}
+
+function keep(output: string, kept: string[], path: string, reason: string): string {
+  output += `KEPT      ${path} (${reason})\n`
+  kept.push(`${path} — ${reason}`)
+  return output
+}
+
+export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): UninstallResult {
+  const root = resolve(inputRoot)
+  const manifestBytes = readIfExists(root, MANIFEST_FILE)
+  const base = manifestBytes === undefined
+    ? { zharnessVersion: '', installedAt: '', files: new Map<string, string>() }
+    : parseBaseManifest(manifestBytes)
+  const ownershipBytes = readIfExists(root, OWNERSHIP_FILE)
+  const ledger = OwnershipLedger.parse(ownershipBytes === undefined ? '' : new TextDecoder().decode(ownershipBytes))
+  if (ownershipBytes !== undefined || base.files.size === 0) {
+    // A present ledger or a first-ever install needs no compatibility seeding.
+  } else {
+    for (const path of [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths]) {
+      ledger.seedLegacyFile(root, path, base.files.get(path) ?? '')
+    }
+    ledger.seedLegacyFile(root, AGENTS_TARGET, '')
+    ledger.seedLegacyGitignore(root)
+  }
+  const retirement = planRetirement(root, base.files, ledger)
+  const operations: Operation[] = [...retirement.operations]
+  const files = new Map(retirement.baseFiles)
+  const nextLedger = retirement.ledger
+  const kept: string[] = []
+  const resolved = new Set<string>()
+  let bodyOutput = ''
+  let removed = 0
+
+  for (const path of [WORKFLOW_TARGET, PROJECT_TARGET]) {
+    const current = readIfExists(root, path)
+    const original = readOriginal(root, path)
+    const baseHash = files.get(path)
+    if (current === undefined) {
+      if (original.bytes === undefined && !original.conflicting) {
+        resolved.add(path)
+      } else {
+        bodyOutput = keep(bodyOutput, kept, path, 'missing file; original recovery retained')
+      }
+      continue
+    }
+    if (baseHash === undefined) {
+      bodyOutput = keep(bodyOutput, kept, path, 'no recorded base; provenance unknown, delete manually if intended')
+      continue
+    }
+    if (sha256(current) === baseHash) {
+      const origin = nextLedger.get(KIND_FILE, path)
+      if (origin === ORIGIN_PREEXISTING && original.bytes !== undefined) {
+        operations.push({ type: 'write', path, content: original.bytes, expectedSha256: sha256(current) })
+        bodyOutput += `restored   ${path} (pre-install original)\n`
+        resolved.add(path)
+      } else if (origin === ORIGIN_CREATED && original.bytes === undefined && !original.conflicting && original.paths.length === 0) {
+        operations.push({ type: 'remove', path, expectedSha256: sha256(current) })
+        bodyOutput += `removed    ${path}\n`
+        removed += 1
+        resolved.add(path)
+      } else {
+        bodyOutput = keep(bodyOutput, kept, path, 'provenance unknown; delete manually if intended')
+      }
+      continue
+    }
+    if (original.bytes !== undefined && same(current, original.bytes)) {
+      bodyOutput += `restored   ${path} (already at pre-install original)\n`
+      resolved.add(path)
+    } else {
+      bodyOutput = keep(bodyOutput, kept, path, 'locally modified; delete manually if intended')
+    }
+  }
+
+  const agentsBytes = readIfExists(root, AGENTS_TARGET)
+  if (agentsBytes === undefined) {
+    resolved.add(AGENTS_TARGET)
+  } else {
+    const agentsText = decodeUtf8(agentsBytes)
+    const span = agentsText === undefined ? undefined : agentsSpan(agentsText)
+    if (agentsText === undefined) {
+      bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'not valid UTF-8; remove the managed block manually')
+    } else if (span === undefined) {
+      resolved.add(AGENTS_TARGET)
+    } else {
+      const currentBlock = agentsBlockOf(agentsText)?.replaceAll('\r\n', '\n')
+      const recordedBlockHash = files.get(AGENTS_TARGET)
+      const blockEdited = currentBlock !== undefined && recordedBlockHash !== undefined && sha256(new TextEncoder().encode(currentBlock)) !== recordedBlockHash
+      if (blockEdited || recordedBlockHash === undefined) {
+        bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'managed block edited or unrecorded; remove it manually after review')
+      } else {
+      let end = span.end
+      if (end < agentsText.length && agentsText[end] === '\n') end += 1
+      const outside = `${agentsText.slice(0, span.start)}${agentsText.slice(end)}`
+      const remainder = outside.trim()
+      const generatedOnly = nextLedger.get(KIND_FILE, AGENTS_TARGET) === ORIGIN_CREATED && remainder === AGENTS_CREATED_HEADER
+      if (remainder.length === 0 || generatedOnly) {
+        operations.push({ type: 'remove', path: AGENTS_TARGET, expectedSha256: sha256(agentsBytes) })
+        bodyOutput += `removed    ${AGENTS_TARGET} (${remainder.length === 0 ? 'nothing outside the block' : 'created by install; only generated boilerplate outside the block'})\n`
+        removed += 1
+        resolved.add(AGENTS_TARGET)
+      } else {
+        const unmarked = `${outside.replace(/\n+$/, '')}\n`
+        operations.push({ type: 'write', path: AGENTS_TARGET, content: unmarked, expectedSha256: sha256(agentsBytes) })
+        bodyOutput += `unmarked   ${AGENTS_TARGET} (block removed, surrounding text preserved)\n`
+        kept.push(`${AGENTS_TARGET} — text outside the block preserved`)
+      }
+      }
+    }
+  }
+
+  const gitignoreBytes = readIfExists(root, GITIGNORE_TARGET)
+  if (gitignoreBytes === undefined) {
+    resolved.add(GITIGNORE_TARGET)
+  } else {
+    const gitignoreText = decodeUtf8(gitignoreBytes)
+    if (gitignoreText === undefined) {
+      bodyOutput = keep(bodyOutput, kept, GITIGNORE_TARGET, 'not valid UTF-8; remove zharness entries manually')
+    } else {
+      const ownedLines = nextLedger.ownedGitignoreLines(gitignoreWants)
+      const cleaned = dropLines(gitignoreText, ownedLines)
+      if (cleaned !== gitignoreText) {
+        if (cleaned.trim().length === 0 && nextLedger.get(KIND_FILE, GITIGNORE_TARGET) === ORIGIN_CREATED) {
+          operations.push({ type: 'remove', path: GITIGNORE_TARGET, expectedSha256: sha256(gitignoreBytes) })
+          bodyOutput += `removed    ${GITIGNORE_TARGET}\n`
+          removed += 1
+        } else {
+          operations.push({ type: 'write', path: GITIGNORE_TARGET, content: cleaned, expectedSha256: sha256(gitignoreBytes) })
+          bodyOutput += `restored   ${GITIGNORE_TARGET} (zharness entries removed)\n`
+        }
+      }
+      resolved.add(GITIGNORE_TARGET)
+    }
+  }
+
+  for (const path of resolved) {
+    nextLedger.remove(KIND_FILE, path)
+    files.delete(path)
+    const original = readOriginal(root, path)
+    for (const backupPath of original.paths) {
+      const backupBytes = readRegularFile(root, backupPath)
+      operations.push({ type: 'remove', path: backupPath, expectedSha256: sha256(backupBytes) })
+    }
+  }
+  if (resolved.has(GITIGNORE_TARGET)) {
+    for (const line of gitignoreWants) nextLedger.remove(KIND_GITIGNORE, line)
+  }
+
+  const manifestOperation = files.size === 0
+    ? removeFileOperation('.zharness/base/manifest.json', manifestBytes)
+    : stateWrite('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), manifestBytes)
+  if (manifestOperation !== undefined) operations.push(manifestOperation)
+  const ownershipOperation = nextLedger.isEmpty()
+    ? removeFileOperation('.zharness/base/ownership.tsv', ownershipBytes)
+    : stateWrite('.zharness/base/ownership.tsv', nextLedger.serialize(), ownershipBytes)
+  if (ownershipOperation !== undefined) operations.push(ownershipOperation)
+
+  const result = executeTransaction(root, operations)
+  let output = retirement.output + bodyOutput
+  const registryWarning = unregister(root)
+  if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
+  if (kept.length === 0) {
+    output += `uninstall complete — ${removed} managed file(s) removed; nothing else was touched.\n`
+  } else {
+    output += `uninstall complete — ${removed} managed file(s) removed, ${kept.length} kept:\n`
+    for (const entry of kept) output += `  ${entry}\n`
+  }
+  return { output, operationsApplied: result.operationsApplied }
+}
