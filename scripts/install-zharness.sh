@@ -79,7 +79,36 @@ work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 
 echo "installing zharness ${tag} (${os}/${arch}) from ${REPO}..."
-gh release download "$tag" --repo "$REPO" --pattern "$asset" --dir "$work_dir"
+gh release download "$tag" --repo "$REPO" --pattern "$asset" --pattern checksums.txt --dir "$work_dir"
+
+checksum_file="${work_dir}/checksums.txt"
+if [ ! -f "$checksum_file" ]; then
+  echo "error: release ${tag} does not include checksums.txt; refusing to install unverified asset" >&2
+  exit 1
+fi
+
+checksum_rows=$(awk -v want="$asset" '{name=$2; sub(/^\*/, "", name); if (name == want) print $1}' "$checksum_file")
+checksum_count=$(printf '%s
+' "$checksum_rows" | sed '/^$/d' | wc -l | tr -d ' ')
+if [ "$checksum_count" != "1" ]; then
+  echo "error: checksums.txt must contain exactly one entry for ${asset}; refusing unverified install" >&2
+  exit 1
+fi
+expected_sha256="$checksum_rows"
+if command -v sha256sum >/dev/null 2>&1; then
+  actual_sha256=$(sha256sum "${work_dir}/${asset}" | awk '{print $1}')
+elif command -v shasum >/dev/null 2>&1; then
+  actual_sha256=$(shasum -a 256 "${work_dir}/${asset}" | awk '{print $1}')
+else
+  echo "error: sha256sum or shasum is required to verify ${asset}" >&2
+  exit 1
+fi
+if [ "$actual_sha256" != "$expected_sha256" ]; then
+  echo "error: checksum mismatch for ${asset}; refusing to extract or install" >&2
+  exit 1
+fi
+
+echo "verified sha256 ${actual_sha256}"
 
 mkdir -p "$INSTALL_DIR"
 tar -xzf "${work_dir}/${asset}" -C "$work_dir" zharness
