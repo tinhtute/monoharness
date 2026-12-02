@@ -1,0 +1,158 @@
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { executeTransaction, type Operation } from '../transaction/plan'
+import { applyAgentsBlock, canonicalAgentsBlock, agentsBlockOf, ensureLines, gitignoreWants } from '../projection/documents'
+import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
+import { sha256 } from '../projection/merge-policies'
+import { LayoutMigrationError, planLegacyLayout } from './layout'
+import { loadBaseManifest, serializeBaseManifest } from './manifest'
+import { loadOwnershipWithLegacySeed } from './ownership'
+import { AGENTS_TARGET, GITIGNORE_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from './paths'
+import { planRetirement, retiredLegacyPaths } from './retirement'
+import { register } from './registry'
+
+export class UpdateError extends Error {
+  readonly output: string
+
+  constructor(message: string, output = '') {
+    super(message)
+    this.name = 'UpdateError'
+    this.output = output
+  }
+}
+
+export interface UpdateResult {
+  readonly output: string
+  readonly operationsApplied: number
+}
+
+function bytes(content: string): Uint8Array {
+  return new TextEncoder().encode(content)
+}
+
+function readIfExists(root: string, path: string): Uint8Array | undefined {
+  const absolute = join(root, path)
+  return existsSync(absolute) ? readFileSync(absolute) : undefined
+}
+
+function stateWriteFromBytes(path: string, content: string, sourceBytes: Uint8Array): Operation {
+  return { type: 'write', path, content, expectedSha256: sha256(sourceBytes) }
+}
+
+function stateWrite(path: string, content: string, root: string): Operation {
+  const absolute = join(root, path)
+  if (!existsSync(absolute)) return { type: 'write', path, content, expectAbsent: true }
+  return { type: 'write', path, content, expectedSha256: sha256(readFileSync(absolute)) }
+}
+
+function simpleDiff(fromLabel: string, toLabel: string, from: string, to: string): string {
+  const removed = from.split('\n').filter(Boolean).map((line) => `-${line}`).join('\n')
+  const added = to.split('\n').filter(Boolean).map((line) => `+${line}`).join('\n')
+  return `--- ${fromLabel}\n+++ ${toLabel}\n${removed}\n${added}\n`
+}
+
+function isSymlink(root: string, path: string): boolean {
+  try {
+    return lstatSync(join(root, path)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+export function updateProject(inputRoot: string, version = '0.0.0-dev', force = false): UpdateResult {
+  const root = resolve(inputRoot)
+  let output = ''
+  if (existsSync(join(root, '.zharness/conflicts.json'))) {
+    output += 'refused    a pre-0011 update stopped with unresolved conflicts (.zharness/conflicts.json)\n\n'
+    output += 'Resolve the conflict markers in the files it lists, delete .zharness/conflicts.json and .zharness/update-stash/, then rerun. Nothing was written.\n'
+    throw new UpdateError('unresolved pre-0011 update conflicts in .zharness/conflicts.json', output)
+  }
+
+  const previous = loadBaseManifest(root)
+  const wantedBlock = canonicalAgentsBlock(embeddedAgentsBody)
+  if (isSymlink(root, AGENTS_TARGET)) {
+    output += `refused    ${AGENTS_TARGET}: managed path is a symlink; remove it or restore a regular file. Nothing was written.\n`
+    throw new UpdateError(`${AGENTS_TARGET} is a symlink`, output)
+  }
+  const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+  const decodeManaged = (path: string, content: Uint8Array): string => {
+    try {
+      return utf8Decoder.decode(content)
+    } catch {
+      output += `refused    ${path}: file is not valid UTF-8; zharness will not rewrite it lossily. Convert it to UTF-8 or move zharness-managed text out, then rerun. Nothing was written.\n`
+      throw new UpdateError(`${path} is not valid UTF-8`, output)
+    }
+  }
+  const agentsCurrentBytes = readIfExists(root, AGENTS_TARGET)
+  const agentsCurrentText = agentsCurrentBytes === undefined ? undefined : decodeManaged(AGENTS_TARGET, agentsCurrentBytes)
+  const currentBlock = agentsCurrentText === undefined ? undefined : agentsBlockOf(agentsCurrentText)?.replaceAll('\r\n', '\n')
+  const recordedAgentsHash = previous.files.get(AGENTS_TARGET)
+  if (!force && currentBlock !== undefined && recordedAgentsHash !== undefined && currentBlock !== wantedBlock && sha256(bytes(currentBlock)) !== recordedAgentsHash) {
+    output += `refused    ${AGENTS_TARGET}: the marked block was edited since zharness last wrote it\n\n`
+    output += simpleDiff(`${AGENTS_TARGET} (on disk)`, `${AGENTS_TARGET} (this zharness)`, currentBlock, wantedBlock)
+    output += '\nMove local text outside the markers, or rerun with --force to replace the block. Nothing was written.\n'
+    throw new UpdateError(`${AGENTS_TARGET} block edited by hand; rerun with --force to replace it`, output)
+  }
+
+  const gitignoreBytes = readIfExists(root, GITIGNORE_TARGET)
+  const gitignoreCurrentText = gitignoreBytes === undefined ? undefined : decodeManaged(GITIGNORE_TARGET, gitignoreBytes)
+
+  const currentBase = loadBaseManifest(root)
+  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
+  let layout: ReturnType<typeof planLegacyLayout>
+  try {
+    layout = planLegacyLayout(root, currentBase.files, ledger)
+  } catch (error) {
+    if (error instanceof LayoutMigrationError) {
+      output += `refused    layout move: ${error.message}. Nothing was written.\n`
+      throw new UpdateError(error.message, output)
+    }
+    throw error
+  }
+  const retirement = planRetirement(root, layout.baseFiles, layout.ledger)
+  const operations: Operation[] = [...layout.operations, ...retirement.operations]
+  const files = new Map(retirement.baseFiles)
+  const planned: Array<[string, string]> = []
+
+  operations.push(stateWrite(WORKFLOW_TARGET, embeddedWorkflow, root))
+  files.set(WORKFLOW_TARGET, sha256(bytes(embeddedWorkflow)))
+  planned.push([WORKFLOW_TARGET, 'refreshed'])
+
+  const projectMoved = layout.moves.some(([, newPath]) => newPath === PROJECT_TARGET)
+  if (!existsSync(join(root, PROJECT_TARGET)) && !projectMoved) {
+    operations.push({ type: 'write', path: PROJECT_TARGET, content: embeddedProjectTemplate, expectAbsent: true })
+    files.set(PROJECT_TARGET, sha256(bytes(embeddedProjectTemplate)))
+    planned.push([PROJECT_TARGET, 'installed'])
+  }
+
+  if (agentsCurrentText !== undefined) {
+    const applied = applyAgentsBlock(agentsCurrentText, embeddedAgentsBody)
+    if (applied.changed) {
+      operations.push(stateWriteFromBytes(AGENTS_TARGET, applied.content, agentsCurrentBytes as Uint8Array))
+      planned.push([AGENTS_TARGET, currentBlock === undefined ? 'block appended' : 'block refreshed'])
+    }
+    files.set(AGENTS_TARGET, sha256(bytes(wantedBlock)))
+  }
+
+  if (gitignoreCurrentText !== undefined) {
+    const now = decodeManaged(GITIGNORE_TARGET, readFileSync(join(root, GITIGNORE_TARGET)))
+    const next = ensureLines(now, gitignoreWants)
+    if (next !== now) {
+      operations.push(stateWriteFromBytes(GITIGNORE_TARGET, next, gitignoreBytes as Uint8Array))
+      planned.push([GITIGNORE_TARGET, '+ ignore entries re-asserted'])
+    }
+  }
+
+  operations.push(stateWrite('.zharness/base/ownership.tsv', retirement.ledger.serialize(), root))
+  operations.push(stateWrite('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), root))
+
+  const result = executeTransaction(root, operations)
+  output += layout.output
+  output += retirement.output
+  planned.sort(([left], [right]) => left.localeCompare(right))
+  for (const [path, note] of planned) output += `${note.padEnd(14)} ${path}\n`
+  const registryWarning = register(root)
+  if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
+  output += 'update complete.\n'
+  return { output, operationsApplied: result.operationsApplied }
+}

@@ -30,6 +30,11 @@ export type Operation =
       readonly expectAbsent?: boolean
     }
   | {
+      readonly type: 'rename'
+      readonly source: string
+      readonly destination: string
+    }
+  | {
       readonly type: 'remove'
       readonly path: string
       readonly expectedSha256?: string
@@ -59,8 +64,9 @@ interface Backup {
   readonly operationIndex: number
   readonly target: string
   readonly existed: boolean
-  readonly kind: 'file' | 'mkdir'
+  readonly kind: 'file' | 'mkdir' | 'rename'
   readonly backupPath?: string
+  readonly renameDestination?: string
   readonly mode?: number
 }
 
@@ -118,7 +124,7 @@ function targetPath(root: string, relativePath: string): string {
 }
 
 function operationTarget(operation: Operation): string {
-  return operation.type === 'copy' ? operation.destination : operation.path
+  return operation.type === 'copy' || operation.type === 'rename' ? operation.destination : operation.path
 }
 
 function expectedState(operation: Operation): { sha256?: string; absent: boolean } {
@@ -140,7 +146,7 @@ function readIfFile(path: string): Uint8Array | undefined {
 }
 
 function validateExpectation(root: string, operation: Operation, index: number): void {
-  if (operation.type === 'mkdir') return
+  if (operation.type === 'mkdir' || operation.type === 'rename') return
   const relativeTarget = operationTarget(operation)
   const absoluteTarget = targetPath(root, relativeTarget)
   const state = expectedState(operation)
@@ -164,6 +170,12 @@ function validateOperation(root: string, operation: Operation, index: number): v
     const source = targetPath(root, operation.source)
     const bytes = readIfFile(source)
     if (bytes === undefined) throw new TransactionError(`operation ${index} copy source is absent: ${operation.source}`)
+  }
+  if (operation.type === 'rename') {
+    const source = targetPath(root, operation.source)
+    const destination = targetPath(root, operation.destination)
+    if (!lexicalExists(source)) throw new TransactionError(`operation ${index} rename source is absent: ${operation.source}`)
+    if (lexicalExists(destination)) throw new TransactionError(`operation ${index} rename destination exists: ${operation.destination}`)
   }
   validateExpectation(root, operation, index)
 }
@@ -209,6 +221,16 @@ function backupTargets(root: string, operations: readonly Operation[], recoveryD
       backups.push({ operationIndex: index, target: absoluteTarget, existed: lexicalExists(absoluteTarget), kind: 'mkdir' })
       return
     }
+    if (operation.type === 'rename') {
+      backups.push({
+        operationIndex: index,
+        target: targetPath(root, operation.source),
+        existed: true,
+        kind: 'rename',
+        renameDestination: absoluteTarget,
+      })
+      return
+    }
     if (!lexicalExists(absoluteTarget)) {
       backups.push({ operationIndex: index, target: absoluteTarget, existed: false, kind: 'file' })
       return
@@ -228,6 +250,10 @@ function restoreBackups(backups: readonly Backup[]): string[] {
     try {
       if (backup.kind === 'mkdir') {
         if (!backup.existed && lexicalExists(backup.target)) rmdirSync(backup.target)
+      } else if (backup.kind === 'rename') {
+        if (backup.renameDestination !== undefined && lexicalExists(backup.renameDestination)) {
+          renameSync(backup.renameDestination, backup.target)
+        }
       } else if (backup.existed) {
         if (backup.backupPath === undefined) throw new Error('missing backup path')
         copyFileSync(backup.backupPath, backup.target)
@@ -274,14 +300,27 @@ function releaseLock(lockDir: string): void {
 
 export function executeTransaction(root: string, operations: readonly Operation[]): TransactionResult {
   const resolvedRoot = resolve(root)
-  validatePlan(resolvedRoot, operations)
-
   const transactionId = randomUUID()
   const zharnessState = join(resolvedRoot, '.zharness')
   const lockDir = join(zharnessState, 'mutation.lock')
   const recoveryDir = join(zharnessState, 'recovery', transactionId)
 
+  assertNoSymlinkInPath(resolvedRoot, '.zharness')
+  const stateExistedBeforeLock = lexicalExists(zharnessState)
   acquireLock(lockDir, transactionId)
+  try {
+    validatePlan(resolvedRoot, operations)
+  } catch (error) {
+    releaseLock(lockDir)
+    if (!stateExistedBeforeLock) {
+      try {
+        rmdirSync(zharnessState)
+      } catch {
+        // Another writer may have populated it; preserving the state is safer.
+      }
+    }
+    throw error
+  }
   let mutationsStarted = false
   let backups: Backup[] = []
   try {
@@ -298,6 +337,10 @@ export function executeTransaction(root: string, operations: readonly Operation[
         atomicWrite(destination, readFileSync(targetPath(resolvedRoot, operation.source)))
       } else if (operation.type === 'remove') {
         rmSync(targetPath(resolvedRoot, operation.path), { force: true })
+      } else if (operation.type === 'rename') {
+        const destination = targetPath(resolvedRoot, operation.destination)
+        ensureParent(destination)
+        renameSync(targetPath(resolvedRoot, operation.source), destination)
       } else {
         mkdirSync(targetPath(resolvedRoot, operation.path), { recursive: true })
       }
@@ -315,8 +358,8 @@ export function executeTransaction(root: string, operations: readonly Operation[
       operations: operations.map((operation, index) => ({
         index,
         type: operation.type,
-        path: operation.type === 'copy' ? operation.destination : operation.path,
-        source: operation.type === 'copy' ? operation.source : undefined,
+        path: operation.type === 'copy' || operation.type === 'rename' ? operation.destination : operation.path,
+        source: operation.type === 'copy' || operation.type === 'rename' ? operation.source : undefined,
       })),
     }
     writeRecoveryEvidence(recoveryDir, evidence)

@@ -10,6 +10,7 @@ export const GITIGNORE_TARGET = '.gitignore'
 export const BLOCK_BEGIN = '<!-- ZHARNESS:BEGIN -->'
 export const BLOCK_END = '<!-- ZHARNESS:END -->'
 export const GITIGNORE_MARKER = '# zharness v0.15 managed set'
+export const PLAYBOOK_DIR_TGT = 'docs/playbooks'
 
 export function safePath(path: string): string {
   return path.replaceAll('_', '__').replaceAll('/', '_2F')

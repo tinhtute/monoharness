@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -74,6 +74,25 @@ describe('transaction filesystem core', () => {
     expect(dirs.length).toBe(1)
     const evidence = JSON.parse(readFileSync(join(recovery, dirs[0] as string, 'recovery.json'), 'utf8')) as { rollback: string }
     expect(evidence.rollback).toBe('complete-or-not-needed')
+  })
+
+
+  test('refuses a symlinked state directory before writing lock metadata', () => {
+    const root = fixtureRoot()
+    const outside = fixtureRoot()
+    symlinkSync(outside, join(root, '.zharness'))
+    expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'x' }])).toThrow(TransactionError)
+    expect(readdirSync(outside)).toEqual([])
+  })
+
+
+  test('validation refusal removes a state directory created only for locking', () => {
+    const root = fixtureRoot()
+    const outside = join(fixtureRoot(), 'outside.txt')
+    writeFileSync(outside, 'secret')
+    symlinkSync(outside, join(root, 'target.txt'))
+    expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'x' }])).toThrow(TransactionError)
+    expect(existsSync(join(root, '.zharness'))).toBe(false)
   })
 
   test('refuses to mutate while the repository lock is held', () => {
