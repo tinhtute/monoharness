@@ -25,12 +25,10 @@ describe('cli skeleton', () => {
     expect(result.stdout).not.toContain('orchestrate')
   })
 
-  test('unimplemented verbs fail closed before implementation', () => {
-    for (const verb of ['uninstall']) {
-      const result = run([verb])
-      expect(result.status).toBe(2)
-      expect(result.stderr).toContain('not implemented')
-    }
+  test('uninstall rejects unknown arguments before resolving a repository', () => {
+    const result = run(['uninstall', '--bogus'])
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain("unknown uninstall argument '--bogus'")
   })
 
   test('unknown commands fail closed', () => {

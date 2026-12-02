@@ -21,5 +21,5 @@ export function legacySafePath(path: string): string {
 }
 
 export function originalFileNames(path: string): string[] {
-  return [`${safePath(path)}.orig`, `${legacySafePath(path)}.orig`]
+  return [...new Set([`${safePath(path)}.orig`, `${legacySafePath(path)}.orig`])]
 }

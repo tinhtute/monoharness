@@ -101,6 +101,14 @@ export class OwnershipLedger {
     return false
   }
 
+  isEmpty(): boolean {
+    return this.serialize().trim().length === 0
+  }
+
+  ownedGitignoreLines(wants: readonly string[]): string[] {
+    return wants.filter((want) => this.get(KIND_GITIGNORE, want) === ORIGIN_CREATED)
+  }
+
   remove(kind: string, name: string): void {
     const row = key(kind, name)
     this.origins.delete(row)
