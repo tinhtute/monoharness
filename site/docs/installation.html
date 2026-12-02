@@ -150,8 +150,8 @@
           <div class="terminal-block" style="margin:0;">
             <pre><code><span class="tok-prm">$</span><span class="tok-cmd">cd</span> cli
 <span class="tok-prm">$</span><span class="tok-cmd">bun</span> install
-<span class="tok-prm">$</span><span class="tok-cmd">bun</span> run build
-<span class="tok-prm">$</span><span class="tok-cmd">install</span> -m 755 dist/zharness.js ~/.local/bin/zharness
+<span class="tok-prm">$</span><span class="tok-cmd">bun</span> build src/cli.ts --compile --outfile dist/zharness --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define 'process.env.ZHARNESS_VERSION="0.0.0-dev"'
+<span class="tok-prm">$</span><span class="tok-cmd">install</span> -m 755 dist/zharness ~/.local/bin/zharness
 <span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">--version</span></code></pre>
           </div>
         </div>
