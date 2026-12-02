@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { BLOCK_BEGIN, BLOCK_END } from '../../../src/installer/paths'
+import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
 
 const repoRoot = resolve(import.meta.dir, '..', '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
@@ -145,6 +145,27 @@ describe('update and check', () => {
     expect(update.status).toBe(0)
     expect(update.stdout).toContain('malformed or conflicting ownership')
     expect(existsSync(join(root, 'docs/playbooks/check.md'))).toBe(true)
+  })
+
+
+  test('conflicting original backups are retained instead of choosing one', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
+    writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
+    addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tpreexisting\n`)
+    const names = originalFileNames('docs/playbooks/check.md')
+    mkdirSync(join(root, ORIGINAL_DIR), { recursive: true })
+    writeFileSync(join(root, ORIGINAL_DIR, names[0] as string), 'original-one\n')
+    writeFileSync(join(root, ORIGINAL_DIR, names[1] as string), 'original-two\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('conflicting saved originals')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('legacy\n')
+    expect(existsSync(join(root, ORIGINAL_DIR, names[0] as string))).toBe(true)
+    expect(existsSync(join(root, ORIGINAL_DIR, names[1] as string))).toBe(true)
   })
 
   test('check --all reads the registry without mutating it', () => {

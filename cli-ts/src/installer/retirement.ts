@@ -22,13 +22,27 @@ const RETIRED_NAMES = [
 
 export const retiredLegacyPaths = RETIRED_NAMES.map((name) => `${PLAYBOOK_DIR_TGT}/${name}`)
 
-function readOriginal(root: string, path: string): { bytes: Uint8Array; relativePath: string } | undefined {
+interface OriginalEvidence {
+  readonly bytes: Uint8Array | undefined
+  readonly paths: string[]
+  readonly conflicting: boolean
+}
+
+function readOriginal(root: string, path: string): OriginalEvidence {
+  const found: { bytes: Uint8Array; relativePath: string }[] = []
   for (const name of originalFileNames(path)) {
     const relativePath = `${ORIGINAL_DIR}/${name}`
     const absolute = join(root, relativePath)
-    if (existsSync(absolute)) return { bytes: readFileSync(absolute), relativePath }
+    if (existsSync(absolute)) found.push({ bytes: readFileSync(absolute), relativePath })
   }
-  return undefined
+  if (found.length === 0) return { bytes: undefined, paths: [], conflicting: false }
+  const first = found[0] as { bytes: Uint8Array; relativePath: string }
+  const conflicting = found.some((entry) => !same(first.bytes, entry.bytes))
+  return {
+    bytes: conflicting ? undefined : first.bytes,
+    paths: found.map((entry) => entry.relativePath),
+    conflicting,
+  }
 }
 
 function same(left: Uint8Array, right: Uint8Array): boolean {
@@ -52,9 +66,10 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
     const absolute = join(root, relative)
     const current = existsSync(absolute) ? readFileSync(absolute) : undefined
     const original = readOriginal(root, relative)
+    const originalBytes = original.bytes
     const baseHash = nextBase.get(relative)
     const origin = nextLedger.get(KIND_FILE, relative)
-    const hasEvidence = current !== undefined || original !== undefined || baseHash !== undefined || nextLedger.has(KIND_FILE, relative)
+    const hasEvidence = current !== undefined || originalBytes !== undefined || original.conflicting || baseHash !== undefined || nextLedger.has(KIND_FILE, relative)
     if (!hasEvidence) continue
 
     const matchesBase = current !== undefined && baseHash !== undefined && sha256(current) === baseHash
@@ -64,7 +79,9 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
 
     if (ledger.hasAmbiguousOrigin(KIND_FILE, relative)) {
       reason = 'malformed or conflicting ownership; provenance unknown'
-    } else if (origin === ORIGIN_CREATED && original !== undefined) {
+    } else if (original.conflicting) {
+      reason = 'conflicting saved originals; provenance unknown'
+    } else if (origin === ORIGIN_CREATED && originalBytes !== undefined) {
       reason = 'saved original contradicts created ownership; provenance unknown'
     } else if (origin === ORIGIN_CREATED && baseHash !== undefined && (matchesBase || current === undefined)) {
       if (current !== undefined) {
@@ -72,9 +89,11 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
         action = 'removed'
       }
       resolved = true
-    } else if (origin === ORIGIN_PREEXISTING && baseHash !== undefined && original !== undefined && matchesBase) {
-      operations.push({ type: 'write', path: relative, content: original.bytes, expectedSha256: sha256(current as Uint8Array) })
-      operations.push({ type: 'remove', path: original.relativePath, expectedSha256: sha256(original.bytes) })
+    } else if (origin === ORIGIN_PREEXISTING && baseHash !== undefined && originalBytes !== undefined && matchesBase) {
+      operations.push({ type: 'write', path: relative, content: originalBytes, expectedSha256: sha256(current as Uint8Array) })
+      for (const originalPath of original.paths) {
+        operations.push({ type: 'remove', path: originalPath, expectedSha256: sha256(originalBytes) })
+      }
       action = 'restored'
       resolved = true
     } else if (baseHash !== undefined && current !== undefined && !matchesBase) {
