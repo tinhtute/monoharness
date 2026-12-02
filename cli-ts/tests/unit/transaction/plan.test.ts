@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { executeTransaction, TransactionError } from '../../../src/transaction/plan'
+
+function fixtureRoot(): string {
+  return mkdtempSync(join(tmpdir(), 'zharness-transaction-test-'))
+}
+
+function sha256(content: string): string {
+  return createHash('sha256').update(content).digest('hex')
+}
+
+describe('transaction filesystem core', () => {
+  test('writes atomically inside the root', () => {
+    const root = fixtureRoot()
+    const result = executeTransaction(root, [
+      { type: 'write', path: '.monows/WORKFLOW.md', content: 'managed\n', expectAbsent: true },
+    ])
+    expect(result.operationsApplied).toBe(1)
+    expect(readFileSync(join(root, '.monows', 'WORKFLOW.md'), 'utf8')).toBe('managed\n')
+  })
+
+  test('copies and removes root-confined files', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'source.txt'), 'payload')
+    executeTransaction(root, [
+      { type: 'copy', source: 'source.txt', destination: 'copied.txt', expectAbsent: true },
+      { type: 'remove', path: 'source.txt', expectedSha256: sha256('payload') },
+    ])
+    expect(readFileSync(join(root, 'copied.txt'), 'utf8')).toBe('payload')
+  })
+
+  test('rejects root escapes before mutation', () => {
+    const root = fixtureRoot()
+    expect(() => executeTransaction(root, [
+      { type: 'write', path: '../outside.txt', content: 'bad' },
+    ])).toThrow(TransactionError)
+  })
+
+  test('rejects symlink traversal before mutation', () => {
+    const root = fixtureRoot()
+    const outside = mkdtempSync(join(tmpdir(), 'zharness-transaction-outside-'))
+    symlinkSync(outside, join(root, 'link'), 'dir')
+    expect(() => executeTransaction(root, [
+      { type: 'write', path: 'link/pwned.txt', content: 'bad' },
+    ])).toThrow(/symlink traversal/)
+  })
+
+  test('validates expected hashes before any mutation', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'target.txt'), 'current')
+    expect(() => executeTransaction(root, [
+      { type: 'write', path: 'other.txt', content: 'must not be written' },
+      { type: 'write', path: 'target.txt', content: 'replacement', expectedSha256: sha256('wrong') },
+    ])).toThrow(/expected sha256/)
+    expect(readFileSync(join(root, 'target.txt'), 'utf8')).toBe('current')
+    expect(() => readFileSync(join(root, 'other.txt'))).toThrow()
+  })
+
+  test('rolls back earlier writes when a later mutation fails and records evidence', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'blocked'), 'not a directory')
+    expect(() => executeTransaction(root, [
+      { type: 'write', path: 'first.txt', content: 'rolled back' },
+      { type: 'write', path: 'blocked/child.txt', content: 'fails' },
+    ])).toThrow(/recovery evidence recorded/)
+    expect(() => readFileSync(join(root, 'first.txt'))).toThrow()
+    const recovery = join(root, '.zharness', 'recovery')
+    const dirs = readdirSync(recovery)
+    expect(dirs.length).toBe(1)
+    const evidence = JSON.parse(readFileSync(join(recovery, dirs[0] as string, 'recovery.json'), 'utf8')) as { rollback: string }
+    expect(evidence.rollback).toBe('complete-or-not-needed')
+  })
+
+  test('refuses to mutate while the repository lock is held', () => {
+    const root = fixtureRoot()
+    mkdirSync(join(root, '.zharness', 'mutation.lock'), { recursive: true })
+    expect(() => executeTransaction(root, [
+      { type: 'write', path: 'file.txt', content: 'bad' },
+    ])).toThrow(/lock is already held/)
+    expect(() => readFileSync(join(root, 'file.txt'))).toThrow()
+  })
+
+  test('rejects duplicate targets in one operation plan', () => {
+    const root = fixtureRoot()
+    expect(() => executeTransaction(root, [
+      { type: 'write', path: 'same.txt', content: 'one' },
+      { type: 'write', path: 'same.txt', content: 'two' },
+    ])).toThrow(/both target/)
+  })
+})
