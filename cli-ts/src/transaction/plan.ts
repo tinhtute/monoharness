@@ -306,11 +306,19 @@ export function executeTransaction(root: string, operations: readonly Operation[
   const recoveryDir = join(zharnessState, 'recovery', transactionId)
 
   assertNoSymlinkInPath(resolvedRoot, '.zharness')
+  const stateExistedBeforeLock = lexicalExists(zharnessState)
   acquireLock(lockDir, transactionId)
   try {
     validatePlan(resolvedRoot, operations)
   } catch (error) {
     releaseLock(lockDir)
+    if (!stateExistedBeforeLock) {
+      try {
+        rmdirSync(zharnessState)
+      } catch {
+        // Another writer may have populated it; preserving the state is safer.
+      }
+    }
     throw error
   }
   let mutationsStarted = false
