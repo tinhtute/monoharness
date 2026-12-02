@@ -5,6 +5,8 @@ on:
     branches: [master]
     paths:
       - "cli/**"
+      - "cli-ts/**"
+      - "scripts/ci/test-zharness-ts.sh"
       - ".monows/plans/**"
       - "skills/stages/**"
       - ".monows/WORKFLOW.md"
@@ -61,6 +63,19 @@ jobs:
 
       - name: Test
         run: cargo test
+
+  typescript-bun:
+    # TypeScript/Bun zharness implementation, parallel to the Rust CI until cutover.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Typecheck, test, and verify deterministic packaging
+        run: bash scripts/ci/test-zharness-ts.sh
 
   size-gate:
     # R8: the size target is a success signal, so it is enforced rather than
