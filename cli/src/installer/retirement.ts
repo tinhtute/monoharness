@@ -107,6 +107,8 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
       nextLedger.remove(KIND_FILE, relative)
       if (action !== undefined) output += `${action.padEnd(10)}${relative} (legacy procedure retired)\n`
     } else {
+      nextBase.delete(relative)
+      nextLedger.remove(KIND_FILE, relative)
       output += `KEPT      ${relative} (${reason})\n`
     }
   }

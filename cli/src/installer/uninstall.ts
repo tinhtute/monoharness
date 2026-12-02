@@ -15,6 +15,7 @@ import {
   WORKFLOW_TARGET,
 } from './paths'
 import {
+  decodeUtf8Fatal,
   KIND_FILE,
   KIND_GITIGNORE,
   ORIGIN_CREATED,
@@ -120,7 +121,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     ? { zharnessVersion: '', installedAt: '', files: new Map<string, string>() }
     : parseBaseManifest(manifestBytes)
   const ownershipBytes = readIfExists(root, OWNERSHIP_FILE)
-  const ledger = OwnershipLedger.parse(ownershipBytes === undefined ? '' : new TextDecoder().decode(ownershipBytes))
+  const ledger = OwnershipLedger.parse(ownershipBytes === undefined ? '' : decodeUtf8Fatal(OWNERSHIP_FILE, ownershipBytes))
   if (ownershipBytes !== undefined || base.files.size === 0) {
     // A present ledger or a first-ever install needs no compatibility seeding.
   } else {

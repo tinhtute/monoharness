@@ -31,6 +31,14 @@ function containsLine(blob: string, want: string): boolean {
   return blob.split('\n').some((line) => line.trim() === want.trim())
 }
 
+export function decodeUtf8Fatal(path: string, bytesValue: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytesValue)
+  } catch {
+    throw new Error(`${path} is not valid UTF-8; repair or remove it before mutating managed state`)
+  }
+}
+
 export class OwnershipLedger {
   private readonly origins = new Map<string, string>()
   private readonly loadedOrigins = new Map<string, string>()
@@ -58,7 +66,7 @@ export class OwnershipLedger {
 
   static load(root: string): OwnershipLedger {
     try {
-      return OwnershipLedger.parse(readFileSync(join(root, OWNERSHIP_FILE), 'utf8'))
+      return OwnershipLedger.parse(decodeUtf8Fatal(OWNERSHIP_FILE, readFileSync(join(root, OWNERSHIP_FILE))))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return OwnershipLedger.empty()
       throw error

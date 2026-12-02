@@ -4,6 +4,7 @@ import { agentsBlockOf, canonicalAgentsBlock, normalizeBlockTail } from '../proj
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
 import { AGENTS_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from './paths'
 import { registered } from './registry'
+import { LEGACY_MOVES } from './layout'
 
 export const ERR_DRIFT = 'managed docs drift from this zharness binary'
 
@@ -53,6 +54,11 @@ export function checkProject(inputRoot: string): string[] {
     const have = new Set(headings(readFileSync(projectPath)))
     for (const heading of headings(bytes(embeddedProjectTemplate))) {
       if (!have.has(heading)) drift.push(`heading  ${PROJECT_TARGET} lacks "${heading}"`)
+    }
+  }
+  for (const [oldPath, newPath] of LEGACY_MOVES) {
+    if (existsSync(join(root, oldPath)) && existsSync(join(root, newPath))) {
+      drift.push(`conflict ${oldPath} and ${newPath} both exist`)
     }
   }
   return drift
