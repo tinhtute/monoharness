@@ -76,6 +76,15 @@ describe('transaction filesystem core', () => {
     expect(evidence.rollback).toBe('complete-or-not-needed')
   })
 
+
+  test('refuses a symlinked state directory before writing lock metadata', () => {
+    const root = fixtureRoot()
+    const outside = fixtureRoot()
+    symlinkSync(outside, join(root, '.zharness'))
+    expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'x' }])).toThrow(TransactionError)
+    expect(readdirSync(outside)).toEqual([])
+  })
+
   test('refuses to mutate while the repository lock is held', () => {
     const root = fixtureRoot()
     mkdirSync(join(root, '.zharness', 'mutation.lock'), { recursive: true })

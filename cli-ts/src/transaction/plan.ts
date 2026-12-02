@@ -305,6 +305,7 @@ export function executeTransaction(root: string, operations: readonly Operation[
   const lockDir = join(zharnessState, 'mutation.lock')
   const recoveryDir = join(zharnessState, 'recovery', transactionId)
 
+  assertNoSymlinkInPath(resolvedRoot, '.zharness')
   acquireLock(lockDir, transactionId)
   try {
     validatePlan(resolvedRoot, operations)
