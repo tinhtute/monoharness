@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END } from '../../../src/installer/paths'
@@ -91,6 +91,21 @@ describe('update and check', () => {
     const forced = run(['update', '--root', root, '--force'])
     expect(forced.status).toBe(0)
     expect(readFileSync(agents, 'utf8')).not.toContain('hand edit')
+  })
+
+
+  test('AGENTS symlink refusal does not print external file content', () => {
+    const root = fixtureRoot()
+    install(root)
+    const outside = join(fixtureRoot(), 'outside-agents.md')
+    writeFileSync(outside, `${BLOCK_BEGIN}\nsecret external instructions\n${BLOCK_END}\n`)
+    unlinkSync(join(root, 'AGENTS.md'))
+    symlinkSync(outside, join(root, 'AGENTS.md'))
+    const result = run(['update', '--root', root])
+    expect(result.status).toBe(1)
+    expect(result.stdout).not.toContain('secret external instructions')
+    expect(result.stderr).not.toContain('secret external instructions')
+    expect(result.stdout).toContain('managed path is a symlink')
   })
 
   test('update re-asserts missing managed gitignore lines', () => {

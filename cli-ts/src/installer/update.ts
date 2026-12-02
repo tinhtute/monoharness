@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
 import { applyAgentsBlock, canonicalAgentsBlock, agentsBlockOf, ensureLines, gitignoreWants } from '../projection/documents'
@@ -46,6 +46,14 @@ function simpleDiff(fromLabel: string, toLabel: string, from: string, to: string
   return `--- ${fromLabel}\n+++ ${toLabel}\n${removed}\n${added}\n`
 }
 
+function isSymlink(root: string, path: string): boolean {
+  try {
+    return lstatSync(join(root, path)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
 export function updateProject(inputRoot: string, version = '0.0.0-dev', force = false): UpdateResult {
   const root = resolve(inputRoot)
   let output = ''
@@ -57,6 +65,10 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
 
   const previous = loadBaseManifest(root)
   const wantedBlock = canonicalAgentsBlock(embeddedAgentsBody)
+  if (isSymlink(root, AGENTS_TARGET)) {
+    output += `refused    ${AGENTS_TARGET}: managed path is a symlink; remove it or restore a regular file. Nothing was written.\n`
+    throw new UpdateError(`${AGENTS_TARGET} is a symlink`, output)
+  }
   const agentsCurrentBytes = readIfExists(root, AGENTS_TARGET)
   const agentsCurrentText = agentsCurrentBytes === undefined ? undefined : new TextDecoder().decode(agentsCurrentBytes)
   const currentBlock = agentsCurrentText === undefined ? undefined : agentsBlockOf(agentsCurrentText)?.replaceAll('\r\n', '\n')
