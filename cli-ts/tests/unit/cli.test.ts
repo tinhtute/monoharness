@@ -25,8 +25,8 @@ describe('cli skeleton', () => {
     expect(result.stdout).not.toContain('orchestrate')
   })
 
-  test('registered verbs fail closed before implementation', () => {
-    for (const verb of ['install', 'update', 'uninstall']) {
+  test('unimplemented verbs fail closed before implementation', () => {
+    for (const verb of ['update', 'uninstall']) {
       const result = run([verb])
       expect(result.status).toBe(2)
       expect(result.stderr).toContain('not implemented')
