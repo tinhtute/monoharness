@@ -211,7 +211,7 @@ describe('update and check', () => {
     expect(existsSync(join(root, 'docs/plans'))).toBe(false)
   })
 
-  test('legacy workflow without a recorded base is kept instead of deleted', () => {
+  test('legacy workflow without a recorded base refuses before writing', () => {
     const root = fixtureRoot()
     install(root)
     mkdirSync(join(root, 'docs'), { recursive: true })
@@ -219,10 +219,11 @@ describe('update and check', () => {
     writeFileSync(join(root, 'docs/WORKFLOW.md'), 'consumer legacy workflow\n')
     rmSync(join(root, '.monows'), { recursive: true, force: true })
     const update = run(['update', '--root', root])
-    expect(update.status).toBe(0)
-    expect(update.stdout).toContain('kept          docs/WORKFLOW.md: no recorded base')
+    expect(update.status).toBe(1)
+    expect(update.stdout).toContain('docs/WORKFLOW.md has no recorded base; move or remove it after review')
+    expect(update.stdout).toContain('Nothing was written')
     expect(readFileSync(join(root, 'docs/WORKFLOW.md'), 'utf8')).toBe('consumer legacy workflow\n')
-    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(true)
+    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(false)
   })
 
 

@@ -48,7 +48,6 @@ export interface LayoutPlan {
 
 export function planLegacyLayout(root: string, baseFiles: ReadonlyMap<string, string>, ledger: OwnershipLedger): LayoutPlan {
   const moves: Array<[string, string]> = []
-  const keptWorkflows: string[] = []
   for (const [oldPath, newPath] of LEGACY_MOVES) {
     if (!lexicalExists(join(root, oldPath))) continue
     const previous = moves.find(([, candidate]) => candidate === newPath)?.[0]
@@ -59,8 +58,7 @@ export function planLegacyLayout(root: string, baseFiles: ReadonlyMap<string, st
       throw new LayoutMigrationError(`both ${oldPath} and ${newPath} exist; merge them into ${newPath} and remove ${oldPath}`)
     }
     if (newPath === WORKFLOW_TARGET && !baseFiles.has(oldPath)) {
-      keptWorkflows.push(oldPath)
-      continue
+      throw new LayoutMigrationError(`${oldPath} has no recorded base; move or remove it after review`)
     }
     moves.push([oldPath, newPath])
   }
@@ -69,9 +67,6 @@ export function planLegacyLayout(root: string, baseFiles: ReadonlyMap<string, st
   const nextLedger = OwnershipLedger.parse(ledger.serialize())
   const operations: Operation[] = []
   let output = ''
-  for (const path of keptWorkflows) {
-    output += `kept          ${path}: no recorded base; unknown workflow bytes are not migrated\n`
-  }
 
   for (const [oldPath, newPath] of moves) {
     if (newPath === WORKFLOW_TARGET) {

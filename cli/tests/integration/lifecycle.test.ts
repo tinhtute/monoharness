@@ -33,6 +33,15 @@ function install(root: string, config: string) {
   expect(result.stderr).toBe('')
 }
 
+function replaceManifestPath(root: string, oldPath: string, newPath: string): void {
+  const manifestPath = join(root, '.zharness/base/manifest.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
+  const entry = manifest.files.find((candidate) => candidate.path === oldPath)
+  expect(entry).toBeDefined()
+  entry!.path = newPath
+  writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
+}
+
 describe('install update uninstall lifecycle fixtures', () => {
   test('empty repository round-trip leaves the git worktree clean', () => {
     const root = fixtureRoot()
@@ -73,6 +82,7 @@ describe('install update uninstall lifecycle fixtures', () => {
     writeFileSync(join(root, '.monows/PROJECT.md'), '# Legacy identity\n\n## Scope\nkeep\n')
     spawnSync('mv', [join(root, '.monows/PROJECT.md'), join(root, '.harness/PROJECT.md')])
     spawnSync('mv', [join(root, '.monows/WORKFLOW.md'), join(root, '.harness/WORKFLOW.md')])
+    replaceManifestPath(root, '.monows/WORKFLOW.md', '.harness/WORKFLOW.md')
     spawnSync('rm', ['-rf', join(root, '.monows')])
 
     const update = run(['update', '--root', root], config)
