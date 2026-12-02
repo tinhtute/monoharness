@@ -43,8 +43,9 @@ function lexicalExists(path: string): boolean {
   try {
     lstatSync(path)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return false
+    throw error
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -110,6 +110,22 @@ describe('uninstall', () => {
     const result = uninstall(root, config)
     expect(result.status).toBe(0)
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('/.zharness/\n')
+  })
+
+
+  test('fails instead of treating unreadable metadata as absent', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    const baseDir = join(root, '.zharness/base')
+    chmodSync(baseDir, 0o000)
+    let result
+    try {
+      result = uninstall(root, config)
+    } finally {
+      chmodSync(baseDir, 0o755)
+    }
+    expect(result?.status).toBe(1)
+    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(true)
   })
 
   test('removes only installer-created gitignore lines', () => {
