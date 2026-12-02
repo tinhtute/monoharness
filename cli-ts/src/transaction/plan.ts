@@ -306,6 +306,7 @@ export function executeTransaction(root: string, operations: readonly Operation[
   const recoveryDir = join(zharnessState, 'recovery', transactionId)
 
   assertNoSymlinkInPath(resolvedRoot, '.zharness')
+  assertNoSymlinkInPath(resolvedRoot, '.zharness/recovery')
   const stateExistedBeforeLock = lexicalExists(zharnessState)
   acquireLock(lockDir, transactionId)
   try {

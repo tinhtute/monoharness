@@ -95,6 +95,18 @@ describe('transaction filesystem core', () => {
     expect(existsSync(join(root, '.zharness'))).toBe(false)
   })
 
+
+  test('refuses a symlinked recovery directory before staging backups', () => {
+    const root = fixtureRoot()
+    const outside = fixtureRoot()
+    mkdirSync(join(root, '.zharness'))
+    symlinkSync(outside, join(root, '.zharness/recovery'))
+    writeFileSync(join(root, 'target.txt'), 'before')
+    expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'after' }])).toThrow(TransactionError)
+    expect(readdirSync(outside)).toEqual([])
+    expect(readFileSync(join(root, 'target.txt'), 'utf8')).toBe('before')
+  })
+
   test('refuses to mutate while the repository lock is held', () => {
     const root = fixtureRoot()
     mkdirSync(join(root, '.zharness', 'mutation.lock'), { recursive: true })
