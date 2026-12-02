@@ -3,21 +3,23 @@ import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
 import { agentsBlockOf, agentsSpan, gitignoreWants } from '../projection/documents'
 import { sha256 } from '../projection/merge-policies'
-import { loadBaseManifest, serializeBaseManifest } from './manifest'
+import { parseBaseManifest, serializeBaseManifest } from './manifest'
 import {
   AGENTS_TARGET,
   GITIGNORE_TARGET,
+  MANIFEST_FILE,
   originalFileNames,
   ORIGINAL_DIR,
+  OWNERSHIP_FILE,
   PROJECT_TARGET,
   WORKFLOW_TARGET,
 } from './paths'
 import {
   KIND_FILE,
   KIND_GITIGNORE,
-  loadOwnershipWithLegacySeed,
   ORIGIN_CREATED,
   ORIGIN_PREEXISTING,
+  OwnershipLedger,
 } from './ownership'
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { unregister } from './registry'
@@ -51,14 +53,12 @@ function readIfExists(root: string, path: string): Uint8Array | undefined {
   return lexicalExists(absolute) ? readRegularFile(root, path) : undefined
 }
 
-function stateWrite(root: string, path: string, content: string): Operation | undefined {
-  const current = readIfExists(root, path)
-  if (current === undefined) return undefined
+function stateWrite(path: string, content: string, current: Uint8Array | undefined): Operation {
+  if (current === undefined) return { type: 'write', path, content, expectAbsent: true }
   return { type: 'write', path, content, expectedSha256: sha256(current) }
 }
 
-function removeFileOperation(root: string, path: string): Operation | undefined {
-  const current = readIfExists(root, path)
+function removeFileOperation(path: string, current: Uint8Array | undefined): Operation | undefined {
   if (current === undefined) return undefined
   return { type: 'remove', path, expectedSha256: sha256(current) }
 }
@@ -114,8 +114,21 @@ function keep(output: string, kept: string[], path: string, reason: string): str
 
 export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): UninstallResult {
   const root = resolve(inputRoot)
-  const base = loadBaseManifest(root)
-  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], base.files)
+  const manifestBytes = readIfExists(root, MANIFEST_FILE)
+  const base = manifestBytes === undefined
+    ? { zharnessVersion: '', installedAt: '', files: new Map<string, string>() }
+    : parseBaseManifest(manifestBytes)
+  const ownershipBytes = readIfExists(root, OWNERSHIP_FILE)
+  const ledger = OwnershipLedger.parse(ownershipBytes === undefined ? '' : new TextDecoder().decode(ownershipBytes))
+  if (ownershipBytes !== undefined || base.files.size === 0) {
+    // A present ledger or a first-ever install needs no compatibility seeding.
+  } else {
+    for (const path of [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths]) {
+      ledger.seedLegacyFile(root, path, base.files.get(path) ?? '')
+    }
+    ledger.seedLegacyFile(root, AGENTS_TARGET, '')
+    ledger.seedLegacyGitignore(root)
+  }
   const retirement = planRetirement(root, base.files, ledger)
   const operations: Operation[] = [...retirement.operations]
   const files = new Map(retirement.baseFiles)
@@ -240,12 +253,12 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   }
 
   const manifestOperation = files.size === 0
-    ? removeFileOperation(root, '.zharness/base/manifest.json')
-    : stateWrite(root, '.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files))
+    ? removeFileOperation('.zharness/base/manifest.json', manifestBytes)
+    : stateWrite('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), manifestBytes)
   if (manifestOperation !== undefined) operations.push(manifestOperation)
   const ownershipOperation = nextLedger.isEmpty()
-    ? removeFileOperation(root, '.zharness/base/ownership.tsv')
-    : stateWrite(root, '.zharness/base/ownership.tsv', nextLedger.serialize())
+    ? removeFileOperation('.zharness/base/ownership.tsv', ownershipBytes)
+    : stateWrite('.zharness/base/ownership.tsv', nextLedger.serialize(), ownershipBytes)
   if (ownershipOperation !== undefined) operations.push(ownershipOperation)
 
   const result = executeTransaction(root, operations)
