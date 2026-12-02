@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
-import { agentsSpan, gitignoreWants } from '../projection/documents'
+import { agentsBlockOf, agentsSpan, gitignoreWants } from '../projection/documents'
 import { sha256 } from '../projection/merge-policies'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import {
@@ -175,6 +175,12 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     } else if (span === undefined) {
       resolved.add(AGENTS_TARGET)
     } else {
+      const currentBlock = agentsBlockOf(agentsText)?.replaceAll('\r\n', '\n')
+      const recordedBlockHash = files.get(AGENTS_TARGET)
+      const blockEdited = currentBlock !== undefined && recordedBlockHash !== undefined && sha256(new TextEncoder().encode(currentBlock)) !== recordedBlockHash
+      if (blockEdited || recordedBlockHash === undefined) {
+        bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'managed block edited or unrecorded; remove it manually after review')
+      } else {
       let end = span.end
       if (end < agentsText.length && agentsText[end] === '\n') end += 1
       const outside = `${agentsText.slice(0, span.start)}${agentsText.slice(end)}`
@@ -190,6 +196,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
         operations.push({ type: 'write', path: AGENTS_TARGET, content: unmarked, expectedSha256: sha256(agentsBytes) })
         bodyOutput += `unmarked   ${AGENTS_TARGET} (block removed, surrounding text preserved)\n`
         kept.push(`${AGENTS_TARGET} — text outside the block preserved`)
+      }
       }
     }
   }

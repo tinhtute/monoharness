@@ -88,6 +88,20 @@ describe('uninstall', () => {
     expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(true)
   })
 
+
+  test('keeps an edited managed AGENTS block instead of discarding the edit', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    const path = join(root, 'AGENTS.md')
+    const before = readFileSync(path, 'utf8')
+    writeFileSync(path, before.replace('<!-- ZHARNESS:END', 'local edit\n<!-- ZHARNESS:END'))
+    const edited = readFileSync(path, 'utf8')
+    const result = uninstall(root, config)
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('managed block edited or unrecorded')
+    expect(readFileSync(path, 'utf8')).toBe(edited)
+  })
+
   test('removes only installer-created gitignore lines', () => {
     const root = fixtureRoot()
     writeFileSync(join(root, '.gitignore'), 'keep/\n/.zharness/\n')
