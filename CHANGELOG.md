@@ -6,13 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.39.0] — 2026-12-02
+
 ### Changed
 
-- `scripts/reinstall-all.sh` installs the skills for `pi` as well as for `claude-code`, so the shared `~/.agents/skills` copy that Pi, Codex and Gemini CLI read no longer stays a release behind, and `--verify` compares both installed copies: a stale one fails its row with `agents:` in front of the file name. Fixtures: `bash scripts/ci/test-reinstall-all.sh`. (#326)
+- **Implementation cutover:** `zharness` is now implemented in TypeScript and compiled by Bun. The public install / update / uninstall contract, managed-file layout, and safe migration behavior for Rust-written `.zharness/base/` state remain the compatibility boundary. ADR and implementation sequence: #330, #331, #332, #333, #334, #335, #336, #337, #338, #340.
+- Release installation verifies the published checksum manifest before trusting a downloaded binary. (#339)
+- `zharness update` handles legacy `docs/WORKFLOW.md` layouts fail-closed: greenfield bootstrap instructions no longer send legacy repositories through a fresh install, unrecorded workflow bytes are never deleted, and recovery text tells the owner to move them aside rather than into the managed `.monows/WORKFLOW.md` path. (#342)
+- Repository documentation is restructured into current architecture and guides, durable decisions, research, and point-in-time audits. The public site, CLI contract, project identity, and migration guidance now describe the TypeScript/Bun v0.39.x / `.monows/` shape instead of the removed Rust implementation. (#342)
+- `plan-step` gains a Bun TypeScript implementation for plan transitions. (#327)
+- Plan-state reads batch shell work through Code Mode on Claude Code and Pi. (#328)
 
 ### Added
 
-- `reframe` and `in-your-own-words` skills (`skills/reason/`), copied from pstack with their names and body text unchanged. `in-your-own-words` restates the user's goal and the problem behind it. `reframe` lists the problems a vague description could be, teaches the expert terms for the likely one, borrows from neighbouring fields and rewrites the description. `grill` restates the problem through `in-your-own-words` before its first decision question and runs `reframe` only when the description could name more than one problem. It stops when a skill it would run is unavailable.
+- `reframe` and `in-your-own-words` skills (`skills/reason/`), copied from pstack with their names and body text unchanged. `in-your-own-words` restates the user's goal and the problem behind it. `reframe` lists the problems a vague description could be, teaches the expert terms for the likely one, borrows from neighbouring fields and rewrites the description. `grill` restates the problem through `in-your-own-words` before its first decision question and runs `reframe` only when the description could name more than one problem. It stops when a skill it would run is unavailable. (#325)
+- `scripts/reinstall-all.sh` installs the skills for `pi` as well as for `claude-code`, so the shared `~/.agents/skills` copy that Pi, Codex and Gemini CLI read no longer stays a release behind, and `--verify` compares both installed copies: a stale one fails its row with `agents:` in front of the file name. Fixtures: `bash scripts/ci/test-reinstall-all.sh`. (#326)
+- Risk-judge evaluation gains the second planted patch batch, the owner's labels for P33–P111, clean predictions, and a pooled TPR gate of at least 0.95. The gate remains a measurement rather than a CI merge gate. (#321, #322, #323)
 
 ## [v0.38.1] — 2026-11-30
 

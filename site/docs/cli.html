@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The zharness CLI — mono-harness</title>
-  <meta name="description" content="The zharness v0.38.1 CLI: the TypeScript/Bun installer and updater for the markdown-first workflow harness.">
+  <meta name="description" content="The zharness v0.39.0 CLI: the TypeScript/Bun installer and updater for the markdown-first workflow harness.">
   <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,8 +44,8 @@
       </header>
 
       <div class="prose reveal">
-        <h2>Architecture (v0.38.1)<i>.</i></h2>
-        <p><code>zharness</code> has been an installer and updater only since <code>v0.15</code>, which removed the runtime command surface and the derived database layer. <code>v0.38.1</code> is implemented in TypeScript and compiled by Bun. The three-verb surface and repository state layout remain stable across implementation rewrites, including compatibility with state written by the Rust implementation. State lives exclusively in git-committed markdown, and fail-closed safety guarantees live in repository pre-commit hooks.</p>
+        <h2>Architecture (v0.39.0)<i>.</i></h2>
+        <p><code>zharness</code> has been an installer and updater only since <code>v0.15</code>, which removed the runtime command surface and the derived database layer. <code>v0.39.0</code> is implemented in TypeScript and compiled by Bun. The three-verb surface and repository state layout remain stable across implementation rewrites, including compatibility with state written by the Rust implementation. State lives exclusively in git-committed markdown, and fail-closed safety guarantees live in repository pre-commit hooks.</p>
         <p>The CLI registers exactly three verbs: <code>install</code>, <code>update</code>, and <code>uninstall</code>. The root takes <code>--help</code> and <code>--version</code>; every verb takes <code>--root</code>.</p>
       </div>
 

@@ -11,7 +11,7 @@ Issue #155 asks whether a project-specific verification skill fills a gap that t
 Failure history searched (fix commits in the log, the audit's findings F1 and F2):
 
 1. A skill validator that never ran. `f5af8e8` revived `scripts/ci/validate-skill.sh` after the pre-commit hook pointed at a stale path. Now the hook calls it (`setup/install-git-hooks.sh:559` (now `scripts/install-git-hooks.sh`)) and `scripts/ci/test-guards.sh:944` proves it fails on a bad fixture.
-2. Embedded playbook contracts drifting from reworded skills. `4d0beb3` fixed a contract that no longer matched its playbook. `AGENTS.md` now says to run `cd cli && cargo test` after editing `skills/stages/*/references/`, and the `cli-ci` workflow runs on `skills/stages/**` (`.github/workflows/cli-ci.yml:9`, `:17`).
+2. Embedded playbook contracts drifting from reworded skills. `4d0beb3` fixed a contract that no longer matched its playbook. At the time, `AGENTS.md` said to run `cd cli && cargo test` after editing `skills/stages/*/references/`; the current equivalent is `cd cli && bun test`, and the `cli-ci` workflow still runs on `skills/stages/**` (`.github/workflows/cli-ci.yml:9`, `:17`).
 3. A stale installed hook wrapper (audit F1). The CI job `hook-guard` re-runs the guard core, so a stale wrapper delays rejection but does not bypass it.
 4. Auto-mode routing wrote plan state (`1fbf4ac`, `fcdae1f`, `0dfb5b2`). The fix lives in the `check.md` preconditions, a rule in the existing playbook.
 
@@ -35,7 +35,7 @@ Decision (owner, 2026-10-25, reversible): prompt-level enforcement of `stop_if:`
 
 Two kinds of test exist, and only one runs here:
 
-- **Instruction-contract test** — asserts the procedure text exists and has not drifted (`one_plan_playbook_contract` in `cli/src/embedded.rs`). It proves the agent is told the rule, not that the rule executes.
+- **Instruction-contract test** — asserts the procedure text exists and has not drifted (the embedded-document projection tests in `cli/tests/unit/projection/`). It proves the agent is told the rule, not that the rule executes.
 - **Behavior test** — drives a real run to a matched and an unmatched condition and asserts it stops or continues. None exists for these gates.
 
 No document may claim runtime enforcement of these gates until a concrete host or execution boundary (host integration or wrapper) exists with positive and negative behavior tests.

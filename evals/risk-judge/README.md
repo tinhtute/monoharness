@@ -92,7 +92,3 @@ Issue #221 says "TNR on needs-review", which is ambiguous between the two. The o
 ```bash
 python3 -I evals/risk-judge/test_report.py
 ```
-
-## Mutation testing
-
-The nightly `mutants-nightly` workflow (`.github/workflows/mutants-nightly.yml`) runs `cargo mutants --in-place` on `cli/src/installer`, writes the caught/missed/timeout/unviable counts to the run summary, and uploads the report as an artifact. It does not gate PRs. `--in-place` is required: the crate's tests read files outside `cli/`, so cargo-mutants' default copy of `cli/` fails the unmutated baseline.

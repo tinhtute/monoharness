@@ -12,7 +12,7 @@ lane: high-risk
 - requirements: none until the map is decided
 - non-goals:
   - NG1: token or cost as the score; cost is a budget only (user 2026-11-13: the deleted `evals/rsi/` measured the wrong thing)
-  - NG2: the `zharness` Rust CLI's behavior; `cargo test` owns it
+  - NG2: the `zharness` TypeScript/Bun CLI's behavior; `bash scripts/ci/test-zharness-ts.sh` owns it
   - NG3: risk-judge calibration; #221 and `evals/risk-judge/` own it
 
 ## Map
