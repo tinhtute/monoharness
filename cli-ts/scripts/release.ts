@@ -9,7 +9,7 @@ const outputRoot = join(root, 'dist-release')
 
 const targets = {
   darwin_arm64: 'bun-darwin-arm64',
-  linux_amd64: 'bun-linux-x64',
+  linux_amd64: 'bun-linux-x64-baseline',
   linux_arm64: 'bun-linux-arm64',
 } as const
 
