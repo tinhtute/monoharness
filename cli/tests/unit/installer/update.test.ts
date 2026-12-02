@@ -220,7 +220,7 @@ describe('update and check', () => {
     rmSync(join(root, '.monows'), { recursive: true, force: true })
     const update = run(['update', '--root', root])
     expect(update.status).toBe(1)
-    expect(update.stdout).toContain('docs/WORKFLOW.md has no recorded base; move or remove it after review')
+    expect(update.stdout).toContain('docs/WORKFLOW.md has no recorded base; move it aside outside .monows/WORKFLOW.md or remove it after review')
     expect(update.stdout).toContain('Nothing was written')
     expect(readFileSync(join(root, 'docs/WORKFLOW.md'), 'utf8')).toBe('consumer legacy workflow\n')
     expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(false)

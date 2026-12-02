@@ -58,7 +58,7 @@ export function planLegacyLayout(root: string, baseFiles: ReadonlyMap<string, st
       throw new LayoutMigrationError(`both ${oldPath} and ${newPath} exist; merge them into ${newPath} and remove ${oldPath}`)
     }
     if (newPath === WORKFLOW_TARGET && !baseFiles.has(oldPath)) {
-      throw new LayoutMigrationError(`${oldPath} has no recorded base; move or remove it after review`)
+      throw new LayoutMigrationError(`${oldPath} has no recorded base; move it aside outside .monows/WORKFLOW.md or remove it after review`)
     }
     moves.push([oldPath, newPath])
   }
