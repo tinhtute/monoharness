@@ -69,8 +69,17 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
     output += `refused    ${AGENTS_TARGET}: managed path is a symlink; remove it or restore a regular file. Nothing was written.\n`
     throw new UpdateError(`${AGENTS_TARGET} is a symlink`, output)
   }
+  const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+  const decodeManaged = (path: string, content: Uint8Array): string => {
+    try {
+      return utf8Decoder.decode(content)
+    } catch {
+      output += `refused    ${path}: file is not valid UTF-8; zharness will not rewrite it lossily. Convert it to UTF-8 or move zharness-managed text out, then rerun. Nothing was written.\n`
+      throw new UpdateError(`${path} is not valid UTF-8`, output)
+    }
+  }
   const agentsCurrentBytes = readIfExists(root, AGENTS_TARGET)
-  const agentsCurrentText = agentsCurrentBytes === undefined ? undefined : new TextDecoder().decode(agentsCurrentBytes)
+  const agentsCurrentText = agentsCurrentBytes === undefined ? undefined : decodeManaged(AGENTS_TARGET, agentsCurrentBytes)
   const currentBlock = agentsCurrentText === undefined ? undefined : agentsBlockOf(agentsCurrentText)?.replaceAll('\r\n', '\n')
   const recordedAgentsHash = previous.files.get(AGENTS_TARGET)
   if (!force && currentBlock !== undefined && recordedAgentsHash !== undefined && currentBlock !== wantedBlock && sha256(bytes(currentBlock)) !== recordedAgentsHash) {
@@ -107,7 +116,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
 
   const gitignorePath = join(root, GITIGNORE_TARGET)
   if (existsSync(gitignorePath)) {
-    const now = readFileSync(gitignorePath, 'utf8')
+    const now = decodeManaged(GITIGNORE_TARGET, readFileSync(gitignorePath))
     const next = ensureLines(now, gitignoreWants)
     if (next !== now) {
       operations.push(stateWrite(GITIGNORE_TARGET, next, root))

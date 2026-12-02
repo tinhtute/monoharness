@@ -168,6 +168,18 @@ describe('update and check', () => {
     expect(existsSync(join(root, ORIGINAL_DIR, names[1] as string))).toBe(true)
   })
 
+
+  test('update refuses invalid UTF-8 instead of corrupting gitignore bytes', () => {
+    const root = fixtureRoot()
+    install(root)
+    writeFileSync(join(root, '.gitignore'), Buffer.from([0xff, 0x00, 0x61]))
+    const before = readFileSync(join(root, '.gitignore'))
+    const result = run(['update', '--root', root])
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('not valid UTF-8')
+    expect(readFileSync(join(root, '.gitignore'))).toEqual(before)
+  })
+
   test('check --all reads the registry without mutating it', () => {
     const root = fixtureRoot()
     const config = configHome()
