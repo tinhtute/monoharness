@@ -88,8 +88,9 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
     let resolved = false
     let action: string | undefined
     let reason: string | undefined
+    const linked = hasLinkedComponent(root, relative)
 
-    if (hasLinkedComponent(root, relative)) {
+    if (linked) {
       reason = 'linked legacy path; retained with recovery'
     } else if (ledger.hasAmbiguousOrigin(KIND_FILE, relative)) {
       reason = 'malformed or conflicting ownership; provenance unknown'
@@ -121,8 +122,10 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
       nextLedger.remove(KIND_FILE, relative)
       if (action !== undefined) output += `${action.padEnd(10)}${relative} (legacy procedure retired)\n`
     } else {
-      nextBase.delete(relative)
-      nextLedger.remove(KIND_FILE, relative)
+      if (!linked) {
+        nextBase.delete(relative)
+        nextLedger.remove(KIND_FILE, relative)
+      }
       output += `KEPT      ${relative} (${reason})\n`
     }
   }
