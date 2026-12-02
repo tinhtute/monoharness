@@ -102,6 +102,16 @@ describe('uninstall', () => {
     expect(readFileSync(path, 'utf8')).toBe(edited)
   })
 
+
+  test('preserves a consumer duplicate of an installer gitignore line', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    writeFileSync(join(root, '.gitignore'), `${readFileSync(join(root, '.gitignore'), 'utf8')}/.zharness/\n`)
+    const result = uninstall(root, config)
+    expect(result.status).toBe(0)
+    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('/.zharness/\n')
+  })
+
   test('removes only installer-created gitignore lines', () => {
     const root = fixtureRoot()
     writeFileSync(join(root, '.gitignore'), 'keep/\n/.zharness/\n')

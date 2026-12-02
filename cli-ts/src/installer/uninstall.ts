@@ -95,11 +95,12 @@ function decodeUtf8(bytes: Uint8Array): string | undefined {
 }
 
 function dropLines(blob: string, lines: readonly string[]): string {
-  const unwanted = new Set(lines.map((line) => line.trim()))
-  let output = blob
-    .split('\n')
-    .filter((line) => !unwanted.has(line.trim()))
-    .join('\n')
+  const rows = blob.split('\n')
+  for (const line of lines) {
+    const index = rows.findIndex((candidate) => candidate.trim() === line.trim())
+    if (index >= 0) rows.splice(index, 1)
+  }
+  let output = rows.join('\n')
   while (output.includes('\n\n\n')) output = output.replaceAll('\n\n\n', '\n\n')
   output = `${output.replace(/\n+$/, '')}\n`
   return output === '\n' ? '' : output
