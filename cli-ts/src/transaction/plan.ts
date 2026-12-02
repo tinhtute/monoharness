@@ -300,14 +300,18 @@ function releaseLock(lockDir: string): void {
 
 export function executeTransaction(root: string, operations: readonly Operation[]): TransactionResult {
   const resolvedRoot = resolve(root)
-  validatePlan(resolvedRoot, operations)
-
   const transactionId = randomUUID()
   const zharnessState = join(resolvedRoot, '.zharness')
   const lockDir = join(zharnessState, 'mutation.lock')
   const recoveryDir = join(zharnessState, 'recovery', transactionId)
 
   acquireLock(lockDir, transactionId)
+  try {
+    validatePlan(resolvedRoot, operations)
+  } catch (error) {
+    releaseLock(lockDir)
+    throw error
+  }
   let mutationsStarted = false
   let backups: Backup[] = []
   try {
