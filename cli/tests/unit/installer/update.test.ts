@@ -42,6 +42,15 @@ function addManifestEntry(root: string, path: string, hash: string): void {
   writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
 }
 
+function replaceManifestPath(root: string, oldPath: string, newPath: string): void {
+  const manifestPath = join(root, '.zharness/base/manifest.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
+  const entry = manifest.files.find((candidate) => candidate.path === oldPath)
+  expect(entry).toBeDefined()
+  entry!.path = newPath
+  writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
+}
+
 describe('update and check', () => {
   test('check is clean after install and update remains current', () => {
     const root = fixtureRoot()
@@ -187,6 +196,7 @@ describe('update and check', () => {
     writeFileSync(join(root, '.monows/PROJECT.md'), '# Legacy identity\n\n## Scope\nkeep me\n')
     mkdirSync(join(root, 'docs'), { recursive: true })
     renameSync(join(root, '.monows/WORKFLOW.md'), join(root, 'docs/WORKFLOW.md'))
+    replaceManifestPath(root, '.monows/WORKFLOW.md', 'docs/WORKFLOW.md')
     renameSync(join(root, '.monows/PROJECT.md'), join(root, 'docs/PROJECT.md'))
     mkdirSync(join(root, 'docs/plans/active'), { recursive: true })
     writeFileSync(join(root, 'docs/plans/active/legacy.md'), '# legacy plan\n')
@@ -196,8 +206,23 @@ describe('update and check', () => {
     expect(update.stdout).toContain('docs/PROJECT.md -> .monows/PROJECT.md')
     expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep me')
     expect(readFileSync(join(root, '.monows/plans/active/legacy.md'), 'utf8')).toBe('# legacy plan\n')
+    expect(existsSync(join(root, 'docs/WORKFLOW.md'))).toBe(false)
     expect(existsSync(join(root, 'docs/PROJECT.md'))).toBe(false)
     expect(existsSync(join(root, 'docs/plans'))).toBe(false)
+  })
+
+  test('legacy workflow without a recorded base is kept instead of deleted', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs'), { recursive: true })
+    renameSync(join(root, '.monows/WORKFLOW.md'), join(root, 'docs/WORKFLOW.md'))
+    writeFileSync(join(root, 'docs/WORKFLOW.md'), 'consumer legacy workflow\n')
+    rmSync(join(root, '.monows'), { recursive: true, force: true })
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('kept          docs/WORKFLOW.md: no recorded base')
+    expect(readFileSync(join(root, 'docs/WORKFLOW.md'), 'utf8')).toBe('consumer legacy workflow\n')
+    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(true)
   })
 
 
