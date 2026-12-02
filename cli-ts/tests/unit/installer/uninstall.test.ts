@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -72,6 +72,20 @@ describe('uninstall', () => {
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('locally modified')
     expect(readFileSync(join(root, '.monows/WORKFLOW.md'), 'utf8')).toBe('local edit\n')
+  })
+
+
+  test('refuses a symlinked managed file without reading through it', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    const outside = join(fixtureRoot(), 'outside-workflow')
+    writeFileSync(outside, 'external\n')
+    unlinkSync(join(root, '.monows/WORKFLOW.md'))
+    symlinkSync(outside, join(root, '.monows/WORKFLOW.md'))
+    const result = uninstall(root, config)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('refusing symlinked managed input')
+    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(true)
   })
 
   test('removes only installer-created gitignore lines', () => {

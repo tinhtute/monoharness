@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
 import { agentsSpan, gitignoreWants } from '../projection/documents'
@@ -29,9 +29,26 @@ export interface UninstallResult {
   readonly operationsApplied: number
 }
 
+function readRegularFile(root: string, path: string): Uint8Array {
+  const absolute = join(root, path)
+  const stat = lstatSync(absolute)
+  if (stat.isSymbolicLink()) throw new Error(`refusing symlinked managed input: ${path}`)
+  if (!stat.isFile()) throw new Error(`expected a regular file at managed input: ${path}`)
+  return readFileSync(absolute)
+}
+
+function lexicalExists(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function readIfExists(root: string, path: string): Uint8Array | undefined {
   const absolute = join(root, path)
-  return existsSync(absolute) ? readFileSync(absolute) : undefined
+  return lexicalExists(absolute) ? readRegularFile(root, path) : undefined
 }
 
 function stateWrite(root: string, path: string, content: string): Operation | undefined {
@@ -61,7 +78,7 @@ function readOriginal(root: string, path: string): OriginalEvidence {
   for (const name of originalFileNames(path)) {
     const relativePath = `${ORIGINAL_DIR}/${name}`
     const absolute = join(root, relativePath)
-    if (existsSync(absolute)) found.push({ bytes: readFileSync(absolute), relativePath })
+    if (lexicalExists(absolute)) found.push({ bytes: readRegularFile(root, relativePath), relativePath })
   }
   if (found.length === 0) return { bytes: undefined, paths: [], conflicting: false }
   const first = found[0] as { bytes: Uint8Array; relativePath: string }
@@ -206,7 +223,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     files.delete(path)
     const original = readOriginal(root, path)
     for (const backupPath of original.paths) {
-      const backupBytes = readFileSync(join(root, backupPath))
+      const backupBytes = readRegularFile(root, backupPath)
       operations.push({ type: 'remove', path: backupPath, expectedSha256: sha256(backupBytes) })
     }
   }
