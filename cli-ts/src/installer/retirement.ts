@@ -62,7 +62,9 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
     let action: string | undefined
     let reason: string | undefined
 
-    if (origin === ORIGIN_CREATED && original !== undefined) {
+    if (ledger.hasAmbiguousOrigin(KIND_FILE, relative)) {
+      reason = 'malformed or conflicting ownership; provenance unknown'
+    } else if (origin === ORIGIN_CREATED && original !== undefined) {
       reason = 'saved original contradicts created ownership; provenance unknown'
     } else if (origin === ORIGIN_CREATED && baseHash !== undefined && (matchesBase || current === undefined)) {
       if (current !== undefined) {

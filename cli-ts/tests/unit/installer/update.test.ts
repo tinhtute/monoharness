@@ -132,6 +132,21 @@ describe('update and check', () => {
     expect(readFileSync(ownershipPath, 'utf8')).not.toContain('docs/playbooks/check.md')
   })
 
+
+  test('conflicting legacy ownership rows are retained instead of deleted', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
+    writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
+    addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tpreexisting\nfile\tdocs/playbooks/check.md\tcreated_by_installer\n`)
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('malformed or conflicting ownership')
+    expect(existsSync(join(root, 'docs/playbooks/check.md'))).toBe(true)
+  })
+
   test('check --all reads the registry without mutating it', () => {
     const root = fixtureRoot()
     const config = configHome()

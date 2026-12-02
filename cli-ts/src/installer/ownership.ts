@@ -88,6 +88,19 @@ export class OwnershipLedger {
     return (this.origins.get(key(kind, name)) ?? ORIGIN_UNKNOWN) as Origin
   }
 
+  hasAmbiguousOrigin(kind: string, name: string): boolean {
+    let seen: string | undefined
+    for (const line of this.raw.split('\n')) {
+      const parts = line.split('\t')
+      if (parts[0] !== kind || parts[1] !== name) continue
+      if (parts.length !== 3 || ![ORIGIN_CREATED, ORIGIN_PREEXISTING, ORIGIN_UNKNOWN].includes(parts[2] as Origin)) return true
+      const origin = parts[2] as string
+      if (seen !== undefined && seen !== origin) return true
+      seen = origin
+    }
+    return false
+  }
+
   remove(kind: string, name: string): void {
     const row = key(kind, name)
     this.origins.delete(row)
