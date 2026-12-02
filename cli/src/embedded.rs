@@ -363,6 +363,7 @@ mod tests {
                     "## Log",
                     "## Current State and Next Action",
                     "slice `.monows/plans/active/{slug}.md` by section",
+                    "On Claude Code in Code Mode (`REPL` and `Poll` tools) or on pi in codemode (the `codemode` tool), read the plan once and return the phase block, the `## Log` tail and `## Current State and Next Action` in one script, filtered to those sections; otherwise read the phase block and the `## Log` tail by section.",
                     "set that phase's plan status to `in-progress`",
                     "`start|done|blocked|decision`",
                     "A `blocked` entry is written immediately",
@@ -483,6 +484,7 @@ mod tests {
                     "Require exactly one active plan in total",
                     "stop even when only one matches the request",
                     "Read only its selected phase and `## Current State and Next Action`",
+                    "On Claude Code in Code Mode (`REPL` and `Poll` tools) or on pi in codemode (the `codemode` tool), read the plan once and return those two sections in one script, filtered to them; otherwise read them by section",
                     "re-reading after any compaction",
                     "including unstarted, `checked`, or `done`",
                     "stop before checks or writes",
@@ -592,6 +594,7 @@ mod tests {
                     "Resolve it to a full path before testing it",
                     "add `plan-step.sh not found at <path>` to Current State `open_items:`",
                     "unless a later write followed it",
+                    "On Claude Code in Code Mode (`REPL` and `Poll` tools) or on pi in codemode (the `codemode` tool), read the plan once and return Current State and the `## Log`/`## Validation` tails in one script, filtered to them; otherwise slice by section.",
                 ],
                 forbidden: &[
                     "## Progress",

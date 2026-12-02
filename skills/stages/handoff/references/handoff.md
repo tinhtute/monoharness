@@ -17,7 +17,7 @@ Step 5 closes with the work skill's `scripts/plan-step.sh` — a TypeScript port
 - **Only IF the file is not found**, the same condition as the bullet above — make the edit by hand in one write that prints Current State and the phase `status:` lines in the same call, and in that write add `plan-step.sh not found at <path>` to Current State `open_items:`.
 
 1. **Repository state** — `git status --short --branch`, recent `git log`, diff stats.
-2. **Plan state** — by section, never the whole file (slice as in `work-full.md` step 1): Current State and the `## Log`/`## Validation` tails; stop on any status disagreement.
+2. **Plan state** — by section, never the whole file (slice as in `work-full.md` step 1): Current State and the `## Log`/`## Validation` tails. On Claude Code in Code Mode (`REPL` and `Poll` tools) or on pi in codemode (the `codemode` tool), read the plan once and return Current State and the `## Log`/`## Validation` tails in one script, filtered to them; otherwise slice by section. Stop on any status disagreement.
 3. **Continuity facts** — done, in progress, blockers with unblock conditions, proof gaps.
 4. **Incomplete handoff** — update Current State: honest status, `blockers:`, `open_items:`, one exact next action. The plan stays active.
 5. Close every cleanly checked phase:
