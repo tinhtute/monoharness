@@ -26,7 +26,7 @@ describe('cli skeleton', () => {
   })
 
   test('unimplemented verbs fail closed before implementation', () => {
-    for (const verb of ['update', 'uninstall']) {
+    for (const verb of ['uninstall']) {
       const result = run([verb])
       expect(result.status).toBe(2)
       expect(result.stderr).toContain('not implemented')

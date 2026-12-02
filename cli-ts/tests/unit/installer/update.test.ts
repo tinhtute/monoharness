@@ -1,0 +1,130 @@
+import { describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { BLOCK_BEGIN, BLOCK_END } from '../../../src/installer/paths'
+
+const repoRoot = resolve(import.meta.dir, '..', '..', '..')
+const cli = join(repoRoot, 'src', 'cli.ts')
+
+function fixtureRoot(): string {
+  return mkdtempSync(join(tmpdir(), 'zharness-ts-update-test-'))
+}
+
+function configHome(): string {
+  return mkdtempSync(join(tmpdir(), 'zharness-ts-config-'))
+}
+
+function run(args: string[], config = configHome()) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: config },
+  })
+}
+
+function install(root: string, config = configHome()) {
+  const result = run(['install', '--root', root], config)
+  expect(result.status).toBe(0)
+  return config
+}
+
+function sha(content: string): string {
+  return createHash('sha256').update(content).digest('hex')
+}
+
+function addManifestEntry(root: string, path: string, hash: string): void {
+  const manifestPath = join(root, '.zharness/base/manifest.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
+  manifest.files.push({ path, sha256: hash })
+  writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
+}
+
+describe('update and check', () => {
+  test('check is clean after install and update remains current', () => {
+    const root = fixtureRoot()
+    install(root)
+    const check = run(['update', '--root', root, '--check'])
+    expect(check.status).toBe(0)
+    expect(check.stdout).toContain(`current  ${root}`)
+    const update = run(['update', '--root', root])
+    expect(update.stderr).toBe('')
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('update complete.')
+  })
+
+  test('check reports workflow drift read-only and update refreshes it', () => {
+    const root = fixtureRoot()
+    install(root)
+    const workflow = join(root, '.monows', 'WORKFLOW.md')
+    writeFileSync(workflow, 'edited\n')
+    const check = run(['update', '--root', root, '--check'])
+    expect(check.status).toBe(1)
+    expect(check.stdout).toContain('stale    .monows/WORKFLOW.md')
+    expect(readFileSync(workflow, 'utf8')).toBe('edited\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(readFileSync(workflow, 'utf8')).not.toBe('edited\n')
+  })
+
+  test('update never overwrites project-owned PROJECT.md', () => {
+    const root = fixtureRoot()
+    install(root)
+    const project = join(root, '.monows', 'PROJECT.md')
+    writeFileSync(project, '# Project\n\n## What is this project?\ncustom\n\n## Who is it for?\ncustom\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(readFileSync(project, 'utf8')).toContain('custom')
+  })
+
+  test('edited AGENTS block refuses without force and force replaces it', () => {
+    const root = fixtureRoot()
+    install(root)
+    const agents = join(root, 'AGENTS.md')
+    writeFileSync(agents, `${BLOCK_BEGIN}\nhand edit\n${BLOCK_END}\n`)
+    const refused = run(['update', '--root', root])
+    expect(refused.status).toBe(1)
+    expect(refused.stdout).toContain('block was edited')
+    expect(readFileSync(agents, 'utf8')).toContain('hand edit')
+    const forced = run(['update', '--root', root, '--force'])
+    expect(forced.status).toBe(0)
+    expect(readFileSync(agents, 'utf8')).not.toContain('hand edit')
+  })
+
+  test('update re-asserts missing managed gitignore lines', () => {
+    const root = fixtureRoot()
+    install(root)
+    writeFileSync(join(root, '.gitignore'), 'node_modules\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toContain('/.zharness/')
+  })
+
+  test('retires a proven created legacy procedure', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
+    writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
+    addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tcreated_by_installer\n`)
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('docs/playbooks/check.md (legacy procedure retired)')
+    expect(existsSync(join(root, 'docs/playbooks/check.md'))).toBe(false)
+    expect(readFileSync(ownershipPath, 'utf8')).not.toContain('docs/playbooks/check.md')
+  })
+
+  test('check --all reads the registry without mutating it', () => {
+    const root = fixtureRoot()
+    const config = configHome()
+    install(root, config)
+    const before = readFileSync(join(config, 'zharness/repos'), 'utf8')
+    const result = run(['update', '--check', '--all'], config)
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain(`current  ${root}`)
+    expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(before)
+  })
+})

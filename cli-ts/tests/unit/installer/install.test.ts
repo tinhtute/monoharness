@@ -12,7 +12,8 @@ function fixtureRoot(): string {
 }
 
 function runInstall(root: string) {
-  return spawnSync(process.execPath, [cli, 'install', '--root', root], { cwd: repoRoot, encoding: 'utf8' })
+  const configHome = mkdtempSync(join(tmpdir(), 'zharness-ts-config-'))
+  return spawnSync(process.execPath, [cli, 'install', '--root', root], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: configHome } })
 }
 
 describe('install', () => {

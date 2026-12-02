@@ -20,6 +20,7 @@ import {
   ORIGIN_PREEXISTING,
   type OwnershipLedger,
 } from './ownership'
+import { register } from './registry'
 
 export interface InstallResult {
   readonly output: string
@@ -170,5 +171,7 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
   operations.push(stateWriteOperation('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), root))
 
   const result = executeTransaction(root, operations)
+  const registryWarning = register(root)
+  if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
   return { output, operationsApplied: result.operationsApplied }
 }

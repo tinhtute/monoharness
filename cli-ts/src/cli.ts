@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 import { routes } from './routes'
 import { installProject } from './installer/install'
+import { runCheck, ERR_DRIFT } from './installer/check'
+import { updateProject, UpdateError } from './installer/update'
 import { spawnSync } from 'node:child_process'
 
 const version = process.env.ZHARNESS_VERSION ?? '0.0.0-dev'
@@ -68,6 +70,67 @@ if (route.name === 'install') {
     process.stdout.write(result.output)
     process.exit(0)
   } catch (error) {
+    console.error(`error: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
+}
+
+
+if (route.name === 'update') {
+  let root: string | undefined
+  let check = false
+  let all = false
+  let force = false
+  const rest = args.slice(1)
+  for (let index = 0; index < rest.length; index += 1) {
+    const arg = rest[index]
+    if (arg === '--root') {
+      const value = rest[index + 1]
+      if (value === undefined) {
+        console.error('error: --root requires a directory')
+        process.exit(2)
+      }
+      root = value
+      index += 1
+    } else if (arg === '--check') {
+      check = true
+    } else if (arg === '--all') {
+      all = true
+    } else if (arg === '--force') {
+      force = true
+    } else {
+      console.error(`error: unknown update argument '${arg}'`)
+      process.exit(2)
+    }
+  }
+  if (force && check) {
+    console.error('error: --force cannot be combined with --check')
+    process.exit(2)
+  }
+  if (all && !check) {
+    console.error('error: --all requires --check')
+    process.exit(2)
+  }
+  try {
+    const target = root ?? (all ? process.cwd() : gitTopLevel(process.cwd()))
+    if (check) {
+      const result = runCheck(target, all)
+      process.stdout.write(result.output)
+      if (result.failed > 0) {
+        console.error(`error: ${result.failed} repository(ies) could not be checked`)
+        process.exit(1)
+      }
+      if (result.drifted > 0) {
+        console.error(`error: ${ERR_DRIFT}`)
+        process.exit(1)
+      }
+      process.exit(0)
+    }
+    const result = updateProject(target, version, force)
+    process.stdout.write(result.output)
+    process.exit(0)
+  } catch (error) {
+    if (error instanceof UpdateError && error.output.length > 0) process.stdout.write(error.output)
     console.error(`error: ${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   }
