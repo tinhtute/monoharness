@@ -6,7 +6,7 @@ Accepted 2026-10-24 on merge of the PR that implements the policy for issue #156
 
 ## Context
 
-`check-review.md` runs the Spec and Standards axes with one model; sub-agents split by axis, not by model. pstack `interrogate` runs one reviewer per model and ranks findings that two or more models report highest. The audit marks the gap "VERIFIED absent, HYPOTHESIS value": no ledger row or eval shows a defect that one judge missed and a second model would have caught (`docs/research/pstack-concepts-audit.md:62`). The cost is N times the review tokens (`docs/research/2026-10-22-pstack-retro-5.md`, section 1).
+`check-review.md` runs the Spec and Standards axes with one model; sub-agents split by axis, not by model. pstack `interrogate` runs one reviewer per model and ranks findings that two or more models report highest. The audit marks the gap "VERIFIED absent, HYPOTHESIS value": no ledger row or eval shows a defect that one judge missed and a second model would have caught (`docs/audits/pstack-concepts-audit.md:62`). The cost is N times the review tokens (`docs/research/2026-10-22-pstack-retro-5.md`, section 1).
 
 ## Decision
 
@@ -35,4 +35,4 @@ The owner can buy a second opinion for a risky change at a known ceiling, and th
 
 ## Authority
 
-`docs/research/2026-10-22-pstack-retro-5.md:9` (owner request); `docs/research/pstack-concepts-audit.md:62`; `skills/stages/check/references/check-review.md` (Multi-model panel section); `skills/stages/work/references/work-swarm.md:56`; `skills/stages/check/references/check.md:23`; issue #156.
+`docs/research/2026-10-22-pstack-retro-5.md:9` (owner request); `docs/audits/pstack-concepts-audit.md:62`; `skills/stages/check/references/check-review.md` (Multi-model panel section); `skills/stages/work/references/work-swarm.md:56`; `skills/stages/check/references/check.md:23`; issue #156.

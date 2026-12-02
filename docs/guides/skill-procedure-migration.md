@@ -1,6 +1,6 @@
 # Migrating workflow procedures into installed skills
 
-**Candidate implemented; consumer verification pending.** This guide records the accepted migration in [ADR 0015](../../decisions/0015-skill-owned-procedures-and-safe-retirement.md). It does not identify a released migration binary or claim that consumer smoke has passed. Pin the accepted source and binary identities from the completed migration evidence before using these instructions on a real repository.
+**Current consumer migration guide.** Use it when upgrading a repository whose workflow procedures were installed as legacy `docs/playbooks/` projections. [ADR 0015](../decisions/0015-skill-owned-procedures-and-safe-retirement.md) records the migration decision; this guide is the operational path for consumers.
 
 ## Compatibility and prerequisites
 
@@ -10,13 +10,13 @@
 | Reference-copy bridge | Skill references available; existing WORKFLOW still routes to projections | Same old inventory and bytes; safe to pause here |
 | Completed transition | Six installed workflow skills and their selected references | WORKFLOW, AGENTS block, PROJECT scaffold; conservative legacy retirement |
 
-Install **brainstorm, to-plan, work, check, handoff and recall** independently using the [existing skills distribution instructions](../../../README.md). Verify the host exposes each skill's metadata and reads references from its installed directory. Binary installation does not install skills. A host without this dependency set cannot execute the workflow; report the missing dependency rather than reading a leftover playbook or installing skills implicitly.
+Install **brainstorm, to-plan, work, check, handoff and recall** independently using the [existing skills distribution instructions](../../README.md). Verify the host exposes each skill's metadata and reads references from its installed directory. Binary installation does not install skills. A host without this dependency set cannot execute the workflow; report the missing dependency rather than reading a leftover playbook or installing skills implicitly.
 
 References resolve companions from their own skill directory and consumer data from the consumer root. Cross-stage routing uses host metadata, without assuming all skills share an installation parent. Migration preserves existing stage behavior: normal work remains Goal plus `main`, skips `to-plan`, and has one independent final check.
 
 ## Snapshot before upgrade
 
-Record the old release version, binary hash/source identity, candidate source identity including dirty changes, host version/settings and independently installed skill inventory. Capture the complete consumer tree, including `.zharness/base/`, upstream blobs, `ownership.tsv`, originals, unrelated legacy-directory content and host configuration. A source SHA alone does not identify uncommitted candidate bytes.
+Record the old release version, binary hash/source identity, target source identity including dirty changes, host version/settings and independently installed skill inventory. Capture the complete consumer tree, including `.zharness/base/`, upstream blobs, `ownership.tsv`, originals, unrelated legacy-directory content and host configuration. A source SHA alone does not identify uncommitted target bytes.
 
 Keep the three metadata roles separate: the active base records upstream digests; the ownership ledger records origin; `.orig` stores the original consumer payload. Back up all three. Interrupted restoration can also retain path/digest-bound intent under `.zharness/base/retirement-intent/`; capture it with the rest of the base directory. Intent is installer recovery evidence, not workflow state or a replacement for missing base/ownership/original data. A file merely equal to its saved original is still an edited keep case without valid recorded restoration intent. Malformed, stale or linked intent stays unresolved and must not be replaced to manufacture proof. Use disposable consumers and isolated host configuration first; do not validate by changing global skills or a real consumer.
 
@@ -34,9 +34,9 @@ Canonical skills do not read retained old instructions. A leftover file is prese
 
 Installer fixtures must cover M01–M11, including metadata after repeated update/uninstall, malformed ownership, original restoration, partial failure and symlinks. Prepare two consumers from a pinned previous released binary: one fresh install with later edits/unrelated content, and one with a preexisting playbook whose original is demonstrably captured.
 
-Separately install the candidate skills outside the source checkout. Record real host traces proving companion and cross-stage resolution, consumer-root paths and no reads of retained old instructions (M12–M14). Execute bounded behavior against an existing test; interrupt normal durable work after one verified requirement, then resume in a fresh session through recall/work/check/handoff. Missing authenticated runtime or trace evidence is blocked, not passed.
+Separately install the required skills outside the source checkout. Record real host traces proving companion and cross-stage resolution, consumer-root paths and no reads of retained old instructions (M12–M14). Execute bounded behavior against an existing test; interrupt normal durable work after one verified requirement, then resume in a fresh session through recall/work/check/handoff. Missing authenticated runtime or trace evidence is blocked, not passed.
 
-Run Rust format/lint/tests, the musl binary-size gate, hook fixtures and doc-link checks. Independent final review must examine requirements, consumer artifacts and recovery, not just green command exits. Migration makes no claim about model quality or token savings.
+Run the TypeScript/Bun CLI typecheck, tests and deterministic package check, release dry-runs, hook fixtures and doc-link checks. Independent final review must examine requirements, consumer artifacts and recovery, not just green command exits. Migration makes no claim about model quality or token savings.
 
 ## Recovery and next initiative
 
