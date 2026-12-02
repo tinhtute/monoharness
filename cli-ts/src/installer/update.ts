@@ -35,6 +35,10 @@ function readIfExists(root: string, path: string): Uint8Array | undefined {
   return existsSync(absolute) ? readFileSync(absolute) : undefined
 }
 
+function stateWriteFromBytes(path: string, content: string, sourceBytes: Uint8Array): Operation {
+  return { type: 'write', path, content, expectedSha256: sha256(sourceBytes) }
+}
+
 function stateWrite(path: string, content: string, root: string): Operation {
   const absolute = join(root, path)
   if (!existsSync(absolute)) return { type: 'write', path, content, expectAbsent: true }
@@ -124,7 +128,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   if (agentsCurrentText !== undefined) {
     const applied = applyAgentsBlock(agentsCurrentText, embeddedAgentsBody)
     if (applied.changed) {
-      operations.push(stateWrite(AGENTS_TARGET, applied.content, root))
+      operations.push(stateWriteFromBytes(AGENTS_TARGET, applied.content, agentsCurrentBytes as Uint8Array))
       planned.push([AGENTS_TARGET, currentBlock === undefined ? 'block appended' : 'block refreshed'])
     }
     files.set(AGENTS_TARGET, sha256(bytes(wantedBlock)))
@@ -134,7 +138,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
     const now = decodeManaged(GITIGNORE_TARGET, readFileSync(join(root, GITIGNORE_TARGET)))
     const next = ensureLines(now, gitignoreWants)
     if (next !== now) {
-      operations.push(stateWrite(GITIGNORE_TARGET, next, root))
+      operations.push(stateWriteFromBytes(GITIGNORE_TARGET, next, gitignoreBytes as Uint8Array))
       planned.push([GITIGNORE_TARGET, '+ ignore entries re-asserted'])
     }
   }
