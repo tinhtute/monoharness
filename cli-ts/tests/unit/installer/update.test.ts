@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
@@ -178,6 +178,26 @@ describe('update and check', () => {
     expect(result.status).toBe(1)
     expect(result.stdout).toContain('not valid UTF-8')
     expect(readFileSync(join(root, '.gitignore'))).toEqual(before)
+  })
+
+
+  test('legacy docs layout moves project identity and plans before update', () => {
+    const root = fixtureRoot()
+    install(root)
+    writeFileSync(join(root, '.monows/PROJECT.md'), '# Legacy identity\n\n## Scope\nkeep me\n')
+    mkdirSync(join(root, 'docs'), { recursive: true })
+    renameSync(join(root, '.monows/WORKFLOW.md'), join(root, 'docs/WORKFLOW.md'))
+    renameSync(join(root, '.monows/PROJECT.md'), join(root, 'docs/PROJECT.md'))
+    mkdirSync(join(root, 'docs/plans/active'), { recursive: true })
+    writeFileSync(join(root, 'docs/plans/active/legacy.md'), '# legacy plan\n')
+    rmSync(join(root, '.monows'), { recursive: true, force: true })
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('docs/PROJECT.md -> .monows/PROJECT.md')
+    expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep me')
+    expect(readFileSync(join(root, '.monows/plans/active/legacy.md'), 'utf8')).toBe('# legacy plan\n')
+    expect(existsSync(join(root, 'docs/PROJECT.md'))).toBe(false)
+    expect(existsSync(join(root, 'docs/plans'))).toBe(false)
   })
 
   test('check --all reads the registry without mutating it', () => {

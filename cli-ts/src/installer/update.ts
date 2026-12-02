@@ -4,6 +4,7 @@ import { executeTransaction, type Operation } from '../transaction/plan'
 import { applyAgentsBlock, canonicalAgentsBlock, agentsBlockOf, ensureLines, gitignoreWants } from '../projection/documents'
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
 import { sha256 } from '../projection/merge-policies'
+import { LayoutMigrationError, migrateLegacyLayout } from './layout'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import { loadOwnershipWithLegacySeed } from './ownership'
 import { AGENTS_TARGET, GITIGNORE_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from './paths'
@@ -89,8 +90,22 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
     throw new UpdateError(`${AGENTS_TARGET} block edited by hand; rerun with --force to replace it`, output)
   }
 
-  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], previous.files)
-  const retirement = planRetirement(root, previous.files, ledger)
+  const gitignoreBytes = readIfExists(root, GITIGNORE_TARGET)
+  const gitignoreCurrentText = gitignoreBytes === undefined ? undefined : decodeManaged(GITIGNORE_TARGET, gitignoreBytes)
+
+  try {
+    output += migrateLegacyLayout(root, version).output
+  } catch (error) {
+    if (error instanceof LayoutMigrationError) {
+      output += `refused    layout move: ${error.message}. Nothing was written.\n`
+      throw new UpdateError(error.message, output)
+    }
+    throw error
+  }
+
+  const currentBase = loadBaseManifest(root)
+  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
+  const retirement = planRetirement(root, currentBase.files, ledger)
   const operations: Operation[] = [...retirement.operations]
   const files = new Map(retirement.baseFiles)
   const planned: Array<[string, string]> = []
@@ -114,9 +129,8 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
     files.set(AGENTS_TARGET, sha256(bytes(wantedBlock)))
   }
 
-  const gitignorePath = join(root, GITIGNORE_TARGET)
-  if (existsSync(gitignorePath)) {
-    const now = decodeManaged(GITIGNORE_TARGET, readFileSync(gitignorePath))
+  if (gitignoreCurrentText !== undefined) {
+    const now = gitignoreCurrentText
     const next = ensureLines(now, gitignoreWants)
     if (next !== now) {
       operations.push(stateWrite(GITIGNORE_TARGET, next, root))
