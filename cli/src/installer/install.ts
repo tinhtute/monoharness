@@ -4,6 +4,7 @@ import { executeTransaction, type Operation } from '../transaction/plan'
 import { canonicalAgentsBlock, applyAgentsBlock, containsLine, ensureLines, gitignoreWants } from '../projection/documents'
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
 import { sha256 } from '../projection/merge-policies'
+import { planRetirement } from './retirement'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import {
   AGENTS_TARGET,
@@ -116,12 +117,17 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
   let output = renderBrownfieldReport(report)
 
   const previous = loadBaseManifest(root)
-  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET], previous.files)
+  let ledger = loadOwnershipWithLegacySeed(root, [...previous.files.keys()], previous.files)
   decideOrigins(root, ledger)
 
   const operations: Operation[] = []
   captureOriginalOperations(root, ledger, operations)
-  const files = new Map(previous.files)
+  let files = new Map(previous.files)
+  const retirement = planRetirement(root, files, ledger)
+  operations.push(...retirement.operations)
+  output += retirement.output
+  files = retirement.baseFiles
+  ledger = retirement.ledger
 
   const workflowCurrent = readIfExists(root, WORKFLOW_TARGET)
   operations.push(fileOperation(WORKFLOW_TARGET, embeddedWorkflow, workflowCurrent))

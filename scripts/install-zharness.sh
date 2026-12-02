@@ -123,7 +123,7 @@ esac
 installed_version="$("${INSTALL_DIR}/zharness" --version)"
 echo "$installed_version"
 
-# An older zharness earlier on PATH (e.g. ~/.cargo/bin) would keep answering;
+# An older zharness earlier on PATH would keep answering;
 # fail so the shadowing is fixed. The new binary stays installed.
 if command -v zharness >/dev/null 2>&1; then
   path_version="$(zharness --version 2>/dev/null || true)"

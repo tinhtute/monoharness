@@ -1,29 +1,31 @@
-# zharness contract — Rust CLI and skill-owned migration candidate
+# zharness contract — TypeScript/Bun CLI and skill-owned migration candidate
 
 ## What the binary is
 
 `zharness` is an installer/updater binary. v0.15 deleted the lifecycle
-command surface and the derived-database layer from source. v0.24 rewrites
-the implementation from Go to Rust without changing that surface. The binary
-registers exactly three verbs — `install`, `update`, and `uninstall` — as
-listed below and in `cli/src/cli.rs`.
+command surface and the derived-database layer from source. v0.24 rewrote
+the implementation from Go to Rust; ADR 0023 then moved the implementation
+to TypeScript/Bun without changing that surface. The binary registers exactly
+three verbs — `install`, `update`, and `uninstall` — as listed below and in
+`cli/src/routes.ts`.
 
 The command list in this contract therefore mirrors exactly what
-`cli/src/cli.rs` registers, and vice versa.
+`cli/src/routes.ts` registers, and vice versa.
 
 ## How it is built
 
-The crate lives in `cli/` (`Cargo.toml`, `src/`, `tests/`). The managed doc
-set is embedded at compile time from `cli/docs/embedded/`: `AGENTS.md` and
-`WORKFLOW.md` through `include_bytes!`, and `templates/` through
-`include_dir!`. `cli/tests/projection_parity.rs` keeps the WORKFLOW router
-byte-identical to its projection under `docs/`. Procedures belong to the six
+The TypeScript/Bun implementation lives in `cli/` (`package.json`, `src/`,
+`tests/`). The managed doc set is embedded at compile time from
+`cli/docs/embedded/` through Bun text imports. `cli/tests/` keeps the
+WORKFLOW router byte-identical to its projection under `docs/` and covers
+install/update/uninstall lifecycle fixtures. Procedures belong to the six
 independently installed workflow skills; the binary does not install skills.
 
-The version string is compile-time: `cli/src/cli.rs` reads `ZHARNESS_VERSION`
-through `option_env!` and falls back to `CARGO_PKG_VERSION`. The release
-workflow sets it from the `cli/v...` tag — the same guarantee the Go build
-got from `-X main.version` at link time, by a different mechanism.
+The version string is compile-time: the release workflow passes the bare
+version from the `cli/v...` tag to `cli/scripts/release.ts`, which defines
+`process.env.ZHARNESS_VERSION` in the compiled binary. Native release binaries
+are built with `bun build --compile`, without bytecode, and with consumer
+`.env` and `bunfig.toml` autoloading disabled.
 
 ## Command surface (unchanged since v0.15)
 

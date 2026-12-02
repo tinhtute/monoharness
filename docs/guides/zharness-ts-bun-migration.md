@@ -17,22 +17,22 @@ These must hold in every implementation PR:
 ## Target shape during migration
 
 ```text
-cli/                    # Rust implementation until cutover
-cli-ts/                 # TypeScript/Bun implementation while migration is in flight
+cli/                    # TypeScript/Bun implementation after cutover
   src/
     cli.ts              # argv parsing and route dispatch
     routes.ts           # verb metadata: mutation scope, network policy, output mode
     installer/          # install/update/uninstall/registry/retirement/ownership
     projection/         # managed document projection and merge policies
     transaction/        # operation plans, atomic writes, rollback, locks
-    release/            # checksum and smoke-test helpers
+  scripts/
+    package.ts          # deterministic package check
+    release.ts          # compile/package/smoke release binaries
   tests/
     unit/
     integration/
-    fixtures/
 ```
 
-The final path is decided at cutover. Do not rename `cli-ts/` before the cutover PR.
+The cutover moves the TypeScript implementation into `cli/` and removes the Rust implementation.
 
 ## Route metadata acceptance
 

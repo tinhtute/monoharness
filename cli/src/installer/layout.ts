@@ -7,7 +7,7 @@ import { ORIGINAL_DIR, originalFileNames, PROJECT_TARGET, safePath, WORKFLOW_TAR
 
 export const PLANS_DIR = '.monows/plans'
 
-const LEGACY_MOVES = [
+export const LEGACY_MOVES = [
   ['docs/WORKFLOW.md', WORKFLOW_TARGET],
   ['docs/PROJECT.md', PROJECT_TARGET],
   ['docs/plans', PLANS_DIR],

@@ -2,7 +2,7 @@
 
 <!-- Historical architecture baseline: 2d4bc5a2015113cd85c3134b04bffc18f94887d1; the skill-owned migration below is an uncommitted candidate, not that revision. -->
 
-The Rust three-verb architecture with the ADR 0015 skill-owned migration candidate. Installer and consumer verification status lives in the active plan; this document makes no release claim. Decisions that are expensive to reverse have their own records under `docs/decisions/`; this document describes the running system.
+The TypeScript/Bun three-verb architecture with the ADR 0015 skill-owned migration candidate. Installer and consumer verification status lives in the active plan; this document makes no release claim. Decisions that are expensive to reverse have their own records under `docs/decisions/`; this document describes the running system.
 
 ## The one idea
 
@@ -15,7 +15,7 @@ Committed markdown is the truth. The binary is a scaffolding tool, not a runtime
 ![zharness installs the doc set; skills are installed separately and read it](../site/assets/architecture.png)
 
 ```
-cli/src/main.rs                  one Rust binary (clap), three verbs
+cli/src/cli.ts                     one Bun/TypeScript binary entrypoint, three verbs
         |
         v
 install                          scaffolds the managed set, records a base, reports brownfield read-only
@@ -33,7 +33,7 @@ The installer is also the onboarding probe: `install` prints a deterministic, re
 
 Fail-closed guarantees live in the pre-commit hook (`scripts/install-git-hooks.sh`, shared core between the `# ZGUARD-CORE` markers):
 
-1. **Proof re-execution** — a newly added `## Validation` entry with verdict `APPROVED` (or `APPROVE_WITH_REQUESTS`) has every nested proof command re-executed by the hook; any non-zero exit rejects the commit. A proof that cannot fail is rejected too (#211): one built only from `true`, `:`, `exit 0`, `echo` or `printf`, a `cargo test` run that passes 0 tests, or a range that adds a Rust `#[test]` with an empty body.
+1. **Proof re-execution** — a newly added `## Validation` entry with verdict `APPROVED` (or `APPROVE_WITH_REQUESTS`) has every nested proof command re-executed by the hook; any non-zero exit rejects the commit. A proof that cannot fail is rejected too (#211): one built only from `true`, `:`, `exit 0`, `echo` or `printf`, a `cargo test` run that passes 0 tests, or a range that adds a Rust `#[test]` (historical retained proofs) with an empty body.
 2. **Independent judge (high-risk)** — on a `lane: high-risk` plan, a new Validation entry carrying `judge: same-session` is rejected.
 3. **Independent judge (full)** — a newly added Validation entry that declares `mode: full` and `judge: same-session` is rejected, on every lane.
 4. **At most one active plan** — more than one non-empty file under `.monows/plans/active/` is rejected; zero is a valid idle state.

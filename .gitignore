@@ -1,7 +1,5 @@
 **/.validation-report.json
 cli/dist/
-cli-ts/dist/
-cli-ts/dist-release/
 node_modules/
 harness.db
 harness.db-wal

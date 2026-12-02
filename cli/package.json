@@ -1,6 +1,6 @@
 {
-  "name": "zharness-ts",
-  "version": "0.0.0",
+  "name": "zharness",
+  "version": "0.38.1",
   "private": true,
   "type": "module",
   "scripts": {

@@ -4,13 +4,13 @@ This file provides guidance to coding agents (Claude Code, Codex, etc.) working 
 
 ## Repository Overview
 
-This is the personal mono-harness repository for `therealtinhtute`: a `skills.sh`-compatible agent skill set for the SDLC, plus `zharness`, the Rust CLI/protocol that keeps that lifecycle legible and portable across coding agents. See README.md's Goals/Non-goals for the full scope.
+This is the personal mono-harness repository for `therealtinhtute`: a `skills.sh`-compatible agent skill set for the SDLC, plus `zharness`, the TypeScript/Bun CLI/protocol that keeps that lifecycle legible and portable across coding agents. See README.md's Goals/Non-goals for the full scope.
 
 ## Layout and Pipeline
 
 Skills live in `skills/poteto/` and `skills/{stages,reason,tools}/<name>/`; the `zharness` crate in `cli/`; the harness agents (`scout`, `worker`, `engineer`, `verifier`, `architect`) in `agents/`, their model policy in `models.json`, installed by `bash scripts/install-agents.sh`; pull and reinstall everything on this machine (skills, agents, hooks, `zharness`) with `bash scripts/reinstall-all.sh`, which ends in a ✓/✗ table (`--verify` prints only the table); machine setup (global CLAUDE.md, rules, settings, mods, installer, statusline) lives in the separate repo https://github.com/tinhtute/monoclaudian; protocol, ADRs, and plans in `docs/`; workflow procedures in each owning skill's `references/`. The workflow chain and its stage contracts: `skills/stages/README.md`.
 
-Plans are committed markdown (`.monows/plans/active/{slug}.md`); pre-commit guards (`scripts/install-git-hooks.sh`) enforce proof re-execution, an independent judge on high-risk and `full` checks, and at most one active plan. Edit procedures in `skills/stages/<stage>/references/`. For the managed router, change `cli/docs/embedded/WORKFLOW.md` and copy the same bytes to `.monows/WORKFLOW.md`; `cd cli && cargo test --test projection_parity` checks this mirror. Editing a file under `skills/stages/*/references/` → run `cd cli && cargo test`: contracts in `cli/src/embedded.rs` and `cli/tests/skill_reference_resolution.rs` pin their text and companion files, which `validate-skill.sh` does not check. Repo-wide find/replace or rename sweeps exclude `.monows/plans/completed/`: the APPEND-ONLY guard keeps their Validation entries and Log blocked/decision entries immutable, so they stay as history.
+Plans are committed markdown (`.monows/plans/active/{slug}.md`); pre-commit guards (`scripts/install-git-hooks.sh`) enforce proof re-execution, an independent judge on high-risk and `full` checks, and at most one active plan. Edit procedures in `skills/stages/<stage>/references/`. For the managed router, change `cli/docs/embedded/WORKFLOW.md` and copy the same bytes to `.monows/WORKFLOW.md`; `cd cli && bun test` checks this mirror. Editing a file under `skills/stages/*/references/` → run `cd cli && bun test`: the TypeScript test suite covers embedded document projection and companion files, which `validate-skill.sh` does not check. Repo-wide find/replace or rename sweeps exclude `.monows/plans/completed/`: the APPEND-ONLY guard keeps their Validation entries and Log blocked/decision entries immutable, so they stay as history.
 
 ## Gate Commands
 
@@ -20,16 +20,16 @@ ladder in `docs/guides/patterns/encoding-invariants.md` — declare the level, d
 assert enforcement the repository does not have.
 
 ```bash
-# [CI] Rust CLI: format, lint, test — .github/workflows/cli-ci.yml, job `build-test`
-cd cli && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+# [CI] TypeScript/Bun CLI: typecheck, tests, deterministic packaging — .github/workflows/cli-ci.yml, job `build-test`
+bash scripts/ci/test-zharness-ts.sh
 
-# [CI] Rust CLI size target — .github/workflows/cli-ci.yml, job `size-gate`
-cd cli && cargo build --release --target x86_64-unknown-linux-musl && test "$(wc -c < target/x86_64-unknown-linux-musl/release/zharness)" -le 1850000
+# [CI] TypeScript/Bun release dry-run — .github/workflows/cli-ci.yml, job `typescript-bun-release`
+bash scripts/ci/test-zharness-ts-release.sh
 
 # [CI] Agent model policy (agents/*.md vs models.json) — .github/workflows/cli-ci.yml, job `agent-models`
 bash scripts/ci/test-agent-models.sh
 
-# [CI] Release surfaces: README names the Cargo version; on a release cut the CHANGELOG section cites every PR merged since the last tag, or .changelogignore exempts it with a reason — .github/workflows/cli-ci.yml, job `release-guard`
+# [CI] Release surfaces: README names the package version; on a release cut the CHANGELOG section cites every PR merged since the last tag, or .changelogignore exempts it with a reason — .github/workflows/cli-ci.yml, job `release-guard`
 bash scripts/ci/test-release-guard.sh && bash scripts/ci/release-guard.sh
 
 # [CI] zharness installer and reinstall-all script fixtures — .github/workflows/cli-ci.yml, job `install-script`
@@ -67,14 +67,14 @@ bash scripts/ci/test-risk-verdict.sh
 The pre-commit hook also runs `scripts/ci/validate-skill.sh` on changed skills
 once installed with `bash scripts/install-git-hooks.sh --force`.
 
-Run a single Rust test: `cd cli && cargo test --lib installer::registry::tests::registry_update_registers`.
+Run one Bun test file: `cd cli && bun test tests/unit/installer/install.test.ts`.
 
 ## Exercise
 
 The recipe `skills/stages/check/references/check-exercise.md` starts from. Run `zharness` against a throwaway repository, never this one:
 
 ```bash
-cd cli && cargo build -q && BIN=$PWD/target/debug/zharness
+cd cli && bun build src/cli.ts --outfile dist/zharness-dev --target bun >/dev/null && BIN=$PWD/dist/zharness-dev
 export XDG_CONFIG_HOME=$(mktemp -d)   # keep the real repo registry untouched
 T=$(mktemp -d) && cd "$T" && git init -q
 "$BIN" install     # expect rc=0; .monows/WORKFLOW.md, .monows/PROJECT.md, AGENTS.md, .gitignore created
@@ -107,8 +107,8 @@ Start from the requested outcome; the repository is the system of record. Read `
 Read by the land step of `skills/poteto/playbooks/ship.md` and the rubric in `skills/stages/check/references/check-risk.md`.
 
 - Auto-merge: low-risk
-- Always-review paths: scripts/install-git-hooks.sh, scripts/ci/**, .github/**, cli/src/installer/**, cli/Cargo.toml, cli/Cargo.lock
-- Review-exempt paths: cli/Cargo.toml, cli/Cargo.lock, .github/dependabot.yml
+- Always-review paths: scripts/install-git-hooks.sh, scripts/ci/**, .github/**, cli/src/installer/**, cli/package.json, cli/bun.lock
+- Review-exempt paths: cli/package.json, cli/bun.lock, .github/dependabot.yml
 - Why exempt: the owner labelled version bumps and Dependabot config low in the #221 risk-judge eval; every other CI path still needs review
 - Test-weakening override: the `allow-test-weakening` label, applied only by the owner after reading the weakened tests; agents never apply it
 - Review override: the `owner-reviewed` label, applied only by the owner after reading the PR; it satisfies the required `risk-verdict` check for a PR without a valid low-risk verdict; agents never apply it

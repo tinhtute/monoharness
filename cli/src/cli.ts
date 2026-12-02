@@ -55,7 +55,7 @@ if (route.name === 'install') {
     const arg = rest[index]
     if (arg === '--root') {
       const value = rest[index + 1]
-      if (value === undefined) {
+      if (value === undefined || value.startsWith('--')) {
         console.error('error: --root requires a directory')
         process.exit(2)
       }
@@ -87,7 +87,7 @@ if (route.name === 'update') {
     const arg = rest[index]
     if (arg === '--root') {
       const value = rest[index + 1]
-      if (value === undefined) {
+      if (value === undefined || value.startsWith('--')) {
         console.error('error: --root requires a directory')
         process.exit(2)
       }
@@ -145,7 +145,7 @@ if (route.name === 'uninstall') {
     const arg = rest[index]
     if (arg === '--root') {
       const value = rest[index + 1]
-      if (value === undefined) {
+      if (value === undefined || value.startsWith('--')) {
         console.error('error: --root requires a directory')
         process.exit(2)
       }

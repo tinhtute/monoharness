@@ -5,7 +5,6 @@ on:
     branches: [master]
     paths:
       - "cli/**"
-      - "cli-ts/**"
       - "scripts/ci/test-zharness-ts.sh"
       - "scripts/ci/test-zharness-ts-release.sh"
       - ".monows/plans/**"
@@ -39,35 +38,6 @@ permissions:
 jobs:
   build-test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: cli
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: cli
-
-      - name: Build
-        run: cargo build
-
-      - name: Format
-        run: cargo fmt --check
-
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Test
-        run: cargo test
-
-  typescript-bun:
-    # TypeScript/Bun zharness implementation, parallel to the Rust CI until cutover.
-    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -80,8 +50,7 @@ jobs:
 
   typescript-bun-release:
     # Release dry-run for the Bun binaries: all three targets are compiled and
-    # the linux/amd64 artifact is smoked. Rust release remains authoritative
-    # until the cutover PR.
+    # the linux/amd64 artifact is smoked.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -93,37 +62,8 @@ jobs:
       - name: Build and smoke release binaries
         run: bash scripts/ci/test-zharness-ts-release.sh
 
-  size-gate:
-    # R8: the size target is a success signal, so it is enforced rather than
-    # measured. The plan's target is <= 1,850,000 bytes for the stripped
-    # darwin/arm64 build; linux/amd64 is the largest of the three release
-    # targets, so it is the one that can fail first.
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: cli
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-musl
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: cli
-
-      - name: Build the release binary for x86_64-unknown-linux-musl
-        run: cargo build --release --target x86_64-unknown-linux-musl
-
-      - name: Fail if the stripped binary exceeds 1,850,000 bytes
-        run: |
-          size=$(wc -c < target/x86_64-unknown-linux-musl/release/zharness)
-          echo "linux/amd64 stripped binary: $size bytes"
-          test "$size" -le 1850000
-
   release-guard:
-    # README and, on a release cut, CHANGELOG follow cli/Cargo.toml.
+    # README and, on a release cut, CHANGELOG follow cli/package.json.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -210,18 +150,6 @@ jobs:
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
           tar -xzf /tmp/actionlint.tar.gz -C "$HOME/.local/bin" actionlint
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # Retained proofs may re-run the AGENTS.md size gate, which builds for
-      # musl; provide the same target the size-gate job installs.
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-musl
-      # The playbooks-to-skills plan's retained size-gate proofs pin a local
-      # isolated RUSTUP_HOME; point that path at the runner's rustup home so
-      # they re-execute unchanged.
-      - name: Provide the retained proofs' RUSTUP_HOME
-        run: |
-          mkdir -p /tmp/mono-harness-migration-kya1gqcc
-          ln -s "$(rustup show home)" /tmp/mono-harness-migration-kya1gqcc/isolated-rustup
       - name: Run guards against the pushed range's plan changes
         env:
           ZHARNESS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
