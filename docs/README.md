@@ -35,6 +35,7 @@ Three classes, and the class determines who is allowed to edit the file.
 | `docs/guides/prompt-engineering-principles.md` | authored | required reading before editing any `SKILL.md` or rule |
 | `docs/guides/workflow-harness/` | authored | legacy-adoption guide |
 | `docs/guides/workspace-boundaries.md` | authored | repository vs registry inventory; host precedence for nested instruction files, with a manual test |
+| `docs/guides/zharness-ts-bun-migration.md` | authored | TypeScript/Bun rewrite implementation contract and acceptance matrix |
 | `docs/audit/` | authored | findings that requirements cite as authority |
 | `docs/research/` | authored | external-literature evidence that requirements cite as authority; describes the outside world, not this repository |
 | `.monows/PROJECT.md` | authored | identity; scaffold-once in consumer repos |

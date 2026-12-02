@@ -4,7 +4,7 @@ Architecture decisions that are already made, already implemented, and expensive
 
 An ADR here is a record, not a proposal. It is written after the decision has landed in code, and it states what was decided, why, what was rejected, and what it costs. Nothing in this directory is a plan — plans live in `docs/plans/`. ADRs are the absorb path for expensive-to-reverse decisions; a completed plan is a run log, not project knowledge.
 
-Exception: the owner explicitly requested ADRs 0015, 0016, 0020 and 0021 before implementation. Their status distinguishes the accepted decision from pending implementation; phase execution remains in the plan.
+Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021 and 0023 before implementation. Their status distinguishes the accepted decision from pending implementation; phase execution remains in the plan.
 
 ## Index
 
@@ -32,6 +32,7 @@ Exception: the owner explicitly requested ADRs 0015, 0016, 0020 and 0021 before 
 | [0020](0020-orchestrate-and-autopilot.md) | Port orchestrate and autopilot as `mono` playbooks; merges only through Land, owners force-push only their own branch | Accepted; implementation pending |
 | [0021](0021-consumer-verification-generator.md) | A consumer-repo verification generator is in scope; ADR 0017 covers only this repo's gates | Accepted decision; implementation pending (#292) |
 | [0022](0022-recall-replaces-watzup.md) | `recall` replaces `watzup`; transcript and source findings stay unverified leads | Accepted |
+| [0023](0023-typescript-bun-rewrite.md) | Rewrite `zharness` in TypeScript/Bun without changing its installer boundary | Accepted decision; implementation pending |
 
 ## Writing a new one
 
