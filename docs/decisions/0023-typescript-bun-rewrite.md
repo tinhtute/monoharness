@@ -16,7 +16,7 @@ AI-DLC (`awslabs/aidlc-workflows`) was reviewed as a reference implementation fo
 
 ## Decision
 
-1. **Rewrite `zharness` in TypeScript/Bun.** The Rust implementation will be removed only after the TypeScript implementation passes the acceptance matrix in [`docs/guides/zharness-ts-bun-migration.md`](../guides/zharness-ts-bun-migration.md).
+1. **Rewrite `zharness` in TypeScript/Bun.** The Rust implementation will be removed only after the TypeScript implementation passes the acceptance matrix in [`docs/audits/2026-12-02-zharness-ts-bun-acceptance.md`](../audits/2026-12-02-zharness-ts-bun-acceptance.md).
 2. **The product boundary does not change.** The binary remains exactly an installer/updater/uninstaller with the three verbs in `cli/docs/CONTRACT.md:28`-`:36`. This decision does not authorize a lifecycle CLI, orchestrator, task database, plan router, background runtime, hosted state, or network use inside the binary. Any such expansion needs a separate ADR.
 3. **Internal parity with Rust is not required.** The rewrite may follow AI-DLC or another standard framework when that is cleaner. Required compatibility is narrower: the public verb/flag contract, the managed-file layout, and safe install/update/uninstall behavior for a repository whose `.zharness/base/` state was written by the Rust implementation.
 4. **Filesystem mutation goes through a transaction layer.** Operations are validated before mutation, use expected hashes and root confinement, refuse symlink traversal, write through atomic rename where possible, and preserve rollback or recovery evidence. This strengthens the ownership/recovery direction in [0008](0008-recorded-ownership-and-transactional-recovery.md) and [0011](0011-update-without-three-way-merge.md).

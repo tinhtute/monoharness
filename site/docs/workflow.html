@@ -71,7 +71,7 @@
             <h3 style="margin: 0;">1. brainstorm</h3>
             <span class="badge">skill</span>
           </div>
-          <p style="font-size: 14px; color: var(--ink-soft); margin-bottom: 10px;">Explores options, analyzes feasibility, and clarifies intent. In <code>lock</code> mode, creates the active initiative file at <code>docs/plans/active/{slug}.md</code> and verifies repository identity in <code>docs/PROJECT.md</code>.</p>
+          <p style="font-size: 14px; color: var(--ink-soft); margin-bottom: 10px;">Explores options, analyzes feasibility, and clarifies intent. In <code>lock</code> mode, creates the active initiative file at <code>.monows/plans/active/{slug}.md</code> and verifies repository identity in <code>.monows/PROJECT.md</code>.</p>
           <div style="font-family: var(--mono); font-size: 11.5px; color: var(--ink-faint);"><code>skills/stages/brainstorm/references/brainstorm.md</code></div>
         </div>
 
@@ -107,7 +107,7 @@
             <h3 style="margin: 0;">5. handoff</h3>
             <span class="badge">skill</span>
           </div>
-          <p style="font-size: 14px; color: var(--ink-soft); margin-bottom: 10px;">Session close-out. Records blockers and the exact next action in <code>## Current State and Next Action</code>. On final close, appends one <code>absorb:</code> decision (<code>none</code>, or an ADR, guard, or memory) and <code>git mv</code>s the plan to <code>docs/plans/completed/</code>.</p>
+          <p style="font-size: 14px; color: var(--ink-soft); margin-bottom: 10px;">Session close-out. Records blockers and the exact next action in <code>## Current State and Next Action</code>. On final close, appends one <code>absorb:</code> decision (<code>none</code>, or an ADR, guard, or memory) and <code>git mv</code>s the plan to <code>.monows/plans/completed/</code>.</p>
           <div style="font-family: var(--mono); font-size: 11.5px; color: var(--ink-faint);"><code>skills/stages/handoff/references/handoff.md</code></div>
         </div>
 
@@ -160,7 +160,7 @@
         <h2>Execution Boundary &amp; State Model<i>.</i></h2>
         <p>A plan has exactly five sections: <code>## Goal</code>, <code>## Phases and Verification</code>, <code>## Log</code>, <code>## Validation</code>, and <code>## Current State and Next Action</code>. At most one plan may be active. Execution state is append-only and file-driven:</p>
         <ul>
-          <li><strong>Log:</strong> Task results, blockers, and decisions with their rationale append directly to <code>## Log</code> in <code>docs/plans/active/{slug}.md</code>.</li>
+          <li><strong>Log:</strong> Task results, blockers, and decisions with their rationale append directly to <code>## Log</code> in <code>.monows/plans/active/{slug}.md</code>.</li>
           <li><strong>Validation:</strong> Quality gates, proof command outputs, and approval verdicts append to <code>## Validation</code>.</li>
         </ul>
         <p>Every proof claim must cite concrete command outputs or observable runtime evidence. Pre-commit hooks re-execute validation proofs fail-closed, ensuring that committed plans reflect reality.</p>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>mono-harness — Architectural Minimalism for AI Agents</title>
-<meta name="description" content="Committed markdown is truth. The Rust zharness binary manages the doc set with 3 verbs (install, update, uninstall). Zero opaque databases, zero background daemons." />
+<meta name="description" content="Committed markdown is truth. The TypeScript/Bun zharness binary manages the doc set with 3 verbs (install, update, uninstall). Zero opaque databases, zero background daemons." />
 <meta name="theme-color" content="#F6F5F0" />
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -43,7 +43,7 @@
 <header class="hero">
   <div class="hero-inner">
     <div class="hero-eyebrow fade-up">
-      <span>AI AGENT WORKBENCH · MONO-HARNESS v0.24</span>
+      <span>AI AGENT WORKBENCH · MONO-HARNESS v0.38.1</span>
       <span>COMMITTED MARKDOWN IS TRUTH · ZERO DAEMONS</span>
     </div>
     <div class="hero-marquee" aria-label="MONO-HARNESS">
@@ -71,8 +71,8 @@
         </div>
         <div class="hero-meta fade-up" style="animation-delay:0.75s">
           <span><b>MIT</b> LICENSE</span>
-          <span><b>CLI</b> v0.24</span>
-          <span><b>RUST</b> ~574 KiB</span>
+          <span><b>CLI</b> v0.38.1</span>
+          <span><b>BUN</b> COMPILED</span>
           <span><b>SKILLS</b> 17 MOUNTED</span>
           <span><b>CI</b> PASSING</span>
           <a href="https://github.com/therealtinhtute/mono-harness" target="_blank" rel="noopener">GITHUB REPO ↗</a>
@@ -118,7 +118,7 @@
       <div class="spec-row">
         <div class="spec-idx">01.2</div>
         <div class="spec-scene">Architectural planning</div>
-        <div class="spec-cell">Phase-complete plans in <em>docs/plans/active/*.md</em></div>
+        <div class="spec-cell">Phase-complete plans in <em>.monows/plans/active/*.md</em></div>
         <div class="spec-cell">Explicit decision trees locked before writing application code</div>
       </div>
       <div class="spec-row">
@@ -159,7 +159,7 @@
         <span class="path-num">ii.</span>
         <span class="path-en">Three CLI Verbs</span>
         <div class="path-name">Scaffolding, not a resident runtime</div>
-        <p class="path-desc">The <code>zharness</code> Rust binary owns exactly <code>install</code>, <code>update</code>, and <code>uninstall</code>. Zero resident background daemons, zero network sockets, and zero runtime bloat.</p>
+        <p class="path-desc">The <code>zharness</code> TypeScript/Bun binary owns exactly <code>install</code>, <code>update</code>, and <code>uninstall</code>. Zero resident background daemons, zero network sockets, and zero runtime bloat.</p>
       </div>
       <div class="path-col">
         <span class="path-num">iii.</span>
@@ -217,7 +217,7 @@
     <div class="safety-list reveal">
       <div class="safety-item"><span class="s-key">guard.proof_reexec</span><span class="s-val">Verification proofs inside APPROVED validation entries are re-executed during pre-commit; failed proofs reject the commit.</span></div>
       <div class="safety-item"><span class="s-key">guard.independent_judge</span><span class="s-val">High-risk changes require an independent judge session; self-approval in the authoring session is fail-closed rejected. A mode:full check is rejected unless the judge is independent, on every lane.</span></div>
-      <div class="safety-item"><span class="s-key">guard.one_active_plan</span><span class="s-val">At most one non-empty file may exist under docs/plans/active/; zero is a valid idle state.</span></div>
+      <div class="safety-item"><span class="s-key">guard.one_active_plan</span><span class="s-val">At most one non-empty file may exist under .monows/plans/active/; zero is a valid idle state.</span></div>
       <div class="safety-item"><span class="s-key">runtime.zero_daemons</span><span class="s-val">No background processes, resident sockets, or lingering services required to run the development lifecycle.</span></div>
       <div class="safety-item"><span class="s-key">storage.zero_database</span><span class="s-val">No hidden databases or binary stores; all plans, tasks, and memories reside in human-readable committed markdown.</span></div>
       <div class="safety-item"><span class="s-key">context.clean_window</span><span class="s-val">Zero resident model tools crowding the system prompt until explicitly invoked or triggered by workflow.</span></div>
@@ -233,9 +233,9 @@
       <span class="sec-num">05</span>
       <span class="sec-tag">Commands</span>
       <span class="spacer"></span>
-      <span class="sec-ghost">One Rust binary</span>
+      <span class="sec-ghost">One Bun binary</span>
     </div>
-    <h2 class="reveal">One lightweight binary.<br />One inspectable control plane<i>.</i></h2>
+    <h2 class="reveal">One Bun-compiled binary.<br />One inspectable control plane<i>.</i></h2>
 
     <div class="cmd-list reveal">
       <div class="cmd-row"><div class="c">zharness <span class="blue">install</span></div><div class="d">Scaffold the managed documentation set into the current repository</div></div>

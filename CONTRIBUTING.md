@@ -19,18 +19,19 @@ claude-code add-dir /path/to/your/local/skill
 
 ## Repository layout
 
-- `skills/` — installable agent skills, top-level `mono/` plus groups `stages/`
-  (lifecycle chain), `reason/` (think, hunt), `tools/`. Each skill directory has a required `SKILL.md` and optional
-  `references/` and `scripts/` subdirectories.
+- `skills/` — installable agent skills: `poteto/` playbooks plus groups
+  `stages/` (lifecycle chain), `reason/` (think, hunt), and `tools/`. Each skill
+  directory has a required `SKILL.md` and optional `references/` and `scripts/`
+  subdirectories.
 - Machine setup (`CLAUDE.md`, `rules/`, `settings.json`, `statusline/`, `install.sh`) lives in the separate repo [monoclaudian](https://github.com/tinhtute/monoclaudian).
 - `scripts/` — repository scripts: `install-git-hooks.sh` (pre-commit and pre-push
   guards; run `bash scripts/install-git-hooks.sh --force`), `install-agents.sh` (copies
   `agents/*.md` to `~/.claude/agents/`), and the CI gates under `scripts/ci/`.
 - `agents/` — the harness agents `scout`, `worker`, `engineer`, `verifier`, `architect`;
   `models.json` holds their model policy, checked by `scripts/ci/test-agent-models.sh`.
-- `cli/` — the Rust CLI (`zharness`) that backs the workflow harness.
-- `docs/` — repo-wide reference docs, including
-  `docs/guides/prompt-engineering-principles.md`.
+- `cli/` — the TypeScript/Bun CLI (`zharness`) that backs the workflow harness.
+- `docs/` — repo-wide reference docs: current architecture and guides,
+  decisions, research, and point-in-time audits.
 
 See `AGENTS.md` for the full structure and architecture notes.
 
@@ -44,8 +45,8 @@ skill, but you can run them directly:
 # Exceptions live in .claimignore and each one requires a `# reason`.
 bash scripts/ci/verify-doc-links.sh
 
-# Rust CLI test suite.
-cd cli && cargo test
+# TypeScript/Bun CLI typecheck, tests, and deterministic package check.
+bash scripts/ci/test-zharness-ts.sh
 ```
 
 ## Writing or editing a skill

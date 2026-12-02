@@ -50,7 +50,7 @@
           <li><strong>Node.js 18+</strong> — Required for skill discovery and global CLI execution.</li>
           <li><strong>jq</strong> — Required for terminal statusline processing.</li>
           <li><strong>Git</strong> — Version control for repository tracking and hooks.</li>
-          <li><strong>Rust (stable)</strong> (Optional) — Required only if compiling the <code>zharness</code> binary from source.</li>
+          <li><strong>Bun</strong> (Optional) — Required only if compiling the <code>zharness</code> binary from source.</li>
           <li><strong>SSH Access</strong> — Valid key configured for <code>git@github.com:tinhtute/monoharness.git</code>.</li>
         </ul>
         <p>After installation, review <code>~/.claude/settings.json</code> and ensure <code>ANTHROPIC_AUTH_TOKEN</code> or relevant provider tokens are set in your shell environment.</p>
@@ -67,9 +67,9 @@
             <span class="terminal-dot"></span>
           </div>
           <span class="terminal-title">prompt — bootstrap this repository</span>
-          <button class="copy-btn" data-copy data-cmd="Work in this git repository. Read https://github.com/therealtinhtute/mono-harness/blob/master/README.md and, once they exist, this repo's AGENTS.md and docs/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no docs/WORKFLOW.md, run zharness install. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Plans live only in docs/plans/ — multi-session or complex work uses exactly one file at docs/plans/active/{slug}.md, moved to docs/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads CLAUDE.md, not AGENTS.md; if CLAUDE.md is missing, the consumer writes a thin file containing the line @AGENTS.md.">COPY</button>
+          <button class="copy-btn" data-copy data-cmd="Work in this git repository. Read https://github.com/therealtinhtute/mono-harness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no .monows/WORKFLOW.md, run zharness install. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads CLAUDE.md, not AGENTS.md; if CLAUDE.md is missing, the consumer writes a thin file containing the line @AGENTS.md.">COPY</button>
         </div>
-        <pre style="white-space: pre-wrap; overflow-x: visible;"><code>Work in this git repository. Read https://github.com/therealtinhtute/mono-harness/blob/master/README.md and, once they exist, this repo's AGENTS.md and docs/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no docs/WORKFLOW.md, run zharness install. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Plans live only in docs/plans/ — multi-session or complex work uses exactly one file at docs/plans/active/{slug}.md, moved to docs/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads CLAUDE.md, not AGENTS.md; if CLAUDE.md is missing, the consumer writes a thin file containing the line @AGENTS.md.</code></pre>
+        <pre style="white-space: pre-wrap; overflow-x: visible;"><code>Work in this git repository. Read https://github.com/therealtinhtute/mono-harness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no .monows/WORKFLOW.md, run zharness install. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads CLAUDE.md, not AGENTS.md; if CLAUDE.md is missing, the consumer writes a thin file containing the line @AGENTS.md.</code></pre>
       </div>
 
       <div class="prose reveal">
@@ -142,15 +142,16 @@
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
             <h3 style="margin:0;">Build From Source</h3>
-            <span class="badge">Rust</span>
+            <span class="badge">Bun</span>
           </div>
           <p style="font-size:14px; color:var(--ink-soft); margin-bottom:16px;">
-            Compile the binary with a stable Rust toolchain.
+            Compile the binary with Bun.
           </p>
           <div class="terminal-block" style="margin:0;">
             <pre><code><span class="tok-prm">$</span><span class="tok-cmd">cd</span> cli
-<span class="tok-prm">$</span><span class="tok-cmd">cargo</span> build --release
-<span class="tok-prm">$</span><span class="tok-cmd">cp</span> target/release/zharness ~/.local/bin/zharness
+<span class="tok-prm">$</span><span class="tok-cmd">bun</span> install
+<span class="tok-prm">$</span><span class="tok-cmd">bun</span> run build
+<span class="tok-prm">$</span><span class="tok-cmd">install</span> -m 755 dist/zharness.js ~/.local/bin/zharness
 <span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">--version</span></code></pre>
           </div>
         </div>

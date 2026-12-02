@@ -38,7 +38,7 @@ Find this repository's existing validation owner. Typical owners here:
 
 - `bash scripts/ci/test-guards.sh` and `scripts/install-git-hooks.sh` (ZGUARD-CORE)
 - `bash scripts/ci/verify-doc-links.sh`
-- `cd cli && cargo test`
+- `bash scripts/ci/test-zharness-ts.sh`
 
 Implement the smallest deterministic check at the lowest layer that can inspect
 the whole accepted scope. Do not add a `zharness` subcommand, a new linter, or a

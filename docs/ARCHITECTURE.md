@@ -1,8 +1,6 @@
 # Architecture
 
-<!-- Historical architecture baseline: 2d4bc5a2015113cd85c3134b04bffc18f94887d1; the skill-owned migration below is an uncommitted candidate, not that revision. -->
-
-The TypeScript/Bun three-verb architecture with the ADR 0015 skill-owned migration candidate. Installer and consumer verification status lives in the active plan; this document makes no release claim. Decisions that are expensive to reverse have their own records under `docs/decisions/`; this document describes the running system.
+The current TypeScript/Bun three-verb architecture. Decisions that are expensive to reverse have their own records under `docs/decisions/`; this document describes the running system, not migration history.
 
 ## The one idea
 
@@ -23,9 +21,9 @@ update                           refreshes WORKFLOW and the AGENTS block (hash-g
 uninstall                        removes proven managed copies, restores proven originals, and retains edited/unknown bytes and unresolved recovery
 ```
 
-`all_targets` (`cli/src/installer/mod.rs`) is the managed set: `.monows/WORKFLOW.md` and `.monows/PROJECT.md` (scaffolded from the identity template). A separate fixed legacy inventory supports retirement and recovery without embedding the old procedures. `AGENTS.md` is handled separately and surgically — only the marked `ZHARNESS` block inside it is swapped; consumer prose around it is untouched.
+The managed set is `.monows/WORKFLOW.md`, `.monows/PROJECT.md` (scaffolded once from the identity template), the marked `AGENTS.md` block, and the `.zharness/` ignore entries (`cli/src/installer/paths.ts`, `cli/src/installer/install.ts`). A fixed legacy inventory supports retirement and recovery without embedding the old procedures. The `AGENTS.md` block is handled surgically; consumer prose around it is untouched.
 
-State lives in `.zharness/base/`: a `manifest.json` of `{path, sha256}` entries (the bytes zharness last wrote) and the ownership ledger `ownership.tsv`. Update refuses before any write when the on-disk AGENTS block no longer matches its recorded hash, printing the diff; `--force` replaces it (`cli/src/installer/update.rs`, ADR 0011). Uninstall deletes only wholly-created files, restores captured pre-install originals, and keeps anything locally modified with a warning.
+State lives in `.zharness/base/`: a `manifest.json` of `{path, sha256}` entries (the bytes zharness last wrote) and the ownership ledger `ownership.tsv`. Update refuses before any write when the on-disk AGENTS block no longer matches its recorded hash, printing the diff; `--force` replaces it (`cli/src/installer/update.ts`, ADR 0011). Uninstall deletes only wholly-created files, restores captured pre-install originals, and keeps anything locally modified with a warning.
 
 The installer is also the onboarding probe: `install` prints a deterministic, read-only brownfield report (active-plan count, present consumer inputs, foreign state files) and exits 0 without writing outside the managed set. `.monows/PROJECT.md` is the identity record; filling it is the single forced write step at brainstorm lock (`skills/stages/brainstorm/references/brainstorm-lock.md` step 6).
 
@@ -33,7 +31,7 @@ The installer is also the onboarding probe: `install` prints a deterministic, re
 
 Fail-closed guarantees live in the pre-commit hook (`scripts/install-git-hooks.sh`, shared core between the `# ZGUARD-CORE` markers):
 
-1. **Proof re-execution** — a newly added `## Validation` entry with verdict `APPROVED` (or `APPROVE_WITH_REQUESTS`) has every nested proof command re-executed by the hook; any non-zero exit rejects the commit. A proof that cannot fail is rejected too (#211): one built only from `true`, `:`, `exit 0`, `echo` or `printf`, a `cargo test` run that passes 0 tests, or a range that adds a Rust `#[test]` (historical retained proofs) with an empty body.
+1. **Proof re-execution** — a newly added `## Validation` entry with verdict `APPROVED` (or `APPROVE_WITH_REQUESTS`) has every nested proof command re-executed by the hook; any non-zero exit rejects the commit. A proof that cannot fail is rejected too (#211): one built only from `true`, `:`, `exit 0`, `echo` or `printf`, or a test proof that passes 0 tests. The Rust `#[test]` detector remains for Rust consumer repositories and retained historical proofs; this repository's own CLI is TypeScript/Bun.
 2. **Independent judge (high-risk)** — on a `lane: high-risk` plan, a new Validation entry carrying `judge: same-session` is rejected.
 3. **Independent judge (full)** — a newly added Validation entry that declares `mode: full` and `judge: same-session` is rejected, on every lane.
 4. **At most one active plan** — more than one non-empty file under `.monows/plans/active/` is rejected; zero is a valid idle state.
@@ -54,8 +52,9 @@ The binary carries `AGENTS.md`, `WORKFLOW.md` and the PROJECT template from `cli
 |---|---|
 | `.monows/plans/active/*.md` | authoritative — the one active initiative; append-only `## Log` / `## Validation` |
 | `.monows/PROJECT.md` | authoritative — identity, answered at the brainstorm lock |
-| `docs/memory/*.md` | memory as files; agents grep directly (`docs/memory/{id}.md`) |
-| `docs/decisions/`, `docs/research/` | authoritative records |
+| `docs/memory/*.md` | optional memory-as-files convention in consumer repositories; this repository currently keeps no memory files |
+| `docs/decisions/` | authoritative decision records |
+| `docs/research/`, `docs/audits/` | evidence records; useful as citations, not descriptions of the current system |
 | `.monows/WORKFLOW.md` | projected; edit `cli/docs/embedded/WORKFLOW.md` instead |
 | `skills/stages/<stage>/references/` | authored procedure source; independently installed into the host |
 | `.zharness/` | installer bookkeeping (active base manifest, ownership ledger, original payloads and interrupted-restoration intent) and `cache/` per-machine scratch; gitignored |

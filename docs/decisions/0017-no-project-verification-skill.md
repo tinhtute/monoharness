@@ -6,7 +6,7 @@ Accepted 2026-10-24 on merge of the PR that resolves issue #155. Decision: rejec
 
 ## Context
 
-Issue #155 asks whether a project-specific verification skill fills a gap that the check matrix, repository scripts and hooks leave open, and says to add one only if a concrete gap remains. The audit rates verification "mono-harness ahead" and says to keep it (`docs/research/pstack-concepts-audit.md:32`).
+Issue #155 asks whether a project-specific verification skill fills a gap that the check matrix, repository scripts and hooks leave open, and says to add one only if a concrete gap remains. The audit rates verification "mono-harness ahead" and says to keep it (`docs/audits/pstack-concepts-audit.md:32`).
 
 Failure history searched (fix commits in the log, the audit's findings F1 and F2):
 
@@ -42,4 +42,4 @@ No document may claim runtime enforcement of these gates until a concrete host o
 
 ## Authority
 
-`docs/research/pstack-concepts-audit.md:32`; commits `f5af8e8`, `4d0beb3`; `setup/install-git-hooks.sh:559` (now `scripts/install-git-hooks.sh`); `scripts/ci/test-guards.sh:944`; `.github/workflows/cli-ci.yml:9`; `AGENTS.md` Layout and Gate Commands; issue #155 (acceptance criteria resolved by this record).
+`docs/audits/pstack-concepts-audit.md:32`; commits `f5af8e8`, `4d0beb3`; `setup/install-git-hooks.sh:559` (now `scripts/install-git-hooks.sh`); `scripts/ci/test-guards.sh:944`; `.github/workflows/cli-ci.yml:9`; `AGENTS.md` Layout and Gate Commands; issue #155 (acceptance criteria resolved by this record).

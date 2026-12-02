@@ -17,7 +17,7 @@ Upstream runs them on Cursor runtime: cloud VMs (`orchestrate.md:10`), a Project
 This repository skipped them before:
 
 - The `pstack-lessons` plan excluded event-driven orchestration (NG1) and rejected porting pstack's orchestration scripts (`.harness/plans/completed/pstack-lessons.md:20`, `:26`).
-- The retro note lists event-driven orchestration among the items the concepts audit rejected (`docs/research/2026-10-22-pstack-retro-5.md:44`, `:47`). The audit itself has no orchestration finding. It skipped pstack's `orch` and `watch-pr` scripts as runtime-specific and below the lightweight bar (`docs/research/pstack-concepts-audit.md:139`).
+- The retro note lists event-driven orchestration among the items the concepts audit rejected (`docs/research/2026-10-22-pstack-retro-5.md:44`, `:47`). The audit itself has no orchestration finding. It skipped pstack's `orch` and `watch-pr` scripts as runtime-specific and below the lightweight bar (`docs/audits/pstack-concepts-audit.md:139`).
 - The `multi-agent` plan adopted only an orchestrate-lite section in `swarm`, with all state in the plan Log (`.harness/plans/completed/multi-agent.md:11`; `skills/poteto/playbooks/swarm.md:14`-`:22`).
 
 The current rules this record changes or relies on:
@@ -83,5 +83,5 @@ Recovery: every phase is docs-only, so reverting the phase commit undoes it. Rev
 - `skills/poteto/playbooks/ship.md:3`, `:33`-`:44` (§ Land).
 - `skills/stages/work/references/work-swarm.md:3`, `:44`, `:58`; `skills/poteto/playbooks/swarm.md:6`, `:14`; `cli/src/embedded.rs:405`.
 - `docs/decisions/0016-lean-workflow-method-latitude.md:13`, `:24`, `:41`.
-- Earlier skip: `.harness/plans/completed/pstack-lessons.md:20`, `:26`; `.harness/plans/completed/multi-agent.md:11`; `docs/research/2026-10-22-pstack-retro-5.md:44`, `:47`; `docs/research/pstack-concepts-audit.md:139`.
+- Earlier skip: `.harness/plans/completed/pstack-lessons.md:20`, `:26`; `.harness/plans/completed/multi-agent.md:11`; `docs/research/2026-10-22-pstack-retro-5.md:44`, `:47`; `docs/audits/pstack-concepts-audit.md:139`.
 - `agents/lead.md:15`; `skills/poteto/playbooks/session-pickup.md:3`-`:5`.

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Architecture — mono-harness</title>
-  <meta name="description" content="How the harness actually works as of v0.24: committed markdown is truth, three scaffolding verbs, fail-closed pre-commit guards, and zero daemons.">
+  <meta name="description" content="How the harness actually works as of v0.38.1: committed markdown is truth, three scaffolding verbs, fail-closed pre-commit guards, and zero daemons.">
   <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
       <header class="page-head reveal">
         <p class="kicker">docs · architecture</p>
         <h1>Architecture<i>.</i></h1>
-        <p class="lede">How the harness actually works as of v0.24 (a Rust binary with the three-verb surface from the v0.15 &ldquo;slim&rdquo; cut), and why it is shaped this way. Decisions that are expensive to reverse have their own records under <code>docs/decisions/</code>; this page describes the running system.</p>
+        <p class="lede">How the harness actually works as of v0.38.1 (a Bun-compiled TypeScript binary with the three-verb surface from the v0.15 &ldquo;slim&rdquo; cut), and why it is shaped this way. Decisions that are expensive to reverse have their own records under <code>docs/decisions/</code>; this page describes the running system.</p>
       </header>
 
       <div class="prose reveal">
@@ -55,10 +55,10 @@
             <span class="terminal-dot"></span>
           </div>
           <span class="terminal-title">zharness — architecture overview</span>
-          <span class="badge">Rust</span>
+          <span class="badge">Bun</span>
         </div>
         <p><img src="../assets/architecture.png" alt="zharness installs the doc set; skills are installed separately and read it" style="max-width:100%;height:auto;border-radius:8px" /></p>
-        <pre><code><span class="tok-path">cli/src/main.rs</span>                  <span class="tok-cmt">one Rust binary (clap), three verbs</span>
+        <pre><code><span class="tok-path">cli/src/cli.ts</span>                   <span class="tok-cmt">one Bun-compiled TypeScript binary, three verbs</span>
         <span class="tok-prm">|</span>
         <span class="tok-prm">v</span>
 <span class="tok-cmd">install</span>                          <span class="tok-out">scaffolds the managed set, records a base, reports brownfield read-only</span>
@@ -84,7 +84,7 @@
             <h3 style="margin: 0; font-family: var(--mono); font-size: 16px;">zharness update</h3>
             <span class="badge">Sync</span>
           </div>
-          <p style="font-size: 14px; color: var(--ink-soft); margin: 0;">Playbooks and <code>WORKFLOW.md</code> are pure upstream mirrors — always overwritten, no merge, no conflict. <code>PROJECT.md</code> is written only when absent. The <code>AGENTS.md</code> block is replaced between its markers; if it was edited since the last write, update prints the diff and writes nothing unless <code>--force</code>. <code>--check</code> reports drift without writing.</p>
+          <p style="font-size: 14px; color: var(--ink-soft); margin: 0;"><code>WORKFLOW.md</code> is a pure upstream mirror — always overwritten, no merge, no conflict. <code>PROJECT.md</code> is written only when absent. The <code>AGENTS.md</code> block is replaced between its markers; if it was edited since the last write, update prints the diff and writes nothing unless <code>--force</code>. <code>--check</code> reports drift without writing.</p>
         </div>
         <div class="card">
           <div style="display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;">
@@ -96,7 +96,7 @@
       </div>
 
       <div class="prose reveal">
-        <p><code>all_targets</code> (<code>cli/src/installer/mod.rs</code>) is the managed set: <code>docs/WORKFLOW.md</code>, <code>docs/PROJECT.md</code> (scaffolded from identity template), with a fixed legacy inventory used only to retire old <code>docs/playbooks/</code> copies; stage procedures live in the installed skills, not the binary. <code>AGENTS.md</code> is handled separately and surgically &mdash; only the marked <code>ZHARNESS</code> block inside it is swapped; consumer prose around it is untouched.</p>
+        <p>The managed set (<code>cli/src/installer/paths.ts</code>, <code>cli/src/installer/install.ts</code>) is: <code>.monows/WORKFLOW.md</code>, <code>.monows/PROJECT.md</code> (scaffolded from identity template), with a fixed legacy inventory used only to retire old <code>docs/playbooks/</code> copies; stage procedures live in the installed skills, not the binary. <code>AGENTS.md</code> is handled separately and surgically &mdash; only the marked <code>ZHARNESS</code> block inside it is swapped; consumer prose around it is untouched.</p>
         <p>State lives in <code>.zharness/base/</code>: a <code>manifest.json</code> of <code>{path, sha256}</code> entries recording what zharness last wrote, and the ownership ledger <code>ownership.tsv</code>. There is no merge and no conflict state: every refusal check runs before the first write, so a refused update leaves every file as it was (ADR 0011).</p>
       </div>
 
@@ -132,7 +132,7 @@
             <span class="badge badge-blue">Guard 4</span>
             <h3 style="margin: 0;">At Most One Active Plan</h3>
           </div>
-          <p style="font-size: 14px; color: var(--ink-soft); margin: 0;">More than one non-empty file under <code>docs/plans/active/</code> is rejected; zero is a valid idle state.</p>
+          <p style="font-size: 14px; color: var(--ink-soft); margin: 0;">More than one non-empty file under <code>.monows/plans/active/</code> is rejected; zero is a valid idle state.</p>
         </div>
       </div>
 
@@ -144,7 +144,7 @@
         <h2>Embedded Doc Set &amp; Projection<i>.</i></h2>
         <p>The <code>zharness</code> binary carries two embedded filesystems under <code>cli/docs/embedded/</code>:</p>
         <ul>
-          <li><strong>The Managed Set:</strong> <code>AGENTS.md</code> block, <code>WORKFLOW.md</code> and <code>PROJECT.md</code>. <code>docs/WORKFLOW.md</code> is a byte-identical projection of the embedded source: edit <code>cli/docs/embedded/</code>, never the projection. Stage procedures live in <code>skills/stages/&lt;stage&gt;/references/</code>.</li>
+          <li><strong>The Managed Set:</strong> <code>AGENTS.md</code> block, <code>WORKFLOW.md</code> and <code>PROJECT.md</code>. <code>.monows/WORKFLOW.md</code> is a byte-identical projection of the embedded source: edit <code>cli/docs/embedded/</code>, never the projection. Stage procedures live in <code>skills/stages/&lt;stage&gt;/references/</code>.</li>
           <li><strong>Templates:</strong> <code>templates/</code> &mdash; emitted on demand (e.g. <code>PROJECT.md</code> identity template), never projected automatically.</li>
         </ul>
       </div>
@@ -160,13 +160,13 @@
         </div>
         <div class="spec-row">
           <div class="spec-idx">01</div>
-          <div class="spec-scene"><code>docs/plans/active/*.md</code></div>
+          <div class="spec-scene"><code>.monows/plans/active/*.md</code></div>
           <div class="spec-cell"><span class="badge">Authoritative</span></div>
           <div class="spec-cell">The single active initiative record; append-only Log and Validation.</div>
         </div>
         <div class="spec-row">
           <div class="spec-idx">02</div>
-          <div class="spec-scene"><code>docs/PROJECT.md</code></div>
+          <div class="spec-scene"><code>.monows/PROJECT.md</code></div>
           <div class="spec-cell"><span class="badge">Authoritative</span></div>
           <div class="spec-cell">Repository identity and architecture scope, locked during brainstorm phase.</div>
         </div>
@@ -197,10 +197,10 @@
       </div>
 
       <div class="prose reveal">
-        <h2>Evolution: v0.15 to v0.24<i>.</i></h2>
+        <h2>Evolution: v0.15 to v0.38.1<i>.</i></h2>
         <p>In versions prior to v0.15, the harness utilized secondary derived indexes, complex caching layers, and background runtime assumptions.</p>
         <p>In the v0.15 &ldquo;slim&rdquo; release, all secondary indexes, background runtime assumptions, and legacy commands were completely eliminated. The resulting architecture is zero-daemon and zero-database: committed markdown files are the sole source of truth, and the binary is strictly a three-verb scaffolding tool.</p>
-        <p>v0.24.0 rewrote that binary from Go to Rust. The verbs, flags, exit codes, written bytes, and manifest schema are unchanged, and the stripped binary shrank from about 3.0 MiB to about 574 KiB (darwin/arm64).</p>
+        <p>v0.38.1 completes the TypeScript/Bun rewrite accepted in ADR 0023. The implementation language changed again, but the product boundary did not: three verbs, committed markdown as truth, no daemon, no database, and no lifecycle runtime inside the binary.</p>
       </div>
 
       <div class="pull-quote reveal">

@@ -1,4 +1,4 @@
-# zharness contract — TypeScript/Bun CLI and skill-owned migration candidate
+# zharness contract — TypeScript/Bun CLI
 
 ## What the binary is
 
@@ -17,7 +17,7 @@ The command list in this contract therefore mirrors exactly what
 The TypeScript/Bun implementation lives in `cli/` (`package.json`, `src/`,
 `tests/`). The managed doc set is embedded at compile time from
 `cli/docs/embedded/` through Bun text imports. `cli/tests/` keeps the
-WORKFLOW router byte-identical to its projection under `docs/` and covers
+WORKFLOW router byte-identical to its projection at `.monows/WORKFLOW.md` and covers
 install/update/uninstall lifecycle fixtures. Procedures belong to the six
 independently installed workflow skills; the binary does not install skills.
 
@@ -95,7 +95,7 @@ lifecycle surface deleted above — is gone. What it was, why it was removed,
 and where consumers should pin: see the v0.15 section of the root
 `CHANGELOG.md`, the archive of record for this removal.
 
-## Migration candidate (not a release claim)
+## Skill-owned procedure migration
 
 ADR 0015 removes playbook distribution from the binary. Install the six workflow
 skills independently before upgrade. Matching installer-created legacy copies
@@ -103,7 +103,7 @@ are removed; proven saved originals are restored. Edited, unknown or conflicting
 files retain their recovery records. Failure returns nonzero with retry evidence;
 missing base means keep, and corrupt base refuses before writes. The active base
 manifest, ownership ledger and original payloads have distinct roles.
-See the [migration guide](../../docs/guides/workflow-harness/skill-procedure-migration.md)
+See the [migration guide](../../docs/guides/skill-procedure-migration.md)
 for snapshots, supported hosts and required consumer verification.
 
 ## Historical breaking changes
@@ -115,8 +115,9 @@ longer built (Apple discontinued x86_64 macOS and GitHub is retiring its
 Intel runners; Intel Macs run the arm64 binary under Rosetta 2). The three
 verbs, their flags, their exit codes, the bytes they write and the
 `.zharness/base/manifest.json` schema are unchanged — a manifest written by
-Go v0.23.1 is read, updated and uninstalled by the Rust binary without a
-forced reinstall. See the v0.24 section of the root `CHANGELOG.md`.
+Go v0.23.1 was read, updated and uninstalled by the Rust binary without a
+forced reinstall; the current TypeScript/Bun implementation keeps that
+Rust-era state compatibility. See the v0.24 section of the root `CHANGELOG.md`.
 
 v0.15 is a breaking release. Consumers should pin the last 0.14.x release to
 keep the previous lifecycle binary working; see the v0.15 section of the root

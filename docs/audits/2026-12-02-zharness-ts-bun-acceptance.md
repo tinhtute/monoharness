@@ -1,6 +1,6 @@
 # zharness TypeScript/Bun migration acceptance
 
-Implementation contract for [ADR 0023](../decisions/0023-typescript-bun-rewrite.md). This file is the acceptance matrix for the rewrite; it does not expand the product boundary.
+Completed acceptance record for [ADR 0023](../decisions/0023-typescript-bun-rewrite.md). The cutover landed in PR #340; this file is retained as migration evidence, not as a current implementation plan. For the current command contract read [`cli/docs/CONTRACT.md`](../../cli/docs/CONTRACT.md).
 
 ## Invariants
 
@@ -14,7 +14,7 @@ These must hold in every implementation PR:
 6. Generated runtime/packaging output is reproducible; a deterministic double-build byte-compares clean.
 7. Release assets are verified against published checksums before extraction or installation.
 
-## Target shape during migration
+## Resulting shape
 
 ```text
 cli/                    # TypeScript/Bun implementation after cutover
@@ -32,7 +32,7 @@ cli/                    # TypeScript/Bun implementation after cutover
     integration/
 ```
 
-The cutover moves the TypeScript implementation into `cli/` and removes the Rust implementation.
+The cutover moved the TypeScript implementation into `cli/` and removed the Rust implementation.
 
 ## Route metadata acceptance
 
@@ -129,7 +129,7 @@ The installer must:
 
 Attestation/provenance is optional follow-up hardening. It does not replace checksum verification.
 
-## PR sequence
+## Completed PR sequence
 
 | PR | Scope | Required gate |
 |---|---|---|
@@ -145,7 +145,7 @@ Attestation/provenance is optional follow-up hardening. It does not replace chec
 | 9 | checksum-first installer rewrite | tampered/missing checksum fixtures |
 | 10 | cutover and Rust removal | owner review, full CI, release candidate |
 
-The safe stop point is after PR 7: Rust remains the release implementation until the TypeScript implementation has passed the acceptance matrix.
+This sequence is complete: PR 10 cut over `cli/` to TypeScript/Bun and removed the Rust implementation.
 
 ## Explicit exclusions
 
