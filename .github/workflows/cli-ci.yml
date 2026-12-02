@@ -7,6 +7,7 @@ on:
       - "cli/**"
       - "cli-ts/**"
       - "scripts/ci/test-zharness-ts.sh"
+      - "scripts/ci/test-zharness-ts-release.sh"
       - ".monows/plans/**"
       - "skills/stages/**"
       - ".monows/WORKFLOW.md"
@@ -76,6 +77,21 @@ jobs:
 
       - name: Typecheck, test, and verify deterministic packaging
         run: bash scripts/ci/test-zharness-ts.sh
+
+  typescript-bun-release:
+    # Release dry-run for the Bun binaries: all three targets are compiled and
+    # the linux/amd64 artifact is smoked. Rust release remains authoritative
+    # until the cutover PR.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Build and smoke release binaries
+        run: bash scripts/ci/test-zharness-ts-release.sh
 
   size-gate:
     # R8: the size target is a success signal, so it is enforced rather than
