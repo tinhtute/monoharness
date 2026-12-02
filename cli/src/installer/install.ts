@@ -117,7 +117,7 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
   let output = renderBrownfieldReport(report)
 
   const previous = loadBaseManifest(root)
-  let ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET], previous.files)
+  let ledger = loadOwnershipWithLegacySeed(root, [...previous.files.keys()], previous.files)
   decideOrigins(root, ledger)
 
   const operations: Operation[] = []

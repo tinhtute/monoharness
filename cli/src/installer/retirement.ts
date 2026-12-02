@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Operation } from '../transaction/plan'
 import { sha256 } from '../projection/merge-policies'
@@ -45,6 +45,18 @@ function readOriginal(root: string, path: string): OriginalEvidence {
   }
 }
 
+function hasLinkedComponent(root: string, relative: string): boolean {
+  const parts = relative.split('/')
+  for (let index = 1; index <= parts.length; index += 1) {
+    try {
+      if (lstatSync(join(root, ...parts.slice(0, index))).isSymbolicLink()) return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
 function same(left: Uint8Array, right: Uint8Array): boolean {
   return Buffer.compare(Buffer.from(left), Buffer.from(right)) === 0
 }
@@ -77,7 +89,9 @@ export function planRetirement(root: string, baseFiles: ReadonlyMap<string, stri
     let action: string | undefined
     let reason: string | undefined
 
-    if (ledger.hasAmbiguousOrigin(KIND_FILE, relative)) {
+    if (hasLinkedComponent(root, relative)) {
+      reason = 'linked legacy path; retained with recovery'
+    } else if (ledger.hasAmbiguousOrigin(KIND_FILE, relative)) {
       reason = 'malformed or conflicting ownership; provenance unknown'
     } else if (original.conflicting) {
       reason = 'conflicting saved originals; provenance unknown'
