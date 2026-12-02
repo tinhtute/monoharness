@@ -200,6 +200,23 @@ describe('update and check', () => {
     expect(existsSync(join(root, 'docs/plans'))).toBe(false)
   })
 
+
+  test('a refused refresh leaves legacy layout moves unwritten', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs'), { recursive: true })
+    renameSync(join(root, '.monows/PROJECT.md'), join(root, 'docs/PROJECT.md'))
+    rmSync(join(root, '.monows'), { recursive: true, force: true })
+    const outside = join(fixtureRoot(), 'outside-gitignore')
+    writeFileSync(outside, 'consumer/\n')
+    unlinkSync(join(root, '.gitignore'))
+    symlinkSync(outside, join(root, '.gitignore'))
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(1)
+    expect(existsSync(join(root, 'docs/PROJECT.md'))).toBe(true)
+    expect(existsSync(join(root, '.monows/PROJECT.md'))).toBe(false)
+  })
+
   test('check --all reads the registry without mutating it', () => {
     const root = fixtureRoot()
     const config = configHome()

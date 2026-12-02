@@ -4,7 +4,7 @@ import { executeTransaction, type Operation } from '../transaction/plan'
 import { applyAgentsBlock, canonicalAgentsBlock, agentsBlockOf, ensureLines, gitignoreWants } from '../projection/documents'
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
 import { sha256 } from '../projection/merge-policies'
-import { LayoutMigrationError, migrateLegacyLayout } from './layout'
+import { LayoutMigrationError, planLegacyLayout } from './layout'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import { loadOwnershipWithLegacySeed } from './ownership'
 import { AGENTS_TARGET, GITIGNORE_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from './paths'
@@ -93,8 +93,11 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   const gitignoreBytes = readIfExists(root, GITIGNORE_TARGET)
   const gitignoreCurrentText = gitignoreBytes === undefined ? undefined : decodeManaged(GITIGNORE_TARGET, gitignoreBytes)
 
+  const currentBase = loadBaseManifest(root)
+  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
+  let layout: ReturnType<typeof planLegacyLayout>
   try {
-    output += migrateLegacyLayout(root, version).output
+    layout = planLegacyLayout(root, currentBase.files, ledger)
   } catch (error) {
     if (error instanceof LayoutMigrationError) {
       output += `refused    layout move: ${error.message}. Nothing was written.\n`
@@ -102,11 +105,8 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
     }
     throw error
   }
-
-  const currentBase = loadBaseManifest(root)
-  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
-  const retirement = planRetirement(root, currentBase.files, ledger)
-  const operations: Operation[] = [...retirement.operations]
+  const retirement = planRetirement(root, layout.baseFiles, layout.ledger)
+  const operations: Operation[] = [...layout.operations, ...retirement.operations]
   const files = new Map(retirement.baseFiles)
   const planned: Array<[string, string]> = []
 
@@ -114,7 +114,8 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   files.set(WORKFLOW_TARGET, sha256(bytes(embeddedWorkflow)))
   planned.push([WORKFLOW_TARGET, 'refreshed'])
 
-  if (!existsSync(join(root, PROJECT_TARGET))) {
+  const projectMoved = layout.moves.some(([, newPath]) => newPath === PROJECT_TARGET)
+  if (!existsSync(join(root, PROJECT_TARGET)) && !projectMoved) {
     operations.push({ type: 'write', path: PROJECT_TARGET, content: embeddedProjectTemplate, expectAbsent: true })
     files.set(PROJECT_TARGET, sha256(bytes(embeddedProjectTemplate)))
     planned.push([PROJECT_TARGET, 'installed'])
@@ -130,7 +131,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   }
 
   if (gitignoreCurrentText !== undefined) {
-    const now = gitignoreCurrentText
+    const now = decodeManaged(GITIGNORE_TARGET, readFileSync(join(root, GITIGNORE_TARGET)))
     const next = ensureLines(now, gitignoreWants)
     if (next !== now) {
       operations.push(stateWrite(GITIGNORE_TARGET, next, root))
@@ -142,6 +143,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   operations.push(stateWrite('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), root))
 
   const result = executeTransaction(root, operations)
+  output += layout.output
   output += retirement.output
   planned.sort(([left], [right]) => left.localeCompare(right))
   for (const [path, note] of planned) output += `${note.padEnd(14)} ${path}\n`

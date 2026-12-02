@@ -1,11 +1,9 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { executeTransaction, type Operation } from '../transaction/plan'
+import type { Operation } from '../transaction/plan'
 import { sha256 } from '../projection/merge-policies'
-import { loadBaseManifest, serializeBaseManifest } from './manifest'
-import { KIND_FILE, loadOwnershipWithLegacySeed } from './ownership'
+import { KIND_FILE, OwnershipLedger } from './ownership'
 import { ORIGINAL_DIR, originalFileNames, PROJECT_TARGET, safePath, WORKFLOW_TARGET } from './paths'
-import { retiredLegacyPaths } from './retirement'
 
 export const PLANS_DIR = '.monows/plans'
 
@@ -40,18 +38,15 @@ function originalBackup(root: string, path: string): string[] {
     .filter((relative) => lexicalExists(join(root, relative)))
 }
 
-function stateWrite(root: string, path: string, content: string): Operation {
-  const absolute = join(root, path)
-  if (!existsSync(absolute)) return { type: 'write', path, content, expectAbsent: true }
-  return { type: 'write', path, content, expectedSha256: sha256(readFileSync(absolute)) }
-}
-
-export interface LayoutMigrationResult {
+export interface LayoutPlan {
+  readonly operations: Operation[]
   readonly output: string
-  readonly operationsApplied: number
+  readonly moves: Array<[string, string]>
+  readonly baseFiles: Map<string, string>
+  readonly ledger: OwnershipLedger
 }
 
-export function migrateLegacyLayout(root: string, version: string): LayoutMigrationResult {
+export function planLegacyLayout(root: string, baseFiles: ReadonlyMap<string, string>, ledger: OwnershipLedger): LayoutPlan {
   const moves: Array<[string, string]> = []
   for (const [oldPath, newPath] of LEGACY_MOVES) {
     if (!lexicalExists(join(root, oldPath))) continue
@@ -64,23 +59,27 @@ export function migrateLegacyLayout(root: string, version: string): LayoutMigrat
     }
     moves.push([oldPath, newPath])
   }
-  if (moves.length === 0) return { output: '', operationsApplied: 0 }
 
-  const files = new Map(loadBaseManifest(root).files)
-  const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], files)
+  const files = new Map(baseFiles)
+  const nextLedger = OwnershipLedger.parse(ledger.serialize())
   const operations: Operation[] = []
+  let output = ''
 
   for (const [oldPath, newPath] of moves) {
-    operations.push({ type: 'rename', source: oldPath, destination: newPath })
+    if (newPath === WORKFLOW_TARGET) {
+      operations.push({ type: 'remove', path: oldPath, expectedSha256: sha256(readFileSync(join(root, oldPath))) })
+    } else {
+      operations.push({ type: 'rename', source: oldPath, destination: newPath })
+    }
     const hash = files.get(oldPath)
     if (hash !== undefined) {
       files.delete(oldPath)
       files.set(newPath, hash)
     }
-    if (ledger.has(KIND_FILE, oldPath)) {
-      const origin = ledger.get(KIND_FILE, oldPath)
-      ledger.remove(KIND_FILE, oldPath)
-      ledger.set(KIND_FILE, newPath, origin)
+    if (nextLedger.has(KIND_FILE, oldPath)) {
+      const origin = nextLedger.get(KIND_FILE, oldPath)
+      nextLedger.remove(KIND_FILE, oldPath)
+      nextLedger.set(KIND_FILE, newPath, origin)
     }
     const backups = originalBackup(root, oldPath)
     if (backups.length > 1) {
@@ -90,12 +89,8 @@ export function migrateLegacyLayout(root: string, version: string): LayoutMigrat
     if (backup !== undefined) {
       operations.push({ type: 'rename', source: backup, destination: `${ORIGINAL_DIR}/${safePath(newPath)}.orig` })
     }
+    output += `moved         ${oldPath} -> ${newPath}\n`
   }
 
-  operations.push(stateWrite(root, '.zharness/base/ownership.tsv', ledger.serialize()))
-  operations.push(stateWrite(root, '.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files)))
-  const result = executeTransaction(root, operations)
-  let output = ''
-  for (const [oldPath, newPath] of moves) output += `moved         ${oldPath} -> ${newPath}\n`
-  return { output, operationsApplied: result.operationsApplied }
+  return { operations, output, moves, baseFiles: files, ledger: nextLedger }
 }
