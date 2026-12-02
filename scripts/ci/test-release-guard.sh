@@ -13,10 +13,10 @@ pass=0; failed=0
 r=""
 g() { git -C "$r" -c user.name=t -c user.email=t@t "$@"; }
 
-# new <name> <cargo version> <readme version>: a repo with one commit, no tag.
+# new <name> <package version> <readme version>: a repo with one commit, no tag.
 new() {
   r="$tmp/$1"; mkdir -p "$r/cli"; git init -q -b master "$r"
-  printf '[package]\nname = "zharness"\nversion = "%s"\n' "$2" > "$r/cli/Cargo.toml"
+  printf '{\n  "name": "zharness",\n  "version": "%s"\n}\n' "$2" > "$r/cli/package.json"
   printf 'Current release: v%s; see CHANGELOG.\n' "$3" > "$r/README.md"
   printf '# Changelog\n\n## [Unreleased]\n\n## [v0.1.0] — 2026-01-01\n\n- first (#1)\n' > "$r/CHANGELOG.md"
   g add -A; g commit -q -m init
@@ -29,7 +29,7 @@ pr() {
 }
 # bump <version>: Cargo and README only.
 bump() {
-  printf '[package]\nname = "zharness"\nversion = "%s"\n' "$1" > "$r/cli/Cargo.toml"
+  printf '{\n  "name": "zharness",\n  "version": "%s"\n}\n' "$1" > "$r/cli/package.json"
   printf 'Current release: v%s; see CHANGELOG.\n' "$1" > "$r/README.md"
 }
 # cut <version> <entry lines> [date]: bump, add a section, commit.
@@ -54,7 +54,7 @@ new tagged 0.1.0 0.1.0; g tag cli/v0.1.0
 expect "tagged release, README in step" 0 'no release cut to check'
 
 new readme 0.1.0 0.0.9; g tag cli/v0.1.0
-expect "README names another version" 1 'README.md says "Current release: v0.0.9", cli/Cargo.toml says 0.1.0'
+expect "README names another version" 1 'README.md says "Current release: v0.0.9", cli/package.json says 0.1.0'
 
 new notag 0.1.0 0.1.0
 expect "no tag reachable fails instead of passing empty" 1 'no cli/v\* tag reachable'
@@ -115,7 +115,7 @@ cut 0.2.0 '- four (#4)'
 expect "a prerelease tag does not hide pull requests merged before it" 1 'cites none of: #3 \(merged since cli/v0.1.0\)'
 
 new behind 0.2.0 0.2.0; g tag cli/v0.2.0; bump 0.1.9; g add -A; g commit -q -m back
-expect "a version behind the tag fails" 1 'cli/Cargo.toml says 0.1.9, behind the tag cli/v0.2.0'
+expect "a version behind the tag fails" 1 'cli/package.json says 0.1.9, behind the tag cli/v0.2.0'
 
 new custom 0.1.0 0.1.0; g tag cli/v0.1.0
 pr 7 "Close the plan." "docs(plans): merge pull request #7 from o/b7"; pr 0 "feat: wave" "fix(skills): merge wave/T1"

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# release-guard.sh — keep the release surfaces in step with cli/Cargo.toml.
+# release-guard.sh — keep the release surfaces in step with cli/package.json.
 #
 # Always:
-#   README.md "Current release: v<version>" names the version in cli/Cargo.toml.
-# Only on a release cut (cli/Cargo.toml is ahead of the highest cli/v* tag merged
+#   README.md "Current release: v<version>" names the version in cli/package.json.
+# Only on a release cut (cli/package.json is ahead of the highest cli/v* tag merged
 # into HEAD, prerelease tags aside):
 #   CHANGELOG.md has a dated "## [v<version>] — YYYY-MM-DD" section, and every pull
 #   request merged since that tag is cited in it as #N, or is listed in
 #   .changelogignore as "N # reason". A pull request is a first-parent commit whose
 #   subject says "pull request #N" (a merge) or ends in "(#N)" (a squash). The one
-#   that changes the version line of cli/Cargo.toml is the release PR and needs no
+#   that changes the version line of cli/package.json is the release PR and needs no
 #   entry.
 # A version behind that tag fails. Between the release PR's merge and the tag push,
 # another merged pull request fails the guard until it is cited: push the tag first.
@@ -26,12 +26,12 @@ cd "$root"
 fail=0
 bad() { echo "release-guard: $*" >&2; fail=1; }
 
-ver="$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n 1)"
-[ -n "$ver" ] || { echo "release-guard: no version in cli/Cargo.toml" >&2; exit 1; }
+ver="$(awk -F'"' '/^  "version":/ { print $4 }' cli/package.json | head -n 1)"
+[ -n "$ver" ] || { echo "release-guard: no version in cli/package.json" >&2; exit 1; }
 
 readme="$(sed -n 's/.*Current release: v\([0-9][^;[:space:]]*\);.*/\1/p' README.md | head -n 1)"
 [ "$readme" = "$ver" ] ||
-  bad "README.md says \"Current release: v${readme:-?}\", cli/Cargo.toml says $ver"
+  bad "README.md says \"Current release: v${readme:-?}\", cli/package.json says $ver"
 
 # A prerelease tag (cli/v0.2.0-rc.1) is not a release baseline.
 tag="$(git tag --merged HEAD --list 'cli/v*' --sort=-v:refname | grep -vE '^cli/v.*-' | head -n 1 || true)"
@@ -40,7 +40,7 @@ if [ -z "$tag" ]; then
 elif [ "${tag#cli/v}" = "$ver" ]; then
   echo "release-guard: $ver is the tagged release; no release cut to check"
 elif [ "$(printf '%s\n%s\n' "${tag#cli/v}" "$ver" | sort -V | tail -n 1)" != "$ver" ]; then
-  bad "cli/Cargo.toml says $ver, behind the tag $tag"
+  bad "cli/package.json says $ver, behind the tag $tag"
 else
   section="$(awk -v h="## [v$ver] — " '
     index($0, h) == 1 && $0 ~ /— [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { on = 1; next }
@@ -71,7 +71,7 @@ else
     [ -n "$n" ] || n="$(printf '%s\n' "$subject" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p')"
     [ -n "$n" ] || continue
     # The release PR: the one whose change sets the version line.
-    if git diff "$sha^1" "$sha" -- cli/Cargo.toml | grep -q '^+version = '; then continue; fi
+    if git diff "$sha^1" "$sha" -- cli/package.json | grep -q '^+  "version":'; then continue; fi
     total=$((total + 1))
     case " $exempt " in *" $n "*) continue ;; esac
     printf '%s\n' "$section" | grep -qE "#$n([^0-9]|\$)" || missing="$missing #$n"

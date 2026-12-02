@@ -255,7 +255,7 @@ See [`cli/docs/CONTRACT.md`](cli/docs/CONTRACT.md) and
 ## Development
 
 ```bash
-cd cli && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+bash scripts/ci/test-zharness-ts.sh
 bash scripts/ci/verify-doc-links.sh
 bash scripts/ci/test-guards.sh
 ```
