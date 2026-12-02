@@ -49,9 +49,9 @@ else
     echo "read-only worktree is writable"; fail=1
   fi
   # A gate still runs inside it: build output and temp files go to the
-  # writable siblings the verifier exports as CARGO_TARGET_DIR and TMPDIR.
-  if ! ( cd "$ro" && export CARGO_TARGET_DIR="$ro/../target" TMPDIR="$ro/../tmp" &&
-    t=$(mktemp) && echo ok > "$t" && : > "$CARGO_TARGET_DIR/build" && git status --porcelain >/dev/null ) 2>/dev/null; then
+  # writable siblings the verifier uses for build output and TMPDIR.
+  if ! ( cd "$ro" && export BUILD_OUTPUT_DIR="$ro/../target" TMPDIR="$ro/../tmp" &&
+    t=$(mktemp) && echo ok > "$t" && : > "$BUILD_OUTPUT_DIR/build" && git status --porcelain >/dev/null ) 2>/dev/null; then
     echo "a gate cannot write its scratch next to the read-only worktree"; fail=1
   fi
 fi

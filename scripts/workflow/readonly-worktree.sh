@@ -2,7 +2,7 @@
 # Create a detached worktree at <sha> and make it read-only; print its path.
 # Usage: readonly-worktree.sh <sha>   (remove later: chmod -R u+w <path>; git worktree remove --force <path>)
 # Gates write build output and temp files: <path>/../target and <path>/../tmp
-# stay writable, outside the tree, for CARGO_TARGET_DIR and TMPDIR.
+# stay writable, outside the tree, for tool-specific build output and TMPDIR.
 # Enforcement: filesystem permissions. A non-root process cannot write inside; root can.
 set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: $0 <sha>" >&2; exit 2; }

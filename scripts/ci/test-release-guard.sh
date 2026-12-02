@@ -27,7 +27,7 @@ pr() {
   g switch -q master
   g merge -q --no-ff "b$1" -m "${3:-Merge pull request #$1 from o/b$1}" -m "$2"
 }
-# bump <version>: Cargo and README only.
+# bump <version>: package.json and README only.
 bump() {
   printf '{\n  "name": "zharness",\n  "version": "%s"\n}\n' "$1" > "$r/cli/package.json"
   printf 'Current release: v%s; see CHANGELOG.\n' "$1" > "$r/README.md"
