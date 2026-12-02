@@ -29,23 +29,51 @@ case "${1:-}/${2:-}" in
       exit 2
     fi
     printf 'downloaded-tag: %s\n' "$3" >>"$STUB_CALLS_LOG"
-    target_dir="" target_asset="" prev_arg=""
+    target_dir="" prev_arg=""
+    assets=()
     for arg in "$@"; do
       case "$prev_arg" in
         --dir) target_dir="$arg" ;;
-        --pattern) target_asset="$arg" ;;
+        --pattern) assets+=("$arg") ;;
       esac
       prev_arg="$arg"
     done
-    if [ -z "$target_dir" ] || [ -z "$target_asset" ]; then
+    if [ -z "$target_dir" ] || [ "${#assets[@]}" -eq 0 ]; then
       echo "stub gh: --dir and --pattern are required" >&2
       exit 2
     fi
-    payload_dir="$(mktemp -d)"
-    printf '#!/usr/bin/env bash\necho "zharness 9.9.9-test"\n' >"$payload_dir/zharness"
-    chmod +x "$payload_dir/zharness"
-    tar -czf "${target_dir}/${target_asset}" -C "$payload_dir" zharness
-    rm -rf "$payload_dir"
+    wrote_asset=0 archive_asset=""
+    for target_asset in "${assets[@]}"; do
+      [ "$target_asset" != "checksums.txt" ] || continue
+      payload_dir="$(mktemp -d)"
+      printf '#!/usr/bin/env bash\necho "zharness 9.9.9-test"\n' >"$payload_dir/zharness"
+      chmod +x "$payload_dir/zharness"
+      tar -czf "${target_dir}/${target_asset}" -C "$payload_dir" zharness
+      rm -rf "$payload_dir"
+      wrote_asset=1 archive_asset="$target_asset"
+    done
+    if [ "$wrote_asset" -eq 0 ]; then
+      echo "stub gh: no archive asset requested" >&2
+      exit 2
+    fi
+    case "${STUB_CHECKSUM_MODE:-valid}" in
+      valid)
+        (cd "$target_dir" && sha256sum ./*.tar.gz | sed "s#  \./#  #" >checksums.txt)
+        ;;
+      missing)
+        rm -f "${target_dir}/checksums.txt"
+        ;;
+      mismatch)
+        printf '%064d  %s\n' 0 "$archive_asset" >"${target_dir}/checksums.txt"
+        ;;
+      foreign)
+        printf '%064d  zharness_other.tar.gz\n' 0 >"${target_dir}/checksums.txt"
+        ;;
+      *)
+        echo "stub gh: unknown STUB_CHECKSUM_MODE" >&2
+        exit 2
+        ;;
+    esac
     ;;
   *)
     echo "stub gh: unsupported invocation: $*" >&2
@@ -165,6 +193,45 @@ scenario_s4_explicit_tag_skips_resolution() {
   return "$failures"
 }
 
+scenario_s7_missing_checksums_fails_before_install() {
+  local failures=0 exit_code=0
+  begin_scenario "s7"
+  STUB_CHECKSUM_MODE=missing invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed naming checksums" "$INSTALL_ERR" "does not include checksums.txt" || failures=1
+  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
+    printf '    assert: archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zharness" >&2
+    failures=1
+  fi
+  return "$failures"
+}
+
+scenario_s8_checksum_mismatch_fails_before_install() {
+  local failures=0 exit_code=0
+  begin_scenario "s8"
+  STUB_CHECKSUM_MODE=mismatch invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed on checksum mismatch" "$INSTALL_ERR" "checksum mismatch" || failures=1
+  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
+    printf '    assert: mismatched archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zharness" >&2
+    failures=1
+  fi
+  return "$failures"
+}
+
+scenario_s9_missing_asset_checksum_row_fails_before_install() {
+  local failures=0 exit_code=0
+  begin_scenario "s9"
+  STUB_CHECKSUM_MODE=foreign invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed when the asset row is absent" "$INSTALL_ERR" "exactly one entry" || failures=1
+  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
+    printf '    assert: unverified archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zharness" >&2
+    failures=1
+  fi
+  return "$failures"
+}
+
 invoke_install_with_path() {
   (
     export PATH="$1:$BIN_DIR:/usr/bin:/bin"
@@ -228,6 +295,9 @@ main() {
   run_scenario "S4 explicit tag -> skip resolution, download requested tag" scenario_s4_explicit_tag_skips_resolution
   run_scenario "S5 older zharness earlier on PATH -> fail (exit 2) with its path, binary stays installed" scenario_s5_shadowed_binary_fails
   run_scenario "S6 installed zharness first on PATH -> no shadow error" scenario_s6_unshadowed_binary_silent
+  run_scenario "S7 missing checksums -> fail closed before extraction" scenario_s7_missing_checksums_fails_before_install
+  run_scenario "S8 checksum mismatch -> fail closed before extraction" scenario_s8_checksum_mismatch_fails_before_install
+  run_scenario "S9 no checksum row for asset -> fail closed before extraction" scenario_s9_missing_asset_checksum_row_fails_before_install
   printf 'summary: %d passed, %d failed\n' "$PASSED" "$FAILED"
   [ "$FAILED" -eq 0 ]
 }
