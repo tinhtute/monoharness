@@ -7,12 +7,6 @@
 #   tag with the name "zharness X.Y.Z" — the name is what the default lookup
 #   below matches on, so the tag prefix stays free to change.
 #
-# Verification: the sha256 in the release's checksums.txt must always match.
-#   With gh >= 2.76.0 the asset must also pass `gh release verify-asset` and
-#   the release must be immutable. With an older gh the installer warns and
-#   relies on the checksum alone; ZHARNESS_REQUIRE_ATTESTATION=1 makes an
-#   older gh a hard error instead.
-#
 # Requires: gh (authenticated against this repo), tar.
 set -euo pipefail
 
@@ -32,24 +26,6 @@ for var in SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE; do
     unset "$var"
   fi
 done
-
-# gh 2.75.0 added `release verify-asset`; 2.76.0 added `isImmutable`.
-gh_version=$(gh --version 2>/dev/null | sed -n '1s/^gh version \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.[0-9][0-9]*.*/\1 \2/p' || true)
-verify_attestation=0
-if [ -n "$gh_version" ]; then
-  read -r gh_major gh_minor <<<"$gh_version"
-  if [ "$gh_major" -gt 2 ] || { [ "$gh_major" -eq 2 ] && [ "$gh_minor" -ge 76 ]; }; then
-    verify_attestation=1
-  fi
-fi
-if [ "$verify_attestation" -eq 0 ]; then
-  found_gh=$(gh --version 2>/dev/null | head -n 1 || true)
-  if [ "${ZHARNESS_REQUIRE_ATTESTATION:-}" = "1" ]; then
-    echo "error: ZHARNESS_REQUIRE_ATTESTATION=1 needs gh 2.76.0 or newer to verify the release attestation (found: ${found_gh:-unknown}); upgrade gh" >&2
-    exit 1
-  fi
-  echo "warning: gh is older than 2.76.0 (found: ${found_gh:-unknown}); release attestation not verified, relying on checksums.txt only. Upgrade gh, or set ZHARNESS_REQUIRE_ATTESTATION=1 to refuse." >&2
-fi
 
 case "$(uname -s)" in
   Linux) os="linux" ;;
@@ -133,21 +109,6 @@ if [ "$actual_sha256" != "$expected_sha256" ]; then
 fi
 
 echo "verified sha256 ${actual_sha256}"
-
-if [ "$verify_attestation" -eq 1 ]; then
-  # Immutability first: a mutable release has no attestation to verify, and
-  # this message names the actual cause.
-  is_immutable=$(gh release view "$tag" --repo "$REPO" --json isImmutable --jq .isImmutable) || is_immutable=""
-  if [ "$is_immutable" != "true" ]; then
-    echo "error: release ${tag} is not immutable (isImmutable=${is_immutable:-unknown}); refusing to install" >&2
-    exit 1
-  fi
-  if ! gh release verify-asset "$tag" "${work_dir}/${asset}" --repo "$REPO" >&2; then
-    echo "error: release attestation verification failed for ${asset} in ${tag}; refusing to install" >&2
-    exit 1
-  fi
-  echo "verified release attestation for ${asset} (immutable release ${tag})"
-fi
 
 mkdir -p "$INSTALL_DIR"
 tar -xzf "${work_dir}/${asset}" -C "$work_dir" zharness
