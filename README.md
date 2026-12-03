@@ -245,7 +245,7 @@ with the checkout. `--verify` prints only the table.
 
 ## Versions
 
-Current release: v0.39.0; see [`CHANGELOG.md`](CHANGELOG.md). Since v0.15 the
+Current release: v0.40.0; see [`CHANGELOG.md`](CHANGELOG.md). Since v0.15 the
 binary has three verbs and no lifecycle CLI or SQLite; pin `v0.14.x` for the old
 binary. Existing `harness.db` files are consumer-owned; nothing here deletes them.
 
