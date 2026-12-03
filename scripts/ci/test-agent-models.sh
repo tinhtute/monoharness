@@ -56,8 +56,9 @@ else
   fi
   # The removal step the verifier names leaves no verify-ro.* directory or worktree entry.
   grep -q 'readonly-worktree.sh --remove' "$root/agents/verifier.md" || { echo "verifier.md does not name the worktree removal step"; fail=1; }
+  ro_real=$(cd "$ro" && pwd -P) # git lists a worktree by its real path
   ( cd "$fx/r" && bash "$root/scripts/workflow/readonly-worktree.sh" --remove "$ro" ) || { echo "read-only worktree removal failed"; fail=1; }
-  if compgen -G "$fx/verify-ro.*" >/dev/null || git -C "$fx/r" worktree list --porcelain | grep -qxF "worktree $ro"; then
+  if compgen -G "$fx/verify-ro.*" >/dev/null || git -C "$fx/r" worktree list --porcelain | grep -qxF "worktree $ro_real"; then
     echo "read-only worktree removal left state behind"; fail=1
   fi
   mkdir -p "$fx/verify-ro.fake/tree" && chmod a-w "$fx/verify-ro.fake/tree"

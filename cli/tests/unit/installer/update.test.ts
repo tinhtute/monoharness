@@ -149,6 +149,17 @@ describe('update and check', () => {
     expect(`${result.stdout}${result.stderr}`).toContain('symlink')
   })
 
+  test('update refuses a WORKFLOW.md behind a symlinked .monows directory', () => {
+    const root = fixtureRoot()
+    install(root)
+    const outside = join(fixtureRoot(), 'outside-monows')
+    renameSync(join(root, '.monows'), outside)
+    symlinkSync(outside, join(root, '.monows'))
+    const result = run(['update', '--root', root])
+    expect(result.status).toBe(1)
+    expect(`${result.stdout}${result.stderr}`).toContain('symlink')
+  })
+
   test('update re-asserts missing managed gitignore lines', () => {
     const root = fixtureRoot()
     install(root)
