@@ -102,7 +102,9 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #       an entry that did not exist at that commit is never exempt.
 #   MERGE: at pre-commit during a merge, an entry byte-identical to one in a
 #       MERGE_HEAD parent's copy of the plan is old: it was committed and
-#       guarded on that side. Ranges keep no such rule: PR and pre-push start
+#       guarded on that side. A merge git commits by itself (clean `git merge`,
+#       `git pull`) runs pre-merge-commit before MERGE_HEAD exists; that hook
+#       derives the parents and runs pre-commit with ZHARNESS_MERGE_PARENTS. Ranges keep no such rule: PR and pre-push start
 #       at the merge-base with the default branch, which already holds what a
 #       base sync brings in. A push range (CI runs it on master only) treats a
 #       PR merge's entries as new on purpose; exempting a merge's second
@@ -475,9 +477,18 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
   # them new, and R8 then rejects a judged_sha only that parent reaches. An
   # entry written into the merge itself matches no parent and stays new. Only
   # the staged event calls this: a range already starts at the merge-base.
-  local path="$1" mh p scratch efile
+  # A merge git commits by itself writes MERGE_HEAD only after its
+  # pre-merge-commit hook, which passes the parents it derives in
+  # ZHARNESS_MERGE_PARENTS instead (same trust: an agent can set either).
+  local path="$1" mh p scratch efile parents
   mh=$(git rev-parse --git-path MERGE_HEAD 2>/dev/null) || return 0
-  [ -f "$mh" ] || return 0
+  if [ -f "$mh" ]; then
+    parents=$(cat "$mh")
+  elif [ -n "${ZHARNESS_MERGE_PARENTS:-}" ]; then
+    parents=$(printf '%s\n' "$ZHARNESS_MERGE_PARENTS" | tr ' ' '\n')
+  else
+    return 0
+  fi
   scratch=$(mktemp -d)
   while IFS= read -r p; do
     p=$(git rev-parse --verify --quiet "${p}^{commit}" 2>/dev/null) || continue
@@ -489,7 +500,7 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
       [ -f "$efile" ] || continue
       sha256sum "$efile" | cut -d' ' -f1 >> "$2"
     done
-  done < "$mh"
+  done <<< "$parents"
   rm -rf "$scratch"
 }
 
@@ -1244,6 +1255,68 @@ HOOK_EOF
   install_hook_file "$new" "$hook_file" "$force"
 }
 
+function create_pre_merge_commit_hook() {
+  local hook_file="$HOOKS_DIR/pre-merge-commit"
+  local force="$1"
+  local new="$hook_file.tmp-zharness"
+
+  cat > "$new" << 'HOOK_EOF'
+#!/bin/bash
+# Pre-merge-commit hook: a merge git commits by itself (a clean `git merge` or
+# `git pull`) runs this hook, never pre-commit, so without it no plan guard
+# sees the merge locally. It runs the pre-commit hook with the merged parents.
+# Git writes MERGE_HEAD only after this hook, so the parents are derived:
+#   - GIT_REFLOG_ACTION "merge <commit>...": git merge sets it to the commits
+#     it merges (also an octopus);
+#   - GIT_REFLOG_ACTION "pull ...": FETCH_HEAD's for-merge lines;
+#   - anything else (a preset GIT_REFLOG_ACTION): no parents, so merged-in
+#     entries count as new and the guards fail closed. Conclude such a merge
+#     with `git merge --no-commit` and `git commit`, where MERGE_HEAD exists.
+# A fast-forward makes no commit and runs no hook.
+# Trust: the derived parents have the trust level of MERGE_HEAD. An agent can
+# set ZHARNESS_MERGE_PARENTS or write MERGE_HEAD, and both only widen this local
+# exemption; CI's hook-guard job, which guards the PR range from the
+# merge-base, stays the authority.
+
+ZHARNESS_HOOK_SOURCE="$(git rev-parse --show-toplevel)/scripts/install-git-hooks.sh"
+export ZHARNESS_HOOK_SOURCE
+parents=""
+set -f
+# shellcheck disable=SC2086 # split the action into words on purpose
+set -- ${GIT_REFLOG_ACTION:-}
+set +f
+verb="${1:-}"
+[ $# -gt 0 ] && shift
+case "$verb" in
+  merge)
+    for w in "$@"; do
+      c=$(git rev-parse --verify --quiet "$w^{commit}" 2>/dev/null) && parents="$parents $c"
+    done
+    ;;
+  pull)
+    fh=$(git rev-parse --git-path FETCH_HEAD)
+    if [ -f "$fh" ]; then
+      while IFS= read -r line; do
+        case "$line" in *"	not-for-merge	"*) continue ;; esac
+        c=$(git rev-parse --verify --quiet "${line%%	*}^{commit}" 2>/dev/null) && parents="$parents $c"
+      done < "$fh"
+    fi
+    ;;
+esac
+ZHARNESS_MERGE_PARENTS="${parents# }"
+export ZHARNESS_MERGE_PARENTS
+hook="$(dirname "$0")/pre-commit"
+if [ ! -x "$hook" ]; then
+  echo "❌ pre-merge-commit: no pre-commit hook at $hook"
+  echo "Re-install it: bash scripts/install-git-hooks.sh"
+  exit 1
+fi
+exec "$hook"
+HOOK_EOF
+
+  install_hook_file "$new" "$hook_file" "$force"
+}
+
 function create_commit_msg_hook() {
   local hook_file="$HOOKS_DIR/commit-msg"
   local force="$1"
@@ -1311,6 +1384,7 @@ function main() {
 
   create_pre_commit_hook "$force" || exit 1
   create_pre_push_hook "$force" || exit 1
+  create_pre_merge_commit_hook "$force" || exit 1
   create_commit_msg_hook "$force"
 
   echo ""
@@ -1319,6 +1393,7 @@ function main() {
   echo "Hooks installed:"
   echo "  - pre-commit: plan guards (R2/R3) + changed-skill validation"
   echo "  - pre-push: plan guards over the branch range (same range as CI)"
+  echo "  - pre-merge-commit: the pre-commit guards on a merge git commits itself"
   echo "  - commit-msg: Validates commit message format"
 }
 

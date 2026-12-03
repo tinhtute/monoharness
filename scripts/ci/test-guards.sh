@@ -1597,6 +1597,67 @@ for k in staged pr push; do
 		bad "R8 MERGE ($k): only the new entry must be rejected by R8: rc=$(cat "$tmp/r8m-b.$k.rc") $(grep -E 'R8|offending' "$tmp/r8m-b.$k.out" | head -6)"
 done
 
+# PMC: a merge git commits by itself (a clean `git merge`, `git pull`) runs
+# pre-merge-commit, never pre-commit, and writes MERGE_HEAD only after that
+# hook. The installed pre-merge-commit hook derives the merged parents and runs
+# the pre-commit guards with them, so such a merge is guarded as
+# `git merge --no-commit` + `git commit` is: a merged-in judged entry stays
+# old (MERGE), a merge that leaves two active plans is refused (R5).
+pmc=$(mktemp -d) pmc_inst="$PWD/scripts/install-git-hooks.sh"
+(
+	cd "$pmc" && git init -q -b master up && cd up && git config user.email t@t &&
+		git config user.name t && git config commit.gpgsign false && git config core.hooksPath /dev/null &&
+		mkdir -p scripts .monows/plans/active && cp "$pmc_inst" scripts/install-git-hooks.sh &&
+		chmod u+w scripts/install-git-hooks.sh &&
+		printf '{\n  "judges": ["fable", "opus"]\n}\n' > models.json &&
+		printf 'c0\n' > a.txt && git add -A && git commit -qm "chore: c0" && git branch two &&
+		cp "$tmp/r8-old.md" .monows/plans/active/p.md && git add -A && git commit -qm "chore: plan" &&
+		git branch feat && git branch o2 &&
+		printf 'm\n' > m.txt && git add -A && git commit -qm "chore: judged" && j=$(git rev-parse HEAD) &&
+		{ printf '\n'; r8m_entry 2026-11-10T00:00Z "$j" 'test -f m.txt'; } >> .monows/plans/active/p.md &&
+		git add -A && git commit -qm "chore: entry" && git branch o1 &&
+		git checkout -q feat && printf 'w\n' > w.txt && git add -A && git commit -qm "chore: work" &&
+		git checkout -q o2 && printf 'o2\n' > o2.txt && git add -A && git commit -qm "chore: o2" &&
+		git checkout -q two && mkdir -p .monows/plans/active && cp "$tmp/r8-old.md" .monows/plans/active/q.md && git add -A &&
+		git commit -qm "chore: second plan" && git checkout -q master &&
+		cd .. && git clone -q up w && cd w && git config user.email t@t && git config user.name t &&
+		git config commit.gpgsign false && git config core.hooksPath "$pmc/w/.git/hooks" &&
+		bash scripts/install-git-hooks.sh && printf '#!/bin/sh\nexit 0\n' > .git/hooks/commit-msg &&
+		git checkout -q feat && git checkout -q two && git checkout -q -b ffb origin/master~1 && git checkout -q feat
+) >/dev/null 2>&1 || bad "PMC fixture setup failed"
+[ -x "$pmc/w/.git/hooks/pre-merge-commit" ] &&
+	ok "PMC install creates the pre-merge-commit hook" ||
+	bad "PMC install did not create the pre-merge-commit hook"
+pmc_merge() { # <label> <branch> <git args...> -> $pmc/<label>.{out,rc}; a merge commit stays on rc 0
+	local l="$1" b="$2"
+	shift 2
+	( cd "$pmc/w" && git checkout -q "$b" && git rev-parse HEAD > "$pmc/$l.before" && git "$@" ) > "$pmc/$l.out" 2>&1
+	echo $? > "$pmc/$l.rc"
+}
+pmc_merged() { # <label> <message>: accepted, the guard ran, and the merge commit exists
+	[ "$(cat "$pmc/$1.rc")" = 0 ] && grep -q 'Plan guards on staged plans' "$pmc/$1.out" &&
+		git -C "$pmc/w" rev-parse -q --verify HEAD^2 >/dev/null &&
+		ok "$2" || bad "$2: rc=$(cat "$pmc/$1.rc") $(tail -4 "$pmc/$1.out")"
+	git -C "$pmc/w" reset -q --hard "$(cat "$pmc/$1.before")" 2>/dev/null
+}
+pmc_merge merge feat merge --no-edit origin/master
+pmc_merged merge "PMC a clean git merge is guarded and its merged-in judged entry stays old"
+pmc_merge pull feat pull -q --no-rebase --no-edit origin master
+pmc_merged pull "PMC git pull is guarded and its merged-in judged entry stays old (FETCH_HEAD)"
+pmc_merge octo feat merge --no-edit origin/o1 origin/o2
+pmc_merged octo "PMC an octopus merge is guarded and its merged-in judged entry stays old"
+pmc_merge ff ffb merge -q --ff-only origin/master
+[ "$(cat "$pmc/ff.rc")" = 0 ] && [ "$(git -C "$pmc/w" rev-parse HEAD)" = "$(git -C "$pmc/w" rev-parse origin/master)" ] &&
+	ok "PMC a fast-forward makes no commit and runs no guard" ||
+	bad "PMC fast-forward failed: $(tail -3 "$pmc/ff.out")"
+pmc_before=$(git -C "$pmc/w" rev-parse two)
+pmc_merge two two merge --no-edit origin/master
+[ "$(cat "$pmc/two.rc")" != 0 ] && grep -q 'R5 ACTIVE-PLAN GUARD REJECTED' "$pmc/two.out" &&
+	[ "$(git -C "$pmc/w" rev-parse HEAD)" = "$pmc_before" ] &&
+	ok "PMC a clean merge that leaves two active plans is rejected by R5" ||
+	bad "PMC a merge leaving two active plans must be rejected: rc=$(cat "$pmc/two.rc") $(tail -3 "$pmc/two.out")"
+rm -rf "$pmc"
+
 # FIXTURE-ENV: a fixture script re-run as a proof inherits the hook's GIT_DIR
 # and GIT_INDEX_FILE. Its throwaway repositories must not reach the caller's.
 fe=$(mktemp -d)
