@@ -189,7 +189,17 @@ else
     inc ERRORS
     FRONTMATTER_PASS=false
   fi
-  bad_meta=$(printf '%s\n' "$fm_lines" | awk '/^metadata:/{m=1;next} m&&/^[^ \t]/{m=0} m&&/^[ \t]+[A-Za-z_-]+:/{v=$0; sub(/^[ \t]+[A-Za-z_-]+:[ \t]*/,"",v); if (v !~ /^"[^"]*"[ \t]*$/ && v !~ /^\047[^\047]*\047[ \t]*$/) {k=$0; sub(/^[ \t]+/,"",k); sub(/:.*/,"",k); printf "%s ", k}}')
+  # Every metadata value must be a quoted string (a trailing # comment is fine);
+  # an inline map on the 'metadata:' line itself is rejected too.
+  bad_meta=$(printf '%s\n' "$fm_lines" | awk '
+    /^metadata:/ { m=1; v=$0; sub(/^metadata:[ \t]*/,"",v); if (v != "" && v !~ /^#/) printf "metadata(inline) "; next }
+    m && /^[^ \t]/ { m=0 }
+    m && /^[ \t]+[A-Za-z0-9_.-]+:/ {
+      v=$0; sub(/^[ \t]+[A-Za-z0-9_.-]+:[ \t]*/,"",v)
+      if (v !~ /^"([^"\\]|\\.)*"[ \t]*(#.*)?$/ && v !~ /^\047([^\047]|\047\047)*\047[ \t]*(#.*)?$/) {
+        k=$0; sub(/^[ \t]+/,"",k); sub(/:.*/,"",k); printf "%s ", k
+      }
+    }')
   if [ -n "$bad_meta" ]; then
     echo "  ❌ metadata value(s) must be quoted strings: $bad_meta"
     inc ERRORS
