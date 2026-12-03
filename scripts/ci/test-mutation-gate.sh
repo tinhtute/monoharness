@@ -102,6 +102,9 @@ gate_run "$fx/survived.json" 0 base docs-only
 expect "no cli/src change -> pass without running Stryker" 0
 has "no cli/src change: reason" "no changed line in cli/src"
 if [ -s "$tmp/stub.log" ]; then bad "no cli/src change: Stryker was run"; else ok "no cli/src change: Stryker not run"; fi
+gate_run "$fx/killed.json" 0 no-such-base docs-only
+expect "unknown base ref -> fail" 1
+has "unknown base ref: reason" "base no-such-base is not a commit here"
 gate_run "$fx/killed.json" 0 base head
 expect "head not checked out -> fail" 1
 has "head not checked out: reason" "is not checked out"

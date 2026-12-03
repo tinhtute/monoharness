@@ -40,6 +40,10 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 workspace="$here/cli/mutation"
 root=$(git rev-parse --show-toplevel)
 
+if ! git -C "$root" rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
+	echo "mutation gate: FAIL: base $base is not a commit here (fetch it first)" >&2
+	exit 1
+fi
 head_sha=$(git -C "$root" rev-parse --verify "$head^{commit}")
 checked_out=$(git -C "$root" rev-parse HEAD)
 if [ "$head_sha" != "$checked_out" ]; then
