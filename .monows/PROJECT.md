@@ -45,6 +45,8 @@
   CI fixture gates live in `scripts/ci/`.
 
 ## What are we working on right now?
-- plan: `.monows/plans/active/issue-360-followups.md` (issue #360: PR gates,
+- plan: `.monows/plans/active/halve-codebase.md` (decision map: halve the tracked
+  lines without changing consumer behavior).
+- parked plan: `.monows/plans/parked/issue-360-followups.md` (issue #360: PR gates,
   required checks, release attestation, MCP skill mirror, paid plugin eval);
   orchestrator and skill-system follow-up stays in issue #329.
