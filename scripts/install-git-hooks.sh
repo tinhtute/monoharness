@@ -1207,6 +1207,9 @@ while read -r local_ref local_sha remote_ref _ <&3; do
     ZHARNESS_HEAD_SHA="$local_sha" zharness_guard_revspec pr) || { failed=1; continue; }
   gbase=$(printf '%s' "$revspec" | cut -f1)
   ghead=$(printf '%s' "$revspec" | cut -f2)
+  # R7 for Bun is a property of the range, not of a plan.
+  if declare -F zharness_guard_bun_hollow_tests >/dev/null &&
+    ! zharness_guard_bun_hollow_tests "$gbase" "$ghead"; then failed=1; fi
   plans=$(zharness_guard_plan_paths "$gbase" "$ghead")
   [ -n "$plans" ] || continue
   # Proofs execute in this worktree, so the range must end at what is checked out.

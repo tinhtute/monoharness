@@ -53,6 +53,10 @@ run_guard() ( # <guard-file> <label>
   gbase=$(printf '%s' "$revspec" | cut -f1)
   ghead=$(printf '%s' "$revspec" | cut -f2)
   echo "guarding range $gbase..$ghead"
+  # R7 for Bun is a property of the range, not of a plan; a base core that
+  # predates it has no such function.
+  if declare -F zharness_guard_bun_hollow_tests >/dev/null &&
+    ! zharness_guard_bun_hollow_tests "$gbase" "$ghead"; then failed=1; fi
   plans=$(zharness_guard_plan_paths "$gbase" "$ghead")
   if [ -z "$plans" ]; then echo "no plan changes in range"; exit $failed; fi
   printf 'plans in range:\n%s\n' "$plans"

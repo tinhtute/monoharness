@@ -108,13 +108,16 @@ function dropLines(blob: string, lines: readonly string[]): string {
   return output === '\n' ? '' : output
 }
 
+// Best effort after the commit: skip any path with a symlinked or missing
+// component, and leave a directory that cannot be removed.
 function pruneEmptyStateDirectories(root: string): void {
   for (const path of [ORIGINAL_DIR, '.zharness/base', '.zharness/recovery', '.zharness']) {
-    const absolute = join(root, path)
+    const parts = path.split('/')
     try {
-      if (lstatSync(absolute).isDirectory()) rmdirSync(absolute)
-    } catch (error) {
-      if (!['ENOENT', 'ENOTDIR', 'ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      const real = parts.every((_, index) => lstatSync(join(root, ...parts.slice(0, index + 1))).isDirectory())
+      if (real) rmdirSync(join(root, path))
+    } catch {
+      continue
     }
   }
 }
