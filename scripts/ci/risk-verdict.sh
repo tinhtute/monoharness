@@ -9,7 +9,9 @@
 # The PR body's `## Risk` section (check-risk.md § Risk Section) must carry
 #   **Verdict:** low risk, judged on <head SHA> (judge: independent, judge_model: <model>, judge_session: <id>)
 # with <model> listed in `judges` of the base revision's models.json and <id>
-# the judge sub-agent's session id ([A-Za-z0-9-]+; shape only, not proof). The
+# the judge sub-agent's session id ([A-Za-z0-9-]+ with a letter or digit; shape
+# only, not proof). `none`, in any case, means no judge sub-agent: valid only
+# with judge: same-session, so an independent verdict with it fails. The
 # verdict is the judge's claim; the base revision's risk-facts.sh re-derives
 # the mechanical facts here, and any hit fails the gate.
 set -uo pipefail
@@ -31,8 +33,10 @@ head_sha=$(git rev-parse --verify --quiet "${head}^{commit}") || {
   exit 2
 }
 
-# The id is shape-checked in the C locale so [A-Za-z0-9-] means ASCII only.
-session_shape_ok() { local LC_ALL=C; [[ $1 =~ ^[A-Za-z0-9-]+$ ]]; }
+# Every class is matched in the C locale so [A-Za-z0-9-] means ASCII only; in
+# a locale such as en_US.UTF-8 it also matches é.
+session_shape_ok() { local LC_ALL=C; [[ $1 =~ ^[A-Za-z0-9-]+$ && $1 =~ [A-Za-z0-9] ]]; }
+verdict_parse() { local LC_ALL=C; [[ $1 =~ $re ]]; } # sets BASH_REMATCH
 
 # The judge's claim, from the PR body.
 risk=$(tr -d '\r' <"$body" | awk '/^## Risk[[:space:]]*$/{on=1;next} on && /^## /{exit} on')
@@ -40,7 +44,7 @@ verdict=$(printf '%s\n' "$risk" | grep -m1 '^\*\*Verdict:\*\*' || true)
 re='^\*\*Verdict:\*\* (low risk|needs review), judged on ([0-9a-f]+) \(judge: (independent|same-session), judge_model: ([A-Za-z0-9._-]+)(, judge_session: (.*))?\)[[:space:]]*$'
 if [ -z "$risk" ]; then
   problems+=("no ## Risk section in the PR body")
-elif [[ ! $verdict =~ $re ]]; then
+elif ! verdict_parse "$verdict"; then
   problems+=("no parseable **Verdict:** line (check-risk.md § Risk Section)")
 else
   v_level=${BASH_REMATCH[1]} v_sha=${BASH_REMATCH[2]} v_judge=${BASH_REMATCH[3]} v_model=${BASH_REMATCH[4]}
@@ -50,8 +54,8 @@ else
     problems+=("no judge_session after judge_model (check-risk.md § Risk Section)")
   elif ! session_shape_ok "$v_session"; then
     # Never echo the value: this log runs under pull_request_target.
-    problems+=("judge_session is not [A-Za-z0-9-]+ (check-risk.md § Risk Section)")
-  elif [ "$v_judge" = independent ] && [ "$v_session" = none ]; then
+    problems+=("judge_session is not [A-Za-z0-9-]+ with a letter or digit (check-risk.md § Risk Section)")
+  elif [ "$v_judge" = independent ] && [ "$(printf '%s' "$v_session" | tr '[:upper:]' '[:lower:]')" = none ]; then
     problems+=("judge_session none means no judge sub-agent, but judge is independent (check-risk.md § Judge)")
   fi
   [ "$v_sha" = "$head_sha" ] || problems+=("verdict judged on $v_sha, head is $head_sha")

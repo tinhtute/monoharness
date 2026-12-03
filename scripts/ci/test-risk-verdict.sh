@@ -83,9 +83,10 @@ check_out() { # <name> <want-substring>: the gate's output names the problem
   fi
 }
 
-check_out_lacks() { # <name> <unwanted-substring>: the gate never echoes it
+check_out_lacks() { # <name> <unwanted-substring> [ENV=VAL...]: the gate never echoes it
   local name=$1 unwanted=$2 out
-  out=$(cd "$REPO" && bash "$GATE" main change "$ROOT/body.md" 2>&1) || true
+  shift 2
+  out=$(cd "$REPO" && env "$@" bash "$GATE" main change "$ROOT/body.md" 2>&1) || true
   if grep -qF -- "$unwanted" <<<"$out"; then
     FAILED=$((FAILED + 1))
     echo "FAIL $name (output contains '$unwanted')"
@@ -103,12 +104,12 @@ check_rc "frontier model, head SHA, low risk passes" 0
 new_repo nosession
 body "low risk" "$(head_sha)" independent fable -
 check_rc "low risk without judge_session fails" 1
-check_out "low risk without judge_session names the field" judge_session
+check_out "low risk without judge_session names the field" "no judge_session after judge_model"
 
 new_repo badsession
 body "low risk" "$(head_sha)" independent fable "agent/abc"
 check_rc "judge_session with a slash fails" 1
-check_out "judge_session with a slash names the field" judge_session
+check_out "judge_session with a slash names the field" "judge_session is not [A-Za-z0-9-]+"
 body "low risk" "$(head_sha)" independent fable "agent abc"
 check_rc "judge_session with a space fails" 1
 
@@ -119,17 +120,47 @@ body "low risk" "$(head_sha)" independent fable "ab)c)"
 check_rc "judge_session with a closing paren fails" 1
 body "low risk" "$(head_sha)" independent fable "abc) trailing junk"
 check_rc "judge_session followed by trailing text fails" 1
-body "low risk" "$(head_sha)" independent fable "abcé"
-check_rc "non-ASCII judge_session fails under a UTF-8 locale" 1 LC_ALL=en_US.UTF-8
 body "low risk" "$(head_sha)" independent fable "##[notice]x"
 check_rc "judge_session with a runner command fails" 1
 check_out_lacks "gate never echoes the judge_session value" "##["
 body "low risk" "$(head_sha)" independent fable none
 check_rc "judge_session none on an independent verdict fails" 1
-check_out "judge_session none on an independent verdict names the field" judge_session
+check_out "judge_session none on an independent verdict names the field" "judge_session none means no judge sub-agent"
+for v in None NONE; do
+  body "low risk" "$(head_sha)" independent fable "$v"
+  check_rc "judge_session $v on an independent verdict fails" 1
+  check_out "judge_session $v is read as none" "judge_session none means no judge sub-agent"
+done
+printf '## Risk\n\n**Verdict:** low risk, judged on %s (judge: independent, judge_model: fable, judge_session: -)\n' \
+  "$(head_sha)" >"$ROOT/body.md"
+check_rc "a lone - judge_session fails" 1
+check_out "a lone - judge_session names the shape" "judge_session is not [A-Za-z0-9-]+"
+body "low risk" "$(head_sha)" same-session fable none
+check_rc "same-session with judge_session none fails as same-session" 1
+check_out "same-session with judge_session none names the judge" "judge is 'same-session', not independent"
+check_out_lacks "judge_session none is valid on a same-session verdict" "judge_session none means"
 printf '## Risk\n\n**Verdict:** low risk, judged on %s (judge: independent, judge_model: fable, judge_session: abc) and more\n' \
   "$(head_sha)" >"$ROOT/body.md"
 check_rc "text after the verdict line's closing paren fails" 1
+
+# Locale: the gate's ASCII classes must hold where a locale's [a-z] reaches é
+# (glibc en_US.UTF-8 does; C.UTF-8 does not, so it could not tell).
+wide_locale=""
+for l in $(locale -a 2>/dev/null | grep -iE '^[a-z]{2}_[a-z]{2}\.utf-?8$' || true); do
+  if LC_ALL=$l bash -c '[[ é =~ ^[a-z]$ ]]' 2>/dev/null; then wide_locale=$l; break; fi
+done
+if [ -n "$wide_locale" ]; then
+  new_repo locale
+  body "low risk" "$(head_sha)" independent fable "abcé"
+  check_rc "non-ASCII judge_session fails under $wide_locale" 1 LC_ALL="$wide_locale"
+  body "low risk" "$(head_sha)" independent "fablé"
+  check_rc "non-ASCII judge_model fails under $wide_locale" 1 LC_ALL="$wide_locale"
+  check_out_lacks "non-ASCII judge_model is never echoed under $wide_locale" "fablé" LC_ALL="$wide_locale"
+  body "low risk" "$(head_sha)é" independent fable
+  check_out_lacks "non-ASCII verdict SHA is never echoed under $wide_locale" "é" LC_ALL="$wide_locale"
+else
+  echo "SKIP locale fixtures: no installed locale whose [a-z] matches é"
+fi
 
 new_repo missing
 printf '## Summary\n\nNo risk section.\n' >"$ROOT/body.md"
