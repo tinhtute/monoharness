@@ -15,7 +15,7 @@ The scan runs over the net diff of the PR range and over each non-merge commit, 
 
 ## Template
 
-Save as `.github/workflows/zharness-guards.yml` in the consumer repository. Replace `MONOHARNESS_REF` with a full 40-character commit SHA of `tinhtute/monoharness` at or after the commit that added `scripts/ci/pr-guards.sh`; a branch or tag name moves, a SHA does not. Review the two files at that SHA before pinning it, and re-pin on purpose when you want newer guards.
+Save as `.github/workflows/zharness-guards.yml` in the consumer repository. Replace `MONOHARNESS_REF` with a full 40-character commit SHA of `tinhtute/monoharness` at or after the commit that added `scripts/ci/pr-guards.sh`; a branch or tag name moves, a SHA does not. Review the two files at that SHA before pinning it, and re-pin on purpose when you want newer guards. The template pins each `uses:` by full commit SHA with the tag in a trailing comment, on the same rule this repository enforces with `scripts/ci/test-action-pins.sh`; let Dependabot's `github-actions` ecosystem move the pins.
 
 ```yaml
 name: zharness-guards
@@ -33,7 +33,7 @@ jobs:
       MONOHARNESS_REF: "<40-character commit SHA>"
     steps:
       # The guard walks a range, so the checkout needs full history.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
