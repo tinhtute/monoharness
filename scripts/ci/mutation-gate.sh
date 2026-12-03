@@ -56,7 +56,9 @@ fi
 
 # mktemp -d makes the directory 0700; the subdirectories are 0700 too, because the Bun runner
 # refuses a TMPDIR that another user can write (UnsafeTempDirError).
-sandbox=$(mktemp -d)
+# Resolve symlinks: macOS mktemp returns /var/folders/..., a symlink to /private/var, and tests
+# that compare paths fail inside an unresolved sandbox.
+sandbox=$(cd "$(mktemp -d)" && pwd -P)
 cleanup() { if command -v trash >/dev/null 2>&1; then trash "$sandbox" 2>/dev/null || true; else rm -rf "${sandbox:?}"; fi; }
 trap cleanup EXIT
 mkdir -m 700 "$sandbox/home" "$sandbox/config" "$sandbox/tmp" "$sandbox/repo"

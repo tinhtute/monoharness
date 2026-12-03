@@ -1,11 +1,12 @@
-import { chmodSync, lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const created: string[] = []
 
 export function tempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
+  // realpath: macOS tmpdir() is /var/folders/..., a symlink to /private/var; tests compare paths.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   created.push(dir)
   return dir
 }

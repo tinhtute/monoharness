@@ -48,7 +48,7 @@ printf 'keep\n' >"$repo/cli/src/c.ts"
 printf 'declare const x: string\n' >"$repo/cli/src/types.d.ts"
 printf 'doc changed\n' >"$repo/docs/readme.md"
 g add -A && g commit -q -m head
-g tag head
+g tag tip
 g checkout -q base
 printf 'doc only\n' >"$repo/docs/readme.md"
 g commit -q -am docs-only
@@ -65,14 +65,14 @@ path_case spaced 'with space.ts'
 path_case unicode 'thử.ts'
 path_case comma 'a,b.ts'
 path_case bracket 'x[1].ts'
-g checkout -q head
+g checkout -q tip
 
 # <report fixture or empty> <stub exit> [base] [head]
 gate_run() {
 	rc=0
 	: >"$tmp/stub.log"
 	out=$(cd "$repo" && MUTATION_GATE_STRYKER="$fx/stub-stryker.sh" STUB_LOG="$tmp/stub.log" \
-		STUB_REPORT="$1" STUB_EXIT="$2" bash "$gate" "${3:-base}" "${4:-head}" 2>&1) || rc=$?
+		STUB_REPORT="$1" STUB_EXIT="$2" bash "$gate" "${3:-base}" "${4:-tip}" 2>&1) || rc=$?
 }
 
 echo "verdicts"
@@ -147,10 +147,10 @@ if [ -s "$tmp/stub.log" ]; then bad "no cli/src change: Stryker was run"; else o
 gate_run "$fx/killed.json" 0 no-such-base docs-only
 expect "unknown base ref -> fail" 1
 has "unknown base ref: reason" "base no-such-base is not a commit here"
-gate_run "$fx/killed.json" 0 base head
+gate_run "$fx/killed.json" 0 base tip
 expect "head not checked out -> fail" 1
 has "head not checked out: reason" "is not checked out"
-g checkout -q head
+g checkout -q tip
 
 echo "sandbox"
 printf 'uncommitted\n' >"$repo/cli/src/a.ts" # the copy must come from head, not the working tree
@@ -163,7 +163,7 @@ logged "XDG_CONFIG_HOME is a throwaway directory" "XDG_CONFIG_HOME=$sandbox_dir/
 logged "TMPDIR is a throwaway directory" "TMPDIR=$sandbox_dir/tmp"
 logged "Stryker's sandbox lives under the throwaway TMPDIR" "MUTATION_GATE_TEMP_DIR=$sandbox_dir/tmp/stryker"
 logged "Stryker runs in an archive copy of head inside the sandbox" "cwd=$sandbox_dir/repo"
-if [ "$(cat "$tmp/stub.a.ts" 2>/dev/null)" = "$(git -C "$repo" show head:cli/src/a.ts)" ]; then ok "archive copy holds head's cli/src"; else bad "archive copy holds head's cli/src: $(cat "$tmp/stub.a.ts" 2>/dev/null)"; fi
+if [ "$(cat "$tmp/stub.a.ts" 2>/dev/null)" = "$(git -C "$repo" show tip:cli/src/a.ts)" ]; then ok "archive copy holds head's cli/src"; else bad "archive copy holds head's cli/src: $(cat "$tmp/stub.a.ts" 2>/dev/null)"; fi
 case "$sandbox_dir" in "$HOME" | "$HOME"/.config* | "") bad "sandbox is not the real HOME: $sandbox_dir" ;; *) ok "sandbox is not the real HOME" ;; esac
 if [ -n "$sandbox_dir" ] && [ ! -e "$sandbox_dir" ]; then ok "sandbox removed after the run"; else bad "sandbox removed after the run: $sandbox_dir"; fi
 
