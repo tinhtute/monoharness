@@ -203,3 +203,37 @@ jobs:
           event=push
           [ "${{ github.event_name }}" = "pull_request" ] && event="pr"
           bash scripts/ci/hook-guard.sh "$event"
+
+  mutation-gate:
+    # R10: diff-scoped mutation gate over the changed lines of cli/src (Q8, Q32).
+    # PR-only. On pull_request actions/checkout checks out refs/pull/N/merge, whose
+    # first parent (HEAD^1) is the base commit the PR was merged onto, so HEAD^1...HEAD
+    # is exactly this PR's lines. github.event.pull_request.base.sha can differ from
+    # HEAD^1 when the base branch moves, which would score the base branch's own lines.
+    # fetch-depth 0 brings that parent into the clone.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      # Stryker runs on Node; v7.2.0 runs on node24.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the mutation workspace
+        working-directory: cli/mutation
+        run: bun install --frozen-lockfile
+
+      - name: Gate fixtures
+        run: bash scripts/ci/test-mutation-gate.sh
+
+      - name: Diff-scoped mutation gate
+        run: bash scripts/ci/mutation-gate.sh "$(git rev-parse HEAD^1)" HEAD
