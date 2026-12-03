@@ -3,26 +3,28 @@
 # comment; actions/checkout is on node24 (v5 or later); every setup-bun step sets
 # the same Bun 1.4.x; Dependabot updates the github-actions ecosystem.
 # Usage: test-action-pins.sh [repo-root]   (default: this repository)
-# A fixture self-test first proves the checker rejects an unpinned `uses:`.
+# A fixture self-test first proves each rejection branch fires (unpinned, flow form,
+# .yaml, node20 checkout, bun-version, setup-bun without version, Dependabot).
 set -euo pipefail
+shopt -s nullglob
 
 check() {
   local root="$1" rc=0 f line v
-  local files=("$root"/.github/workflows/*.yml "$root/docs/guides/consumer-ci-guards.md")
+  local files=("$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml "$root/docs/guides/consumer-ci-guards.md")
   local bun=()
   for f in "${files[@]}"; do
     [ -f "$f" ] || { echo "FAIL missing $f"; rc=1; continue; }
     while IFS= read -r line; do
       case "$line" in *"uses: ./"*) continue ;; esac
-      if ! printf '%s\n' "$line" | grep -Eq 'uses: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} +# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$'; then
+      if ! printf '%s\n' "$line" | grep -Eq 'uses: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}[ ,}]([^#]*[ ])?# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$|uses: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} +# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$'; then
         echo "FAIL unpinned: ${f#"$root"/}: ${line#"${line%%[![:space:]]*}"}"; rc=1; continue
       fi
       if printf '%s\n' "$line" | grep -Eq 'actions/checkout@'; then
         v=$(printf '%s\n' "$line" | sed -E 's/.*# *v([0-9]+).*/\1/')
         [ "$v" -ge 5 ] || { echo "FAIL checkout below node24 (v5+): ${f#"$root"/}"; rc=1; }
       fi
-    done < <(grep -E '^[[:space:]-]*uses:' "$f" || true)
-    case "$f" in *.yml)
+    done < <(grep -E '^[^#]*(^|[[:space:]{,-])uses:' "$f" || true)
+    case "$f" in *.yml|*.yaml)
       while IFS= read -r v; do bun+=("$v"); done < <(grep -E 'bun-version:' "$f" | sed -E 's/.*bun-version: *//; s/["'"'"']//g' || true)
       local n_setup n_ver
       n_setup=$(grep -c 'oven-sh/setup-bun@' "$f" || true); n_ver=$(grep -c 'bun-version:' "$f" || true)
@@ -41,16 +43,32 @@ root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 
 if [ "$#" -eq 0 ]; then
   fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
-  mkdir -p "$fx/.github/workflows" "$fx/docs/guides"
-  printf 'version: 2\nupdates:\n  - package-ecosystem: "github-actions"\n' > "$fx/.github/dependabot.yml"
   s=0123456789abcdef0123456789abcdef01234567
-  printf 'steps:\n  - uses: actions/checkout@%s # v5.0.0\n' "$s" > "$fx/.github/workflows/a.yml"
-  : > "$fx/docs/guides/consumer-ci-guards.md"
-  check "$fx" >/dev/null || { echo "self-test: pinned fixture rejected"; exit 1; }
-  printf 'steps:\n  - uses: actions/checkout@v4\n' > "$fx/.github/workflows/a.yml"
-  if check "$fx" >/dev/null; then echo "self-test: unpinned fixture accepted"; exit 1; fi
-  printf 'steps:\n  - uses: actions/checkout@%s # v4.4.0\n' "$s" > "$fx/.github/workflows/a.yml"
-  if check "$fx" >/dev/null; then echo "self-test: node20 checkout accepted"; exit 1; fi
+  good="  - uses: actions/checkout@$s # v5.0.0"
+  # fixture <workflow-line> <bun-version|-> <dependabot-ecosystem> [workflow-file]
+  fixture() {
+    rm -rf "$fx/r"; mkdir -p "$fx/r/.github/workflows" "$fx/r/docs/guides"
+    printf 'steps:\n%s\n' "$1" > "$fx/r/.github/workflows/${4:-a.yml}"
+    [ "$2" = - ] || printf '  - uses: oven-sh/setup-bun@%s # v2.2.0\n    with:\n      bun-version: %s\n' "$s" "$2" >> "$fx/r/.github/workflows/${4:-a.yml}"
+    printf 'updates:\n  - package-ecosystem: "%s"\n' "$3" > "$fx/r/.github/dependabot.yml"
+    : > "$fx/r/docs/guides/consumer-ci-guards.md"
+  }
+  accept() { fixture "$@"; check "$fx/r" >/dev/null || { echo "self-test: $T rejected"; exit 1; }; }
+  reject() { fixture "$@"; if check "$fx/r" >/dev/null; then echo "self-test: $T accepted"; exit 1; fi; }
+  T="pinned fixture";                accept "$good" 1.4.5 github-actions
+  T="flow form pinned";             accept "  - { uses: actions/checkout@$s } # v5.0.0" - github-actions
+  T="unpinned checkout";            reject "  - uses: actions/checkout@v4" - github-actions
+  T="unpinned non-checkout";        reject "  - uses: actions/cache@v4" - github-actions
+  T="tag with version comment";     reject "  - uses: actions/cache@v4 # v2.2.0" - github-actions
+  T="sha without comment";     reject "  - uses: actions/cache@$s" - github-actions
+  T="flow form unpinned";           reject "  - { uses: actions/checkout@v4 }" - github-actions
+  T="unpinned in .yaml";            reject "  - uses: actions/cache@v4" - github-actions b.yaml
+  T="node20 checkout";              reject "  - uses: actions/checkout@$s # v4.4.0" - github-actions
+  T="bun-version 1.3.4";            reject "$good" 1.3.4 github-actions
+  T="bun-version floating";         reject "$good" latest github-actions
+  T="setup-bun without version";    reject "$good
+  - uses: oven-sh/setup-bun@$s # v2.2.0" - github-actions
+  T="dependabot lacks github-actions"; reject "$good" 1.4.5 bun
 fi
 
 check "$root" && echo "action pins ok"

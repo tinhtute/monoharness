@@ -30,7 +30,9 @@ on:
       - "scripts/ci/test-reinstall-all.sh"
       - "scripts/workflow/**"
       - "docs/guides/consumer-ci-guards.md"
-      - ".github/workflows/cli-ci.yml"
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
+      - "scripts/ci/test-action-pins.sh"
   pull_request:
 
 permissions:
