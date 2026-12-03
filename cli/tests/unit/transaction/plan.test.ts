@@ -133,3 +133,47 @@ describe('transaction filesystem core', () => {
     ])).toThrow(/both target/)
   })
 })
+
+
+describe('transaction lock contention between live writers', () => {
+  test('a second writer fails cleanly while the first holds the lock, and the first completes', async () => {
+    const root = fixtureRoot()
+    const scriptDir = tempDir('zharness-transaction-writer-')
+    const script = join(scriptDir, 'writer.ts')
+    const planModule = join(import.meta.dir, '..', '..', '..', 'src', 'transaction', 'plan.ts')
+    const count = 2000
+    writeFileSync(script, [
+      `import { executeTransaction } from ${JSON.stringify(planModule)}`,
+      `const operations = Array.from({ length: ${count} }, (_, index) => ({ type: 'write' as const, path: \`a/\${index}.txt\`, content: \`a\${index}\\n\`, expectAbsent: true }))`,
+      'executeTransaction(process.argv[2] as string, operations)',
+      '',
+    ].join('\n'))
+    const lock = join(root, '.zharness', 'mutation.lock')
+    const first = Bun.spawn([process.execPath, script, root], { stdout: 'pipe', stderr: 'pipe' })
+    const deadline = Date.now() + 15000
+    while (!existsSync(lock) && Date.now() < deadline) {
+      // Busy-wait: the first writer is a separate process.
+    }
+    first.kill('SIGSTOP')
+    const held = existsSync(lock)
+    let secondError: unknown
+    try {
+      executeTransaction(root, [{ type: 'write', path: 'b.txt', content: 'second\n', expectAbsent: true }])
+    } catch (error) {
+      secondError = error
+    }
+    first.kill('SIGCONT')
+    const exitCode = await first.exited
+    expect(held).toBe(true)
+    expect(secondError).toBeInstanceOf(TransactionError)
+    expect((secondError as Error).message).toMatch(/lock is already held/)
+    expect(existsSync(join(root, 'b.txt'))).toBe(false)
+    expect(exitCode).toBe(0)
+    const written = readdirSync(join(root, 'a'))
+    expect(written.length).toBe(count)
+    expect(written.filter((name) => name.startsWith('.zharness-tmp-'))).toEqual([])
+    expect(readFileSync(join(root, 'a', `${count - 1}.txt`), 'utf8')).toBe(`a${count - 1}\n`)
+    expect(existsSync(lock)).toBe(false)
+    expect(existsSync(join(root, '.zharness', 'recovery'))).toBe(false)
+  }, 30000)
+})

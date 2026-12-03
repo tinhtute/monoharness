@@ -60,3 +60,32 @@ describe('ownership ledger', () => {
     expect(ledger.get(KIND_FILE, 'AGENTS.md')).toBe(ORIGIN_UNKNOWN)
   })
 })
+
+
+describe('ownership ledger ambiguity guard', () => {
+  test('a row with an extra field for the path counts as ambiguous', () => {
+    const ledger = OwnershipLedger.parse('file\tdocs/playbooks/check.md\tcreated_by_installer\textra\n')
+    expect(ledger.hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/check.md')).toBe(true)
+  })
+
+  test('a row with an unknown origin for the path counts as ambiguous', () => {
+    const ledger = OwnershipLedger.parse('file\tdocs/playbooks/check.md\tbogus\n')
+    expect(ledger.hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/check.md')).toBe(true)
+  })
+
+  test('conflicting origins for the path count as ambiguous', () => {
+    const ledger = OwnershipLedger.parse('file\tdocs/playbooks/check.md\tpreexisting\nfile\tdocs/playbooks/check.md\tcreated_by_installer\n')
+    expect(ledger.hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/check.md')).toBe(true)
+  })
+
+  test('one well-formed row, or repeated identical rows, is not ambiguous', () => {
+    expect(OwnershipLedger.parse('file\tdocs/playbooks/check.md\tcreated_by_installer\n').hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/check.md')).toBe(false)
+    expect(OwnershipLedger.parse('file\tdocs/playbooks/check.md\tpreexisting\nfile\tdocs/playbooks/check.md\tpreexisting\n').hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/check.md')).toBe(false)
+  })
+
+  test('a malformed row for another path does not taint this path', () => {
+    const ledger = OwnershipLedger.parse('file\tdocs/playbooks/other.md\tbogus\nfile\tdocs/playbooks/check.md\tcreated_by_installer\n')
+    expect(ledger.hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/check.md')).toBe(false)
+    expect(ledger.hasAmbiguousOrigin(KIND_FILE, 'docs/playbooks/other.md')).toBe(true)
+  })
+})
