@@ -17,7 +17,7 @@ else
   # Pin the metadata policy: every committed bad fixture must fail, every good one pass.
   fx_tmp=$(mktemp -d)
   trap 'rm -rf "$fx_tmp"' EXIT
-  for d in scripts/ci/fixtures/bad-skill-metadata-* scripts/ci/fixtures/bad-skill-toplevel-version; do
+  for d in scripts/ci/fixtures/bad-skill-metadata-* scripts/ci/fixtures/bad-skill-toplevel-*; do
     mkdir -p "$fx_tmp/$(basename "$d")"
     cp "$d/SKILL.bad.md" "$fx_tmp/$(basename "$d")/SKILL.md"
     if bash scripts/ci/validate-skill.sh "$fx_tmp/$(basename "$d")/SKILL.md" >/dev/null 2>&1; then

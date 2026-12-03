@@ -183,7 +183,7 @@ else
   # strings, and a top-level one is an error. argument-hint, model and
   # allowed-tools stay top-level (Claude Code reads them only there).
   fm_lines=$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$SKILL_FILE")
-  toplevel_moved=$(printf '%s\n' "$fm_lines" | sed -E -n 's/^(version|tags):.*/\1/p' | sort -u | paste -sd, - | sed 's/,/, /g')
+  toplevel_moved=$(printf '%s\n' "$fm_lines" | sed -E -n 's/^["'"'"']?(version|tags)["'"'"']?[[:space:]]*:.*/\1/p' | sort -u | paste -sd, - | sed 's/,/, /g')
   if [ -n "$toplevel_moved" ]; then
     echo "  ❌ Top-level '$toplevel_moved' must move under 'metadata' as strings"
     inc ERRORS

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `validate-skill.sh` also rejects a quoted (`"version":`) or spaced (`tags :`) top-level `version` or `tags` key. `risk-facts.sh` counts the Bun `.todoIf(` and `.failingIf(` forms as skip markers. `evals/plugin/check-suite.ts` pins each case's `allowed_tools` (Write, Edit, Skill), `disallowed_tools` (Bash), `plugins` path and prompt opening, plus the plugin manifest's skill groups and evals path. ADR 0018's status note records that #156 is closed.
+
+### Fixed
+
+- `install-zharness.sh` installs again with gh 2.76 or newer: the release attestation check from #350 refused every mutable release and is reverted until immutable releases are on (#362).
+
 ## [v0.40.0] — 2026-12-03
 
 ### Changed
