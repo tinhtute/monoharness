@@ -40,11 +40,11 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.4.5
 
       - name: Typecheck, test, and verify deterministic packaging
         run: bash scripts/ci/test-zharness-ts.sh
@@ -54,11 +54,11 @@ jobs:
     # the linux/amd64 artifact is smoked.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.4.5
 
       - name: Build and smoke release binaries
         run: bash scripts/ci/test-zharness-ts-release.sh
@@ -68,11 +68,11 @@ jobs:
     # TypeScript update and uninstall with a clean worktree.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.4.5
 
       - name: Install CLI dependencies
         run: bun install --frozen-lockfile
@@ -83,11 +83,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/test-rust-migration.sh
 
+  action-pins:
+    # Every `uses:` pinned by full SHA with a tag comment; one Bun 1.4.x everywhere.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Action pin checker
+        run: bash scripts/ci/test-action-pins.sh
+
   release-guard:
     # README and, on a release cut, CHANGELOG follow cli/package.json.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # The guard reads the newest cli/v* tag and the merges since it; a
           # shallow checkout has neither and the guard fails on it.
@@ -101,7 +109,7 @@ jobs:
     # models.json role -> model policy matches agents/*.md frontmatter.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Check agent model policy
         run: bash scripts/ci/test-agent-models.sh
       - name: Install agents into a temp CLAUDE_DIR and retire legacy ones
@@ -130,7 +138,7 @@ jobs:
     # Issue #209: scripts/install-zharness.sh against a stubbed gh.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Installer fixtures
         run: bash scripts/ci/test-install-zharness.sh
       - name: Reinstall-all fixtures
@@ -144,15 +152,15 @@ jobs:
     steps:
       # ADR 0009: the guard validates a range, not a single commit, so the
       # checkout must carry enough history to resolve that range's base.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
       # R7 for Bun: the hollow-test checker runs on bun with the CLI's
       # TypeScript dependency, in its fixtures and in hook-guard.sh below.
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.4.5
 
       - name: Install CLI dependencies
         run: bun install --frozen-lockfile

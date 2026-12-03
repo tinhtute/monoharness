@@ -35,7 +35,7 @@ jobs:
   validate-skills:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Validate every tracked SKILL.md
         run: bash scripts/ci/validate-skills.sh
@@ -54,7 +54,7 @@ jobs:
     # Issue #156: fixture tests for the multi-model panel merge step.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Panel merge fixtures
         run: python3 -I scripts/ci/test-panel-merge.py
@@ -63,9 +63,11 @@ jobs:
     # Verification audit gap 5: one hit and one miss fixture per skill script.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
 
       - name: Skill script fixtures
         run: bash scripts/ci/test-skill-scripts.sh
@@ -74,7 +76,7 @@ jobs:
     # Verification audit gap 3: fixtures for the mechanical risk checks.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Risk facts fixtures
         run: bash scripts/ci/test-risk-facts.sh
@@ -89,7 +91,7 @@ jobs:
     # plan-io-turns measure/T2: fixture test for the plan-turns measuring script.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Plan turns fixtures
         run: bash scripts/ci/test-plan-turns.sh
