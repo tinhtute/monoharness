@@ -75,3 +75,75 @@ describe('install', () => {
     expect(existsSync(join(root, '.zharness/base/manifest.json'))).toBe(false)
   })
 })
+
+
+function runCli(args: string[], configHome: string) {
+  return spawnSync(process.execPath, [cli, ...args], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: configHome } })
+}
+
+function withActivePlans(names: string[]): string {
+  const root = fixtureRoot()
+  mkdirSync(join(root, '.monows/plans/active'), { recursive: true })
+  for (const name of names) writeFileSync(join(root, '.monows/plans/active', name), '# plan\n')
+  return root
+}
+
+describe('install active-plan boundary', () => {
+  test('no active plan reports greenfield', () => {
+    const result = runInstall(withActivePlans([]))
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('- active plans under .monows/plans/active: 0  → greenfield: this install will become the first lock target\n')
+  })
+
+  test('one active plan says refine it', () => {
+    const result = runInstall(withActivePlans(['one.md']))
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('- active plans under .monows/plans/active: 1  → refine the existing plan instead of creating another\n')
+  })
+
+  test('two active plans say reconcile before locking', () => {
+    const result = runInstall(withActivePlans(['one.md', 'two.md']))
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('- active plans under .monows/plans/active: 2  → 2 or more: reconcile which plan stays live before locking a new one\n')
+  })
+
+  test('dotfiles and non-markdown files do not count as active plans', () => {
+    const result = runInstall(withActivePlans(['one.md', '.draft.md', 'notes.txt']))
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('- active plans under .monows/plans/active: 1  → refine the existing plan instead of creating another\n')
+  })
+})
+
+describe('check drift summary', () => {
+  test('a current repository prints no drift summary', () => {
+    const root = fixtureRoot()
+    const config = tempDir('zharness-ts-config-')
+    expect(runCli(['install', '--root', root], config).status).toBe(0)
+    const check = runCli(['update', '--root', root, '--check'], config)
+    expect(check.status).toBe(0)
+    expect(check.stdout).toBe(`current  ${root}\n`)
+  })
+
+  test('one drifted repository prints the summary and fails', () => {
+    const root = fixtureRoot()
+    const config = tempDir('zharness-ts-config-')
+    expect(runCli(['install', '--root', root], config).status).toBe(0)
+    writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
+    const check = runCli(['update', '--root', root, '--check'], config)
+    expect(check.status).toBe(1)
+    expect(check.stdout).toBe(`drift    ${root}\n  stale    .monows/WORKFLOW.md\n1 repository(ies) drifted — run \`zharness update\` in each.\n`)
+    expect(check.stderr).toContain('managed docs drift from this zharness binary')
+  })
+
+  test('check --all counts every drifted repository and skips current ones', () => {
+    const config = tempDir('zharness-ts-config-')
+    const roots = [fixtureRoot(), fixtureRoot(), fixtureRoot()]
+    for (const root of roots) expect(runCli(['install', '--root', root], config).status).toBe(0)
+    writeFileSync(join(roots[0] as string, '.monows/WORKFLOW.md'), 'edited\n')
+    writeFileSync(join(roots[1] as string, '.monows/WORKFLOW.md'), 'edited\n')
+    const check = runCli(['update', '--check', '--all'], config)
+    expect(check.status).toBe(1)
+    expect(check.stdout).toContain(`current  ${roots[2]}\n`)
+    expect(check.stdout.endsWith('2 repository(ies) drifted — run `zharness update` in each.\n')).toBe(true)
+  })
+})

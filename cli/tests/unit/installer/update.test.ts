@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, syml
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { lstatSync } from 'node:fs'
 
 afterAll(removeTempDirs)
 
@@ -295,5 +296,112 @@ describe('update and check', () => {
     expect(result.status).toBe(0)
     expect(result.stdout).toContain(`current  ${root}`)
     expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(before)
+  })
+
+
+  function seedLegacy(root: string, content: string, rows: string): string {
+    mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
+    writeFileSync(join(root, 'docs/playbooks/check.md'), content)
+    addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}${rows}`)
+    return ownershipPath
+  }
+
+  test('a ledger row with an extra field keeps the legacy file with the ownership warning', () => {
+    const root = fixtureRoot()
+    install(root)
+    seedLegacy(root, 'legacy\n', 'file\tdocs/playbooks/check.md\tcreated_by_installer\nfile\tdocs/playbooks/check.md\tcreated_by_installer\textra\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('KEPT      docs/playbooks/check.md (malformed or conflicting ownership; provenance unknown)')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('legacy\n')
+  })
+
+  test('a ledger row with an unknown origin keeps the legacy file with the ownership warning', () => {
+    const root = fixtureRoot()
+    install(root)
+    seedLegacy(root, 'legacy\n', 'file\tdocs/playbooks/check.md\tbogus\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('KEPT      docs/playbooks/check.md (malformed or conflicting ownership; provenance unknown)')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('legacy\n')
+  })
+
+  test('a ledger that is not valid UTF-8 refuses update before writing', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
+    writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, Buffer.from([0x66, 0x69, 0x6c, 0x65, 0x09, 0xff, 0x0a]))
+    writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
+    const ledgerBefore = readFileSync(ownershipPath)
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(1)
+    expect(update.stderr).toContain('not valid UTF-8')
+    expect(readFileSync(ownershipPath)).toEqual(ledgerBefore)
+    expect(readFileSync(join(root, '.monows/WORKFLOW.md'), 'utf8')).toBe('edited\n')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('legacy\n')
+  })
+
+  test('a symlinked legacy file is kept, not retired', () => {
+    const root = fixtureRoot()
+    install(root)
+    const outside = join(fixtureRoot(), 'outside-check.md')
+    writeFileSync(outside, 'legacy\n')
+    const ownershipPath = seedLegacy(root, 'placeholder\n', 'file\tdocs/playbooks/check.md\tcreated_by_installer\n')
+    unlinkSync(join(root, 'docs/playbooks/check.md'))
+    symlinkSync(outside, join(root, 'docs/playbooks/check.md'))
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('KEPT      docs/playbooks/check.md (linked legacy path; retained with recovery)')
+    expect(lstatSync(join(root, 'docs/playbooks/check.md')).isSymbolicLink()).toBe(true)
+    expect(readFileSync(outside, 'utf8')).toBe('legacy\n')
+    expect(readFileSync(ownershipPath, 'utf8')).toContain('file\tdocs/playbooks/check.md\tcreated_by_installer\n')
+  })
+
+  test('a legacy file behind a symlinked directory is kept, not retired', () => {
+    const root = fixtureRoot()
+    install(root)
+    const outside = join(fixtureRoot(), 'outside-playbooks')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'check.md'), 'legacy\n')
+    mkdirSync(join(root, 'docs'), { recursive: true })
+    symlinkSync(outside, join(root, 'docs/playbooks'))
+    addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tcreated_by_installer\n`)
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('KEPT      docs/playbooks/check.md (linked legacy path; retained with recovery)')
+    expect(lstatSync(join(root, 'docs/playbooks')).isSymbolicLink()).toBe(true)
+    expect(readFileSync(join(outside, 'check.md'), 'utf8')).toBe('legacy\n')
+  })
+
+  test('an edited legacy file whose bytes differ from the recorded hash is kept', () => {
+    const root = fixtureRoot()
+    install(root)
+    seedLegacy(root, 'edited legacy\n', 'file\tdocs/playbooks/check.md\tcreated_by_installer\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('KEPT      docs/playbooks/check.md (locally modified; retained with recovery)')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('edited legacy\n')
+  })
+
+  test('identical saved originals restore a preexisting legacy file', () => {
+    const root = fixtureRoot()
+    install(root)
+    seedLegacy(root, 'legacy\n', 'file\tdocs/playbooks/check.md\tpreexisting\n')
+    const names = originalFileNames('docs/playbooks/check.md')
+    mkdirSync(join(root, ORIGINAL_DIR), { recursive: true })
+    writeFileSync(join(root, ORIGINAL_DIR, names[0] as string), 'consumer original\n')
+    writeFileSync(join(root, ORIGINAL_DIR, names[1] as string), 'consumer original\n')
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('restored  docs/playbooks/check.md (legacy procedure retired)')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('consumer original\n')
+    expect(existsSync(join(root, ORIGINAL_DIR, names[0] as string))).toBe(false)
+    expect(existsSync(join(root, ORIGINAL_DIR, names[1] as string))).toBe(false)
   })
 })

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { removeTempDirs, tempDir } from '../helpers/tmp'
+import { lstatSync, readdirSync, readlinkSync } from 'node:fs'
 
 afterAll(removeTempDirs)
 
@@ -138,5 +139,102 @@ describe('install update uninstall lifecycle fixtures', () => {
     expect(run(['uninstall', '--root', root], config).status).toBe(0)
     expect(readFileSync(join(root, 'docs/playbooks/consumer.md'), 'utf8')).toBe('consumer-owned\n')
     expect(readFileSync(join(root, 'harness.db'), 'utf8')).toBe('foreign state\n')
+  })
+})
+
+
+function snapshotTree(dir: string): Map<string, string> {
+  const entries = new Map<string, string>()
+  const walk = (path: string, label: string) => {
+    const stat = lstatSync(path)
+    if (stat.isDirectory()) {
+      entries.set(label, `dir ${stat.mode} ${stat.mtimeMs}`)
+      for (const name of readdirSync(path).sort()) walk(join(path, name), `${label}/${name}`)
+    } else if (stat.isSymbolicLink()) {
+      entries.set(label, `link ${readlinkSync(path)} ${stat.mtimeMs}`)
+    } else {
+      entries.set(label, `file ${stat.mode} ${stat.mtimeMs} ${readFileSync(path).toString('base64')}`)
+    }
+  }
+  walk(dir, '.')
+  return entries
+}
+
+describe('lifecycle evidence for lock, check and recovery', () => {
+  test('update --check writes nothing in a current or drifted repository', () => {
+    const root = fixtureRoot()
+    const config = configHome()
+    install(root, config)
+    const cleanRoot = snapshotTree(root)
+    const cleanConfig = snapshotTree(config)
+    const clean = run(['update', '--root', root, '--check'], config)
+    expect(clean.status).toBe(0)
+    expect(snapshotTree(root)).toEqual(cleanRoot)
+    expect(snapshotTree(config)).toEqual(cleanConfig)
+
+    writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
+    writeFileSync(join(root, 'AGENTS.md'), '# Agents\n')
+    const driftRoot = snapshotTree(root)
+    const driftConfig = snapshotTree(config)
+    const drifted = run(['update', '--root', root, '--check'], config)
+    expect(drifted.status).toBe(1)
+    expect(drifted.stdout).toContain('stale    .monows/WORKFLOW.md')
+    expect(snapshotTree(root)).toEqual(driftRoot)
+    expect(snapshotTree(config)).toEqual(driftConfig)
+
+    const all = run(['update', '--check', '--all'], config)
+    expect(all.status).toBe(1)
+    expect(snapshotTree(root)).toEqual(driftRoot)
+    expect(snapshotTree(config)).toEqual(driftConfig)
+  })
+
+  test('a failed install leaves recovery evidence and no partial managed state', () => {
+    const root = fixtureRoot()
+    const config = configHome()
+    writeFileSync(join(root, '.monows'), 'not a directory\n')
+    const result = run(['install', '--root', root], config)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('recovery evidence recorded')
+    const recovery = join(root, '.zharness', 'recovery')
+    const ids = readdirSync(recovery)
+    expect(ids.length).toBe(1)
+    const id = ids[0] as string
+    expect(result.stderr).toContain(join(recovery, id))
+    const evidence = JSON.parse(readFileSync(join(recovery, id, 'recovery.json'), 'utf8')) as { transactionId: string; error: string; rollback: string; operations: Array<{ path: string }> }
+    expect(evidence.transactionId).toBe(id)
+    expect(evidence.rollback).toBe('complete-or-not-needed')
+    expect(evidence.error.length).toBeGreaterThan(0)
+    expect(evidence.operations.map((operation) => operation.path)).toContain('.monows/WORKFLOW.md')
+    expect(readFileSync(join(root, '.monows'), 'utf8')).toBe('not a directory\n')
+    expect(existsSync(join(root, 'AGENTS.md'))).toBe(false)
+    expect(existsSync(join(root, '.gitignore'))).toBe(false)
+    expect(existsSync(join(root, '.zharness/base'))).toBe(false)
+    expect(existsSync(join(root, '.zharness/mutation.lock'))).toBe(false)
+  })
+
+  test('install and update output is byte-identical across two fresh runs', () => {
+    const results = [fixtureRoot(), fixtureRoot()].map((root) => {
+      const config = configHome()
+      const installed = run(['install', '--root', root], config)
+      const current = run(['update', '--root', root], config)
+      writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
+      const refreshed = run(['update', '--root', root], config)
+      const managed = ['.monows/WORKFLOW.md', '.monows/PROJECT.md', 'AGENTS.md', '.gitignore', '.zharness/base/ownership.tsv'].map((path) => readFileSync(join(root, path)).toString('base64'))
+      return { installed, current, refreshed, managed }
+    })
+    const [first, second] = results as [typeof results[0], typeof results[0]]
+    for (const run of [first, second]) {
+      expect(run.installed.status).toBe(0)
+      expect(run.current.status).toBe(0)
+      expect(run.refreshed.status).toBe(0)
+    }
+    expect(first.refreshed.stdout).toContain('refreshed')
+    expect(second.installed.stdout).toBe(first.installed.stdout)
+    expect(second.installed.stderr).toBe(first.installed.stderr)
+    expect(second.current.stdout).toBe(first.current.stdout)
+    expect(second.current.stderr).toBe(first.current.stderr)
+    expect(second.refreshed.stdout).toBe(first.refreshed.stdout)
+    expect(second.refreshed.stderr).toBe(first.refreshed.stderr)
+    expect(second.managed).toEqual(first.managed)
   })
 })
