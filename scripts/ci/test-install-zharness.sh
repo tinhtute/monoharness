@@ -19,6 +19,16 @@ if [ -z "${STUB_CALLS_LOG:-}" ] || [ -z "${STUB_RELEASES_TSV:-}" ]; then
   exit 2
 fi
 printf 'invoked: gh %s\n' "$*" >>"$STUB_CALLS_LOG"
+# Refuse a call that lacks the exact arguments the installer must pass.
+require_args() {
+  case " $* " in
+    *" $STUB_REQUIRED "*) ;;
+    *)
+      echo "stub gh: missing '$STUB_REQUIRED' in: gh $*" >&2
+      exit 2
+      ;;
+  esac
+}
 case "${1:-}/${2:-}" in
   --version/)
     printf 'gh version %s (2026-01-01)\nhttps://github.com/cli/cli/releases/tag/v%s\n' "${STUB_GH_VERSION:-2.46.0}" "${STUB_GH_VERSION:-2.46.0}"
@@ -28,6 +38,7 @@ case "${1:-}/${2:-}" in
       echo "stub gh: expected: gh release verify-asset <tag> <existing file> ..." >&2
       exit 2
     fi
+    STUB_REQUIRED="--repo tinhtute/monoharness" require_args "$@"
     printf 'verify-asset: %s %s\n' "$3" "$(basename "$4")" >>"$STUB_CALLS_LOG"
     if [ "${STUB_VERIFY_MODE:-pass}" != "pass" ]; then
       echo "stub gh: asset does not match any attestation" >&2
@@ -35,7 +46,13 @@ case "${1:-}/${2:-}" in
     fi
     ;;
   release/view)
+    STUB_REQUIRED="--repo tinhtute/monoharness" require_args "$@"
+    STUB_REQUIRED="--json isImmutable" require_args "$@"
     printf 'view-tag: %s\n' "${3:-}" >>"$STUB_CALLS_LOG"
+    if [ "${STUB_VIEW_MODE:-pass}" != "pass" ]; then
+      echo "stub gh: HTTP 502" >&2
+      exit 1
+    fi
     echo "${STUB_IMMUTABLE:-true}"
     ;;
   release/list)
@@ -323,7 +340,18 @@ scenario_s20_mutable_release_refuses() {
   STUB_IMMUTABLE=false STUB_GH_VERSION=2.76.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
   expect_file_has "fails closed naming immutability" "$INSTALL_ERR" "is not immutable" || failures=1
+  expect_file_lacks "immutability is checked before verify-asset" "$CALLS_LOG" "verify-asset:" || failures=1
   installed_binary_absent "archive from a mutable release was not installed" || failures=1
+  return "$failures"
+}
+
+scenario_s22_release_view_failure_refuses() {
+  local failures=0 exit_code=0
+  begin_scenario "s22"
+  STUB_VIEW_MODE=fail STUB_GH_VERSION=2.76.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed naming immutability" "$INSTALL_ERR" "is not immutable (isImmutable=unknown)" || failures=1
+  installed_binary_absent "archive was not installed when gh release view failed" || failures=1
   return "$failures"
 }
 
@@ -415,6 +443,7 @@ main() {
   run_scenario "S19 gh 2.76.0, verify-asset fails -> refuse before install" scenario_s19_verify_asset_failure_refuses
   run_scenario "S20 gh 2.76.0, release not immutable -> refuse before install" scenario_s20_mutable_release_refuses
   run_scenario "S21 gh 2.76.0, checksum mismatch -> still refused" scenario_s21_new_gh_keeps_checksum_check
+  run_scenario "S22 gh 2.76.0, gh release view fails -> refuse before install" scenario_s22_release_view_failure_refuses
   printf 'summary: %d passed, %d failed\n' "$PASSED" "$FAILED"
   [ "$FAILED" -eq 0 ]
 }
