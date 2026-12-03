@@ -1,9 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { removeTempDirs, tempDir } from '../helpers/tmp'
-import { lstatSync, readdirSync, readlinkSync } from 'node:fs'
 
 afterAll(removeTempDirs)
 
@@ -191,8 +190,11 @@ describe('lifecycle evidence for lock, check and recovery', () => {
   test('a failed install leaves recovery evidence and no partial managed state', () => {
     const root = fixtureRoot()
     const config = configHome()
-    writeFileSync(join(root, '.monows'), 'not a directory\n')
+    // The managed writes land first; the later ledger write fails in the read-only state directory, forcing a rollback.
+    mkdirSync(join(root, '.zharness/base'), { recursive: true })
+    chmodSync(join(root, '.zharness/base'), 0o500)
     const result = run(['install', '--root', root], config)
+    chmodSync(join(root, '.zharness/base'), 0o700)
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('recovery evidence recorded')
     const recovery = join(root, '.zharness', 'recovery')
@@ -204,11 +206,13 @@ describe('lifecycle evidence for lock, check and recovery', () => {
     expect(evidence.transactionId).toBe(id)
     expect(evidence.rollback).toBe('complete-or-not-needed')
     expect(evidence.error.length).toBeGreaterThan(0)
-    expect(evidence.operations.map((operation) => operation.path)).toContain('.monows/WORKFLOW.md')
-    expect(readFileSync(join(root, '.monows'), 'utf8')).toBe('not a directory\n')
+    const paths = evidence.operations.map((operation) => operation.path)
+    expect(paths.indexOf('.monows/WORKFLOW.md')).toBeLessThan(paths.indexOf('.zharness/base/ownership.tsv'))
+    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(false)
+    expect(existsSync(join(root, '.monows/PROJECT.md'))).toBe(false)
     expect(existsSync(join(root, 'AGENTS.md'))).toBe(false)
     expect(existsSync(join(root, '.gitignore'))).toBe(false)
-    expect(existsSync(join(root, '.zharness/base'))).toBe(false)
+    expect(readdirSync(join(root, '.zharness/base'))).toEqual([])
     expect(existsSync(join(root, '.zharness/mutation.lock'))).toBe(false)
   })
 

@@ -1,11 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
-import { lstatSync } from 'node:fs'
 
 afterAll(removeTempDirs)
 
@@ -325,6 +324,23 @@ describe('update and check', () => {
     const update = run(['update', '--root', root])
     expect(update.status).toBe(0)
     expect(update.stdout).toContain('KEPT      docs/playbooks/check.md (malformed or conflicting ownership; provenance unknown)')
+    expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('legacy\n')
+  })
+
+  test('a ledger that is not valid UTF-8 refuses update before writing', () => {
+    const root = fixtureRoot()
+    install(root)
+    mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
+    writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
+    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    writeFileSync(ownershipPath, Buffer.from([0x66, 0x69, 0x6c, 0x65, 0x09, 0xff, 0x0a]))
+    writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
+    const ledgerBefore = readFileSync(ownershipPath)
+    const update = run(['update', '--root', root])
+    expect(update.status).toBe(1)
+    expect(update.stderr).toContain('not valid UTF-8')
+    expect(readFileSync(ownershipPath)).toEqual(ledgerBefore)
+    expect(readFileSync(join(root, '.monows/WORKFLOW.md'), 'utf8')).toBe('edited\n')
     expect(readFileSync(join(root, 'docs/playbooks/check.md'), 'utf8')).toBe('legacy\n')
   })
 
