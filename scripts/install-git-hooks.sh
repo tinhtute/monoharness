@@ -102,7 +102,11 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #       an entry that did not exist at that commit is never exempt.
 #   MERGE: at pre-commit during a merge, an entry byte-identical to one in a
 #       MERGE_HEAD parent's copy of the plan is old: it was committed and
-#       guarded on that side. Ranges keep no such rule: PR and pre-push start
+#       guarded on that side. A merge git commits by itself (clean `git merge`,
+#       `git pull`) runs pre-merge-commit before MERGE_HEAD exists; that hook
+#       derives the parents and passes them to zharness_guard_staged_commit
+#       as arguments, never through the environment. Ranges keep no such
+#       rule: PR and pre-push start
 #       at the merge-base with the default branch, which already holds what a
 #       base sync brings in. A push range (CI runs it on master only) treats a
 #       PR merge's entries as new on purpose; exempting a merge's second
@@ -475,9 +479,20 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
   # them new, and R8 then rejects a judged_sha only that parent reaches. An
   # entry written into the merge itself matches no parent and stays new. Only
   # the staged event calls this: a range already starts at the merge-base.
-  local path="$1" mh p scratch efile
+  # A merge git commits by itself writes MERGE_HEAD only after its
+  # pre-merge-commit hook, which passes the parents it derives as arguments to
+  # zharness_guard_staged_commit; zhuards_guard_plans holds them in the local
+  # _zh_merge_parents. Never read from the environment: an exported variable
+  # would exempt every later plain commit without a write under .git.
+  local path="$1" mh p scratch efile parents
   mh=$(git rev-parse --git-path MERGE_HEAD 2>/dev/null) || return 0
-  [ -f "$mh" ] || return 0
+  if [ -f "$mh" ]; then
+    parents=$(cat "$mh")
+  elif [ -n "${_zh_merge_parents-}" ]; then
+    parents=$(printf '%s\n' "$_zh_merge_parents" | tr ' ' '\n')
+  else
+    return 0
+  fi
   scratch=$(mktemp -d)
   while IFS= read -r p; do
     p=$(git rev-parse --verify --quiet "${p}^{commit}" 2>/dev/null) || continue
@@ -489,7 +504,7 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
       [ -f "$efile" ] || continue
       sha256sum "$efile" | cut -d' ' -f1 >> "$2"
     done
-  done < "$mh"
+  done <<< "$parents"
   rm -rf "$scratch"
 }
 
@@ -922,8 +937,12 @@ zharness_guard_baseline() {                # <path> <old-file> <new-file>
   return 1
 }
 
-zhuards_guard_plans() {                    # <path-list-space-separated> <base> <head> <dir-for-temp>
-  local plans="$1" base="$2" head="$3" tmp="$4" f rc=0
+# Set only by zhuards_guard_plans' 5th argument; an inherited value is dropped.
+unset _zh_merge_parents
+zhuards_guard_plans() {                    # <path-list-space-separated> <base> <head> <dir-for-temp> [<merge-parents>]
+  # <merge-parents>: space-separated commits from pre-merge-commit; the local
+  # shadows anything a caller's environment holds under that name.
+  local plans="$1" base="$2" head="$3" tmp="$4" f rc=0 _zh_merge_parents="${5-}"
   for f in $plans; do
     zharness_guard_old_blob "$base" "$f" "$tmp/old.md" "$head"
     if [ "$head" = ":" ]; then
@@ -940,6 +959,39 @@ zhuards_guard_plans() {                    # <path-list-space-separated> <base> 
     if ! zharness_guard_entries_of_file "$f" "$tmp/old.md" "$tmp/new.md" "$base" "$head"; then rc=1; fi
   done
   return $rc
+}
+
+zharness_guard_staged_commit() {           # <dir-for-temp> [<merge-parent>...]
+  # The pre-commit hook's staged plan-guard pass as one entry point, for the
+  # pre-merge-commit hook. The merge parents arrive as arguments, never from
+  # the environment. Needs ROOT. The pre-commit wrapper keeps its own copy of
+  # this pass until its next forced reinstall, so a change here goes there too.
+  local tmpdir="$1" revspec gbase ghead plans f failed=0
+  shift
+  echo "🔍 Plan guards on staged plans..."
+  revspec=$(zharness_guard_revspec staged) || return 1
+  gbase=$(printf '%s' "$revspec" | cut -f1)
+  ghead=$(printf '%s' "$revspec" | cut -f2)
+  plans=$(zharness_guard_plan_paths "$gbase" "$ghead")
+  [ -n "$plans" ] && printf 'staged plans:\n%s\n' "$plans"
+  zharness_guard_at_most_one_active_plan "$ROOT" staged || failed=1
+  if [ -n "$plans" ] && ! zhuards_guard_plans "$plans" "$gbase" "$ghead" "$tmpdir" "$*"; then failed=1; fi
+  if [ -n "$plans" ]; then
+    while IFS= read -r f; do
+      case "$f" in .monows/plans/completed/*) ;; *) continue ;; esac
+      git show ":$f" > "$tmpdir/completed.md"
+      zharness_guard_completed_plan_phases_done "$f" "$tmpdir/completed.md" || failed=1
+    done <<< "$plans"
+  fi
+  zharness_guard_staged_secrets "$ROOT" || failed=1
+  zharness_guard_bun_hollow_tests "$gbase" "$ghead" || failed=1
+  if [ "$failed" -gt 0 ]; then
+    echo ""
+    echo "❌ Plan guards rejected this commit."
+    echo "Fix the failing proof command(s) or provide an independent judge, then commit again."
+    return 1
+  fi
+  echo "✅ Plan guards passed"
 }
 
 zharness_guard_staged_secrets() {          # <repo-root>
@@ -1244,6 +1296,92 @@ HOOK_EOF
   install_hook_file "$new" "$hook_file" "$force"
 }
 
+function create_pre_merge_commit_hook() {
+  local hook_file="$HOOKS_DIR/pre-merge-commit"
+  local force="$1"
+  local new="$hook_file.tmp-zharness"
+
+  cat > "$new" << 'HOOK_EOF'
+#!/bin/bash
+# Pre-merge-commit hook: a merge git commits by itself (a clean `git merge` or
+# `git pull`) runs this hook, never pre-commit, so without it no plan guard
+# sees the merge locally. It runs the pre-commit hook with the merged parents.
+# Git writes MERGE_HEAD only after this hook, so the parents are derived:
+#   - GIT_REFLOG_ACTION "merge <commit>...": git merge sets it to the commits
+#     it merges (also an octopus);
+#   - GIT_REFLOG_ACTION "pull ...": FETCH_HEAD's for-merge lines;
+#   - anything else (a preset GIT_REFLOG_ACTION): no parents, so merged-in
+#     entries count as new and the guards fail closed. Conclude such a merge
+#     with `git merge --no-commit` and `git commit`, where MERGE_HEAD exists.
+# A fast-forward makes no commit and runs no hook.
+# Trust: the derived parents have the trust level of MERGE_HEAD. They reach
+# the guard core as arguments to zharness_guard_staged_commit, never through
+# the environment, so forging them needs a write under .git, as forging
+# MERGE_HEAD does; both only widen this local exemption. CI's hook-guard job,
+# which guards the PR range from the merge-base, stays the authority.
+
+ROOT="$(git rev-parse --show-toplevel)"
+export ROOT
+ZHARNESS_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
+export ZHARNESS_HOOK_SOURCE
+parents=""
+set -f
+# shellcheck disable=SC2086 # split the action into words on purpose
+set -- ${GIT_REFLOG_ACTION:-}
+set +f
+verb="${1:-}"
+[ $# -gt 0 ] && shift
+case "$verb" in
+  merge)
+    for w in "$@"; do
+      c=$(git rev-parse --verify --quiet "$w^{commit}" 2>/dev/null) && parents="$parents $c"
+    done
+    ;;
+  pull)
+    fh=$(git rev-parse --git-path FETCH_HEAD)
+    if [ -f "$fh" ]; then
+      while IFS= read -r line; do
+        case "$line" in *"	not-for-merge	"*) continue ;; esac
+        c=$(git rev-parse --verify --quiet "${line%%	*}^{commit}" 2>/dev/null) && parents="$parents $c"
+      done < "$fh"
+    fi
+    ;;
+esac
+_zhtmp=$(mktemp -d)
+trap 'rm -rf "$_zhtmp"' EXIT
+# Enforce from the staged installer bytes when the merge brings in an installer
+# change, as pre-commit does; otherwise from the worktree copy.
+GUARD_SRC="$ZHARNESS_HOOK_SOURCE"
+if git diff --cached --name-only -- scripts/install-git-hooks.sh | grep -q . 2>/dev/null; then
+  git show ":scripts/install-git-hooks.sh" > "$_zhtmp/src.sh" || { echo "❌ cannot resolve staged guard source"; exit 1; }
+  GUARD_SRC="$_zhtmp/src.sh"
+fi
+awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$GUARD_SRC" > "$_zhtmp/guard.sh" || {
+  echo "❌ guard core extraction failed from $GUARD_SRC"; exit 1;
+}
+if ! grep -q '^zharness_guard_staged_commit()' "$_zhtmp/guard.sh"; then
+  echo "❌ pre-merge-commit: the guard core has no zharness_guard_staged_commit."
+  echo "Conclude this merge with git merge --no-commit and git commit."
+  exit 1
+fi
+# shellcheck disable=SC1090
+source "$_zhtmp/guard.sh"
+mkdir "$_zhtmp/t"
+# shellcheck disable=SC2086 # one argument per parent
+zharness_guard_staged_commit "$_zhtmp/t" $parents || exit 1
+
+# Skills a merge brings in are validated as pre-commit validates them.
+failed=0
+while IFS= read -r skill_file; do
+  [ -n "$skill_file" ] && [ -f "$skill_file" ] && [ -f scripts/ci/validate-skill.sh ] || continue
+  bash scripts/ci/validate-skill.sh "$skill_file" || { echo "❌ Validation failed: $skill_file"; failed=1; }
+done <<< "$(git diff --cached --name-only | grep -E '(^|/)skills/[^/]+/[^/]+/SKILL\.md$' || true)"
+exit "$failed"
+HOOK_EOF
+
+  install_hook_file "$new" "$hook_file" "$force"
+}
+
 function create_commit_msg_hook() {
   local hook_file="$HOOKS_DIR/commit-msg"
   local force="$1"
@@ -1311,6 +1449,7 @@ function main() {
 
   create_pre_commit_hook "$force" || exit 1
   create_pre_push_hook "$force" || exit 1
+  create_pre_merge_commit_hook "$force" || exit 1
   create_commit_msg_hook "$force"
 
   echo ""
@@ -1319,6 +1458,7 @@ function main() {
   echo "Hooks installed:"
   echo "  - pre-commit: plan guards (R2/R3) + changed-skill validation"
   echo "  - pre-push: plan guards over the branch range (same range as CI)"
+  echo "  - pre-merge-commit: the staged plan guards on a merge git commits itself"
   echo "  - commit-msg: Validates commit message format"
 }
 

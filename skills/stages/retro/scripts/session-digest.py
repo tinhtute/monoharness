@@ -13,10 +13,14 @@ nothing for a clean session; it exits 0 either way:
   signal: repeat tool=<name> count=<n> input=<first 200 chars>  (identical input, n >= 3)
   signal: merge pr=<number or ?> command=<the gh pr merge command>
 A Bash result `Exit code 1` is no error signal when every command in it is
-read-only (READ_ONLY: no match, files differ, test false). A merge signal can
-be a mention (echo, grep, heredoc); it over-reports rather than misses.
+read-only: READ_ONLY (no match, files differ, test false), or a FILTERS
+command fed by a pipe. A filter with its own file operand, find, any redirect
+and any `$(`/backtick substitution can fail with exit 1, so they are kept. A
+merge signal can be a mention (echo, grep, heredoc); it over-reports rather
+than misses.
 
---since TIME (ISO 8601 with a zone, e.g. 2026-11-13T05:00:00Z) counts only
+--since TIME (ISO 8601 with a zone, e.g. 2026-11-13T05:00:00Z; a trailing Z
+means +00:00 on every Python 3) counts only
 records stamped at or after TIME toward every signal. A record without a
 `timestamp` (stream-json traces) still counts, so a filter never hides one.
 Usage errors exit 2.
@@ -35,8 +39,10 @@ REPEAT_SIGNAL = 3  # one identical retry is routine; a third run is a loop worth
 MERGE = re.compile(r"(?:^|[\s;&|(])gh\s+pr\s+merge\b(.*)", re.S)
 SEPARATORS = (";", "&&", "||", "|", "&", "(", ")", "\n")
 # Exit 1 from these means "no match", "files differ" or "false", not a failure.
-READ_ONLY = {"grep", "egrep", "fgrep", "rg", "test", "[", "[[", "diff", "cmp", "ls", "find",
-             "echo", "printf", "head", "tail", "wc", "sort", "uniq", "cut"}
+# echo and printf fail only on a write error, which needs a redirect.
+READ_ONLY = {"grep", "egrep", "fgrep", "rg", "test", "[", "[[", "diff", "cmp", "echo", "printf"}
+# Exit 1 from these is a failure (a missing file operand); fed by a pipe they have none.
+FILTERS = {"head", "tail", "wc", "sort", "uniq", "cut"}
 READ_ONLY_GIT = {"diff", "grep"}
 
 
@@ -47,6 +53,8 @@ def bad_usage(msg):
 
 
 def parse_time(value):
+    if value.endswith(("Z", "z")):  # fromisoformat reads Z only from Python 3.11
+        value = value[:-1] + "+00:00"
     try:
         t = datetime.datetime.fromisoformat(value)
     except ValueError:
@@ -55,6 +63,8 @@ def parse_time(value):
 
 
 def resolve(arg):
+    if arg == "":  # an unset $CLAUDE_CODE_SESSION_ID must not fall back to the newest log
+        sys.exit("session-digest: empty session id; pass a session id or a path")
     if arg and os.path.isfile(arg):
         return arg
     slug = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
@@ -106,28 +116,28 @@ def read_only(command):
         tokens = list(lex)
     except ValueError:
         return False
-    words = []
+    words, sep = [], ";"
     for token in tokens + [";"]:
         punct = set(token) <= set("();<>|&")
-        if punct and set(token) <= set("();|&"):  # a separator such as ; && | ( or );
-            if words and not read_only_simple(words):
-                return False
-            words = []
-        elif punct and ("(" in token or not words):  # <( process substitution, leading redirect
+        if punct and set(token) & set("<>"):  # any redirect: the shell exits 1 when it fails
             return False
+        if punct:  # a separator such as ; && | ( or );
+            if words and not read_only_simple(words, sep == "|"):
+                return False
+            words, sep = [], token
         else:
             words.append(token)
     return True
 
 
-def read_only_simple(words):
+def read_only_simple(words, piped):
     name, rest = words[0], words[1:]
     if name == "git":
         while len(rest) > 1 and rest[0] in ("-C", "-c"):
             rest = rest[2:]
         return bool(rest) and rest[0] in READ_ONLY_GIT
-    if name == "find":
-        return not {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint"} & set(rest)
+    if name in FILTERS:
+        return piped
     return name in READ_ONLY
 
 

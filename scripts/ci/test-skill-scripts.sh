@@ -165,6 +165,33 @@ expect "session-digest usage: --json with --signals" 2
 run python3 -I "$digest" --signals "$tmp/readonly.jsonl"
 want=$'signal: error tool=Bash result=Exit code 1 lint failed\nsignal: error tool=Bash result=Exit code 1 make failed\nsignal: error tool=Bash result=Exit code 2 no such file'
 if [ "$out" = "$want" ]; then ok "session-digest --signals drops read-only exit 1 only"; else bad "session-digest --signals read-only output: $out"; fi
+# a failure that only looks read-only is kept (#286): a file operand on a filter,
+# find, any redirect (the shell exits 1 when one fails), and a `$(` substitution
+{
+	tu f1 "wc -l missing.txt"; tres f1 "Exit code 1\\nwc failed" true
+	tu f2 "head -3 missing.txt"; tres f2 "Exit code 1\\nhead failed" true
+	tu f3 "find /root -name x"; tres f3 "Exit code 1\\nfind failed" true
+	tu f4 "echo hi > /etc/nope"; tres f4 "Exit code 1\\nredirect failed" true
+	tu f5 "grep foo a 2>/dev/null"; tres f5 "Exit code 1\\nredirected grep" true
+	tu f6 'grep -n x $(echo list)'; tres f6 "Exit code 1\\nsubstitution" true
+} > "$tmp/readonly-fail.jsonl"
+run python3 -I "$digest" --signals "$tmp/readonly-fail.jsonl"
+for want in "wc failed" "head failed" "find failed" "redirect failed" "redirected grep" "substitution"; do
+	case "$out" in *"signal: error tool=Bash result=Exit code 1 $want"*) ok "session-digest --signals keeps exit 1: $want" ;; *) bad "session-digest --signals dropped exit 1 ($want): $out" ;; esac
+done
+# a record without a timestamp (stream-json) still counts under --since
+{ tu nt1 "make"; tres nt1 "untimed" true; } > "$tmp/untimed.jsonl"
+run python3 -I "$digest" --signals --since 2026-11-13T02:00:00Z "$tmp/untimed.jsonl"
+if [ "$out" = "signal: error tool=Bash result=untimed" ]; then ok "session-digest --since counts a record without a timestamp"; else bad "session-digest --since untimed output: $out"; fi
+# an empty session id fails instead of falling back to the newest log (#286)
+mkdir -p "$tmp/home/w"
+sd_slug=$(cd "$tmp/home/w" && pwd | sed 's/[^A-Za-z0-9]/-/g')
+mkdir -p "$tmp/home/.claude/projects/$sd_slug" && cp "$tmp/signals.jsonl" "$tmp/home/.claude/projects/$sd_slug/s.jsonl"
+run bash -c "cd '$tmp/home/w' && HOME='$tmp/home' python3 -I '$digest' --signals"
+expect "session-digest no argument: newest log in the sandbox" 0
+run bash -c "cd '$tmp/home/w' && HOME='$tmp/home' python3 -I '$digest' --signals ''"
+expect "session-digest usage: an empty session id fails" 1
+case "$out" in *"empty session id"*) ok "session-digest names the empty session id" ;; *) bad "session-digest empty id output: $out" ;; esac
 # repeats key on the exact input: two inputs sharing their first 250 chars, twice each, are no loop
 long=$(printf 'x%.0s' $(seq 250))
 { for i in 1 2; do tu "la$i" "echo $long A"; tres "la$i" ok false; tu "lb$i" "echo $long B"; tres "lb$i" ok false; done; } > "$tmp/long.jsonl"
