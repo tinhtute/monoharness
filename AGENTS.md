@@ -110,7 +110,7 @@ Start from the requested outcome; the repository is the system of record. Read `
 Read by the land step of `skills/poteto/playbooks/ship.md` and the rubric in `skills/stages/check/references/check-risk.md`.
 
 - Auto-merge: low-risk
-- Always-review paths: scripts/install-git-hooks.sh, scripts/ci/**, .github/**, cli/src/installer/**, cli/package.json, cli/bun.lock
+- Always-review paths: scripts/install-git-hooks.sh, scripts/ci/**, .github/**, cli/src/installer/**, cli/mutation/**, cli/package.json, cli/bun.lock
 - Review-exempt paths: cli/package.json, cli/bun.lock, .github/dependabot.yml
 - Why exempt: the owner labelled version bumps and Dependabot config low in the #221 risk-judge eval; every other CI path still needs review
 - Test-weakening override: the `allow-test-weakening` label, applied only by the owner after reading the weakened tests; agents never apply it
