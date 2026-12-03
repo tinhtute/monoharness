@@ -173,7 +173,7 @@ if [ "$out" = "$want" ]; then ok "session-digest --signals drops read-only exit 
 	tu f3 "find /root -name x"; tres f3 "Exit code 1\\nfind failed" true
 	tu f4 "echo hi > /etc/nope"; tres f4 "Exit code 1\\nredirect failed" true
 	tu f5 "grep foo a 2>/dev/null"; tres f5 "Exit code 1\\nredirected grep" true
-	tu f6 'grep -n x $(cat list)'; tres f6 "Exit code 1\\nsubstitution" true
+	tu f6 'grep -n x $(echo list)'; tres f6 "Exit code 1\\nsubstitution" true
 } > "$tmp/readonly-fail.jsonl"
 run python3 -I "$digest" --signals "$tmp/readonly-fail.jsonl"
 for want in "wc failed" "head failed" "find failed" "redirect failed" "redirected grep" "substitution"; do
