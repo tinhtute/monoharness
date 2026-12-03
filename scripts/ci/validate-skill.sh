@@ -177,11 +177,21 @@ else
     FRONTMATTER_PASS=false
   fi
 
-  if ! grep -q "^version:" "$SKILL_FILE"; then
-    echo "  ⚠️  Missing 'version' field"
-    inc WARNINGS
+  # version and tags are not read by any host: they live under metadata as
+  # strings, and a top-level one is an error. argument-hint, model and
+  # allowed-tools stay top-level (Claude Code reads them only there).
+  fm_lines=$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$SKILL_FILE")
+  toplevel_moved=$(printf '%s\n' "$fm_lines" | sed -n 's/^\(version\|tags\):.*/\1/p' | sort -u | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$toplevel_moved" ]; then
+    echo "  ❌ Top-level '$toplevel_moved' must move under 'metadata' as strings"
+    inc ERRORS
+    FRONTMATTER_PASS=false
+  fi
+  if printf '%s\n' "$fm_lines" | awk '/^metadata:/{m=1;next} m&&/^[^ \t]/{m=0} m&&/^[ \t]+version:/{found=1} END{exit !found}'; then
+    echo "  ✅ Has 'metadata.version'"
   else
-    echo "  ✅ Has 'version' field"
+    echo "  ⚠️  Missing 'metadata.version'"
+    inc WARNINGS
   fi
 fi
 
