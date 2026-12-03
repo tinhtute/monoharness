@@ -206,9 +206,11 @@ jobs:
 
   mutation-gate:
     # R10: diff-scoped mutation gate over the changed lines of cli/src (Q8, Q32).
-    # PR-only: the diff base is the PR's base commit. On pull_request the checkout
-    # is the merge ref, so `base.sha...HEAD` is the merge-base diff, i.e. exactly
-    # the lines this PR changes; fetch-depth 0 brings the base commit into the clone.
+    # PR-only. On pull_request actions/checkout checks out refs/pull/N/merge, whose
+    # first parent (HEAD^1) is the base commit the PR was merged onto, so HEAD^1...HEAD
+    # is exactly this PR's lines. github.event.pull_request.base.sha can differ from
+    # HEAD^1 when the base branch moves, which would score the base branch's own lines.
+    # fetch-depth 0 brings that parent into the clone.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -234,6 +236,4 @@ jobs:
         run: bash scripts/ci/test-mutation-gate.sh
 
       - name: Diff-scoped mutation gate
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bash scripts/ci/mutation-gate.sh "$BASE_SHA" HEAD
+        run: bash scripts/ci/mutation-gate.sh "$(git rev-parse HEAD^1)" HEAD
