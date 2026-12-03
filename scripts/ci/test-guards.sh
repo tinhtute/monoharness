@@ -1564,6 +1564,9 @@ r8merge() { # <a|b> -> $tmp/r8m-<case>.{staged,pr,push}.{out,rc}
 			if [ "$c" = b ]; then
 				{ printf '\n'; r8m_entry 2026-11-11T00:00Z "$old" 'test -d .'; } >> .monows/plans/active/p.md &&
 					git add -A
+			elif [ "$c" = c ]; then
+				{ printf '\n'; r8m_entry 2026-11-12T00:00Z "$feat" 'test -f w.txt'; } >> .monows/plans/active/p.md &&
+					git add -A
 			fi &&
 			{ mkdir g && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"; } \
 				> "$tmp/r8m-$c.staged.out" 2>&1
@@ -1657,6 +1660,17 @@ pmc_merge two two merge --no-edit origin/master
 	ok "PMC a clean merge that leaves two active plans is rejected by R5" ||
 	bad "PMC a merge leaving two active plans must be rejected: rc=$(cat "$pmc/two.rc") $(tail -3 "$pmc/two.out")"
 rm -rf "$pmc"
+
+# R8 MERGE c: the exemption is per entry. A new entry written into the merge,
+# with a judged_sha inside the range, passes R8 and still has its proof
+# re-executed, while the merged-in entry beside it is not.
+r8merge c
+for k in staged pr; do
+	[ "$(cat "$tmp/r8m-c.$k.rc")" = 0 ] && grep -q 're-executing proof.*w\.txt' "$tmp/r8m-c.$k.out" &&
+		! grep -q 're-executing proof.*m\.txt' "$tmp/r8m-c.$k.out" &&
+		ok "R8 MERGE ($k): a new in-range entry written into the merge is still re-executed" ||
+		bad "R8 MERGE ($k): the new in-merge entry must be re-executed: rc=$(cat "$tmp/r8m-c.$k.rc") $(tail -4 "$tmp/r8m-c.$k.out")"
+done
 
 # FIXTURE-ENV: a fixture script re-run as a proof inherits the hook's GIT_DIR
 # and GIT_INDEX_FILE. Its throwaway repositories must not reach the caller's.
