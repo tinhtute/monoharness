@@ -1,9 +1,10 @@
 ---
 name: arena
-version: "1.1.0"
 description: "Design bakeoff: sub-agents build one artifact several ways, a rubric picks the base, the best parts of the rest are grafted on. Use when the right design is unclear."
 argument-hint: "[artifact to design] [runners and models]"
 compatibility: Designed for Claude Code
+metadata:
+  version: "1.1.0"
 ---
 
 # Arena: Build It Several Ways, Keep the Best

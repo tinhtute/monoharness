@@ -1,10 +1,11 @@
 ---
 name: brainstorm
-version: "6.0.0"
 description: "Explore trade-offs and lock the Goal into `.monows/plans/active/{slug}.md`, including a decided `wayfinder` map. Use for ideation, architecture decisions, and RFC/PRD-to-spec work."
 license: MIT
 argument-hint: "[explore|lock|refine] [idea, @file refs, plan path, or trade-off question]"
 compatibility: Designed for Claude Code
+metadata:
+  version: "6.0.0"
 ---
 
 Lead with the recommendation, then the key trade-off.

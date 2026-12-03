@@ -1,7 +1,8 @@
 ---
 name: technical-writing
-version: "2.0.0"
 description: "Polish a research or learn draft (EN/VI) so it reads naturally, and write CHANGELOG entries and release notes from a commit list. Not for UI copy, marketing or tone changes."
+metadata:
+  version: "2.0.0"
 ---
 
 `technical-writing` does two jobs for the mono playbooks (`research`, `ship`) and `learn`. Any other writing (UI copy, marketing, tone changes, Notion reports, prose from scratch) belongs to `write` from [monoclaudian](https://github.com/tinhtute/monoclaudian): use it when it is installed; otherwise say it is not installed and stop.

@@ -1,10 +1,11 @@
 ---
 name: hunt
-version: "1.1.0"
 model: opus
 description: "Find the root cause before any fix: build a red-capable repro loop, rank falsifiable hypotheses, prove, fix, sweep siblings. Also triages bug issues/PRs. Use on errors, crashes, regressions."
 argument-hint: "[diagnose|fix|bisect|regression|sweep|triage] [symptom, error, issue/PR ref]"
 compatibility: Designed for Claude Code
+metadata:
+  version: "1.1.0"
 ---
 
 # Hunt: Diagnose Before You Fix

@@ -1,9 +1,11 @@
 #!/bin/bash
 # validate-skill.sh - Validate skill structure and quality
 #
-# Errors (exit 1) are reserved for things that break a skill at load time:
-# malformed frontmatter, a missing name/description, or a `name` that does not
-# match its directory. Everything else is a warning.
+# Errors (exit 1) are reserved for things that break a skill at load time
+# (malformed frontmatter, a missing name/description, a `name` that does not
+# match its directory) and for one policy rule: `version` and `tags` live under
+# `metadata` as quoted strings, never top-level, and every metadata value is a
+# quoted string. Everything else is a warning.
 #
 # Structure follows docs/guides/prompt-engineering-principles.md: no required
 # XML sections, boilerplate security block, or example quota. Those checks
@@ -177,11 +179,37 @@ else
     FRONTMATTER_PASS=false
   fi
 
-  if ! grep -q "^version:" "$SKILL_FILE"; then
-    echo "  ⚠️  Missing 'version' field"
-    inc WARNINGS
+  # version and tags are not read by any host: they live under metadata as
+  # strings, and a top-level one is an error. argument-hint, model and
+  # allowed-tools stay top-level (Claude Code reads them only there).
+  fm_lines=$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$SKILL_FILE")
+  toplevel_moved=$(printf '%s\n' "$fm_lines" | sed -n 's/^\(version\|tags\):.*/\1/p' | sort -u | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$toplevel_moved" ]; then
+    echo "  ❌ Top-level '$toplevel_moved' must move under 'metadata' as strings"
+    inc ERRORS
+    FRONTMATTER_PASS=false
+  fi
+  # Every metadata value must be a quoted string (a trailing # comment is fine);
+  # an inline map on the 'metadata:' line itself is rejected too.
+  bad_meta=$(printf '%s\n' "$fm_lines" | awk '
+    /^metadata:/ { m=1; v=$0; sub(/^metadata:[ \t]*/,"",v); if (v != "" && v !~ /^#/) printf "metadata(inline) "; next }
+    m && /^[^ \t]/ { m=0 }
+    m && /^[ \t]+[A-Za-z0-9_.-]+:/ {
+      v=$0; sub(/^[ \t]+[A-Za-z0-9_.-]+:[ \t]*/,"",v)
+      if (v !~ /^"([^"\\]|\\.)*"[ \t]*(#.*)?$/ && v !~ /^\047([^\047]|\047\047)*\047[ \t]*(#.*)?$/) {
+        k=$0; sub(/^[ \t]+/,"",k); sub(/:.*/,"",k); printf "%s ", k
+      }
+    }')
+  if [ -n "$bad_meta" ]; then
+    echo "  ❌ metadata value(s) must be quoted strings: $bad_meta"
+    inc ERRORS
+    FRONTMATTER_PASS=false
+  fi
+  if printf '%s\n' "$fm_lines" | awk '/^metadata:/{m=1;next} m&&/^[^ \t]/{m=0} m&&/^[ \t]+version:/{found=1} END{exit !found}'; then
+    echo "  ✅ Has 'metadata.version'"
   else
-    echo "  ✅ Has 'version' field"
+    echo "  ⚠️  Missing 'metadata.version'"
+    inc WARNINGS
   fi
 fi
 
