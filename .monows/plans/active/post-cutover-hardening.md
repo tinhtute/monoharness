@@ -244,6 +244,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
 - 2026-12-03T07:59:40Z — adr-bytecode — done — PR owner worker (sonnet) PASS: PR #346, head 10cd765, 2 files +8/-1 (scope clean); red with --bytecode added, green after; verifier (opus) spawned at 10cd765
 - 2026-12-03T08:01:00Z — issue-286 — decision — SCOPE widened to skills/stages/work/references/work-swarm.md (work-fanout.md was renamed; the #286 retro-path box now lives at work-swarm.md:64; no other unit owns it)
 - 2026-12-03T08:01:30Z — doc-guards — done — PR owner worker (sonnet) PASS (V9 partly: caveats in ADR 0020 only; skill-file homes held): PR #348, head 0b358cd, 21 files; risk-facts red 33/1 → green 34/0; verifier (opus) spawned
+- 2026-12-03T08:03:00Z — skill-frontmatter — done — PR owner worker (sonnet) PASS: PR #349, head 9ae96b1; validator red/green by hand; held: a test-guards.sh TRIP for the new fixtures (after issue-286) and a skills-ci step (ci-pins); verifier (opus) spawned
 
 ## Validation
 
