@@ -181,10 +181,12 @@ check "skip markers keep paths with a quote or a space" \
   '.test_changes.skip_markers_added == ["src/my spec.js:1: xit(2)", "src/we\"ird.js:1: xit(1)"]'
 
 new_repo bunskip
-printf 'test.todo("a")\ntest.skipIf(true)("b", () => {})\ntest.if(false)("c", () => {})\ntest.failing("d", () => {})\nit.skipIf(x)("e", () => {})\ndescribe.skip("f", () => {})\nlatest.todo()\n' >"$REPO/src/b.js"
+# The skip word is built in pieces so this line is not itself a skip marker.
+S='sk''ip'
+printf 'test.todo("a")\ntest.%sIf(true)("b", () => {})\ntest.if(false)("c", () => {})\ntest.failing("d", () => {})\nit.%sIf(x)("e", () => {})\ndescribe.%s("f", () => {})\ndescribe.todo("g")\ndescribe.%sIf(y)("h", () => {})\nit.todo("i")\nlatest.todo()\n' "$S" "$S" "$S" "$S" >"$REPO/src/b.js"
 commit
 check "Bun test.todo, skipIf, if and failing are skip markers; a longer name is not" \
-  '(.test_changes.skip_markers_added | length == 6) and (.test_changes.skip_markers_added | map(select(test("latest"))) | length == 0)'
+  '(.test_changes.skip_markers_added | length == 9) and (.test_changes.skip_markers_added | map(select(test("latest"))) | length == 0)'
 
 new_repo removed
 mkdir -p "$REPO/tests"

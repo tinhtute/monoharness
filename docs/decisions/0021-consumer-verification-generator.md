@@ -4,7 +4,7 @@
 
 Accepted 2026-11-13 by the owner, before implementation (see the README exception). Implementation pending in #292.
 
-**Status note, 2026-12-03:** Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). `cli/tests/exercise_recipe.rs` has no TypeScript twin; the exercise recipe now runs from the Exercise section of `AGENTS.md`. This note records state only; the decision is unchanged.
+**Status note, 2026-12-03:** Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). The CI run of the exercise recipe was dropped with `cli/tests/exercise_recipe.rs`; `AGENTS.md` only documents the recipe. This note records state only; the decision is unchanged.
 
 ## Context
 

@@ -4,7 +4,7 @@
 
 Accepted 2026-11-09; implemented 2026-11-09 (plan `orchestrate-autopilot`, phases `orchestrate` and `autopilot`, completed in `fb9baaa`). The owner asked for this record before implementation, following the [0015](0015-skill-owned-procedures-and-safe-retirement.md) and [0016](0016-lean-workflow-method-latitude.md) precedent. Repository line citations resolve at `5210571`, the base this record was written on; upstream lines resolve at `6b03002`; plan lines resolve in the plan's main-checkout copy at writing. Phases `orchestrate` and `autopilot` rewrite several of the cited lines.
 
-**Status note, 2026-12-03:** Implemented in `fb9baaa`. Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). The retry-text pin (`embedded.rs`) is now covered by the TypeScript embedded-document tests under `cli/tests/unit/projection/`. Claude Code 2.1.325-2.1.326 isolates worktrees more strictly: `git bisect run` does not work inside one, branch rewrites are blocked there, and an isolated worktree branches from the default branch, so owners fetch and switch to their branch first. This note records state only; the decision is unchanged.
+**Status note, 2026-12-03:** Implemented in `fb9baaa`. Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). The cutover dropped the `work-swarm.md` retry-text pin (`embedded.rs:405`), and no TypeScript test replaces them. This note records state only; the decision is unchanged.
 
 ## Context
 
