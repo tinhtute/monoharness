@@ -64,5 +64,6 @@ bash scripts/ci/test-zharness-ts.sh
 
 - Use clear, descriptive commit messages.
 - Open a pull request describing the change and why it's needed.
+- A ruleset on `master` requires `risk-verdict`, `test-weakening`, `pr-guards` and every CI job that reports on every pull request, with no bypass actor. The `owner-reviewed` and `allow-test-weakening` labels, applied only by the owner, are the only overrides. See `AGENTS.md` § Unattended Shipping.
 - Do not commit secrets, tokens, or internal configuration — see
   `SECURITY.md` if you find any in the repository's history.

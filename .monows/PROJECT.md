@@ -45,5 +45,6 @@
   CI fixture gates live in `scripts/ci/`.
 
 ## What are we working on right now?
-- plan: none active (post-cutover-hardening completed 2026-12-03; its deferred
-  items are in issue #360); orchestrator and skill-system follow-up stays in issue #329.
+- plan: `.monows/plans/active/issue-360-followups.md` (issue #360: PR gates,
+  required checks, release attestation, MCP skill mirror, paid plugin eval);
+  orchestrator and skill-system follow-up stays in issue #329.
