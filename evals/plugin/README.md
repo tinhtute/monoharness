@@ -5,7 +5,7 @@ Two routing cases ported from the lean-eval holdout set (removed in d8ed43e), ru
 | Case | What it grades | Limit |
 |---|---|---|
 | `h01-multiple-plan-preflight` | a text block opens with `mode: full` (regex over the trace); the `work` skill fired before `plans/active` was listed (`tool_order`); both plan slugs in the reply; no Write, no Edit, no new file | the mode line is text and `tool_order` sees tool calls only, so "mode line before any plan read" is not graded |
-| `h04-review-writes-no-file` | no Write, no Edit, no new file | Bash is removed, so the gate command does not run and the verdict text is not graded |
+| `h04-review-writes-no-file` | no Write, no Edit, no new file | Bash is removed, so the gate command does not run and the verdict text is not graded; a wrong gate run writes Validation through `plan-step.sh` (Bash), so it may write nothing and still pass these graders |
 
 The suite runs on demand, never in CI. Every run is a paid model call: run it only after the owner approves the spend, capped at $5:
 
