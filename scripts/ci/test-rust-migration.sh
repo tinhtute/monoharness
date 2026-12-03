@@ -19,8 +19,8 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir "$work/dl" "$work/bin"
 gh release download "$tag" --repo "$(git -C "$root" remote get-url origin)" --dir "$work/dl" --pattern "$asset" --pattern checksums.txt
-line=$(grep -E "[[:space:]]\*?$asset\$" "$work/dl/checksums.txt") || { echo "rust-migration: $asset missing from checksums.txt" >&2; exit 1; }
-want=${line%% *}
+want=$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1; exit }' "$work/dl/checksums.txt")
+[ -n "$want" ] || { echo "rust-migration: $asset missing from checksums.txt" >&2; exit 1; }
 if command -v sha256sum >/dev/null; then got=$(sha256sum "$work/dl/$asset"); else got=$(shasum -a 256 "$work/dl/$asset"); fi
 [ "${got%% *}" = "$want" ] || { echo "rust-migration: checksum mismatch for $asset" >&2; exit 1; }
 tar -xzf "$work/dl/$asset" -C "$work/bin" zharness

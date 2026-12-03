@@ -136,6 +136,19 @@ describe('update and check', () => {
     expect(result.stdout).toContain('managed path is a symlink')
   })
 
+  test('update refuses a symlinked WORKFLOW.md even when its bytes are current', () => {
+    const root = fixtureRoot()
+    install(root)
+    const target = join(root, '.monows/WORKFLOW.md')
+    const outside = join(fixtureRoot(), 'outside-workflow.md')
+    writeFileSync(outside, readFileSync(target))
+    unlinkSync(target)
+    symlinkSync(outside, target)
+    const result = run(['update', '--root', root])
+    expect(result.status).toBe(1)
+    expect(`${result.stdout}${result.stderr}`).toContain('symlink')
+  })
+
   test('update re-asserts missing managed gitignore lines', () => {
     const root = fixtureRoot()
     install(root)

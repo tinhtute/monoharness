@@ -148,6 +148,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      # R7 for Bun: the hollow-test checker runs on bun with the CLI's
+      # TypeScript dependency, in its fixtures and in hook-guard.sh below.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Install CLI dependencies
+        run: bun install --frozen-lockfile
+        working-directory: cli
+
       - name: Guard fixture tests (guard-v3)
         run: bash scripts/ci/test-guards.sh
       # Issue #216: the PR-range secret and commit-msg guard, plus the

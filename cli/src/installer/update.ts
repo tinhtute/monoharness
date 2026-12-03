@@ -52,11 +52,15 @@ function simpleDiff(fromLabel: string, toLabel: string, from: string, to: string
 }
 
 function isSymlink(root: string, path: string): boolean {
-  try {
-    return lstatSync(join(root, path)).isSymbolicLink()
-  } catch {
-    return false
+  const parts = path.split('/')
+  for (let index = 1; index <= parts.length; index++) {
+    try {
+      if (lstatSync(join(root, ...parts.slice(0, index))).isSymbolicLink()) return true
+    } catch {
+      return false
+    }
   }
+  return false
 }
 
 export function updateProject(inputRoot: string, version = '0.0.0-dev', force = false): UpdateResult {
@@ -115,7 +119,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   const planned: Array<[string, string]> = []
 
   const workflowBytes = readIfExists(root, WORKFLOW_TARGET)
-  const workflowCurrent = workflowBytes !== undefined && Buffer.compare(Buffer.from(workflowBytes), Buffer.from(bytes(embeddedWorkflow))) === 0
+  const workflowCurrent = !isSymlink(root, WORKFLOW_TARGET) && workflowBytes !== undefined && Buffer.compare(Buffer.from(workflowBytes), Buffer.from(bytes(embeddedWorkflow))) === 0
   if (!workflowCurrent) {
     operations.push(stateWrite(WORKFLOW_TARGET, embeddedWorkflow, root))
     planned.push([WORKFLOW_TARGET, 'refreshed'])

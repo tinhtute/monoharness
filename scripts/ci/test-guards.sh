@@ -1393,6 +1393,44 @@ test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range withou
 		ok "R7 bun: the pre-commit hook accepts a real test" ||
 		bad "R7 bun: the pre-commit hook must accept a real test"
 	rm -rf "$bh"
+	# Pre-push and CI hook-guard run the Bun guard over the pushed range too,
+	# whether or not the range touches a plan.
+	bp=$(mktemp -d)
+	git init -q --bare "$bp/remote.git"
+	mkdir -p "$bp/w"
+	gfix "$bp/w"
+	git -C "$bp/w" symbolic-ref HEAD refs/heads/master
+	git -C "$bp/w" config core.hooksPath "$bp/w/.git/hooks"
+	git -C "$bp/w" remote add origin "$bp/remote.git"
+	mkdir -p "$bp/w/scripts/workflow" "$bp/w/cli" "$bp/w/tests"
+	cp scripts/install-git-hooks.sh "$bp/w/scripts/"
+	cp scripts/workflow/bun-hollow-tests.ts "$bp/w/scripts/workflow/"
+	ln -s "$r7ts/node_modules" "$bp/w/cli/node_modules"
+	printf 'node_modules\n' > "$bp/w/.gitignore"
+	( cd "$bp/w" && git add -A && git commit -qm "chore: seed" && git push -q origin master &&
+		bash scripts/install-git-hooks.sh ) >/dev/null 2>&1
+	bpseed=$(git -C "$bp/w" rev-parse HEAD)
+	git -C "$bp/w" checkout -qb feat
+	printf '%s\n' "$BT" 'test("hollow", () => {});' > "$bp/w/tests/a.test.ts"
+	( cd "$bp/w" && git add -A && git commit -qm "test: hollow" --no-verify ) >/dev/null 2>&1
+	bp_out=$( cd "$bp/w" && git push -q origin feat 2>&1 ) &&
+		bad "R7 bun: pre-push must reject a range adding a hollow test" ||
+		{ printf '%s' "$bp_out" | grep -q "R7 HOLLOW-PROOF GUARD REJECTED" &&
+			! git -C "$bp/remote.git" rev-parse -q --verify refs/heads/feat >/dev/null &&
+			ok "R7 bun: pre-push rejects a range adding a hollow test" ||
+			bad "R7 bun: pre-push rejected for the wrong reason: $bp_out"; }
+	bg_out=$( cd "$bp/w" && ZHARNESS_BEFORE_SHA="$bpseed" ZHARNESS_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 ) &&
+		bad "R7 bun: CI hook-guard must reject a range adding a hollow test" ||
+		{ printf '%s' "$bg_out" | grep -q "R7 HOLLOW-PROOF GUARD REJECTED" &&
+			ok "R7 bun: CI hook-guard rejects a range adding a hollow test" ||
+			bad "R7 bun: CI hook-guard rejected for the wrong reason: $bg_out"; }
+	printf '%s\n' "$BT" 'test("real", () => { expect(1).toBe(1); });' > "$bp/w/tests/a.test.ts"
+	( cd "$bp/w" && git add -A && git commit -qm "test: real" ) >/dev/null 2>&1
+	( cd "$bp/w" && ZHARNESS_BEFORE_SHA="$bpseed" ZHARNESS_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push ) >/dev/null 2>&1 &&
+		( cd "$bp/w" && git push -q origin feat ) >/dev/null 2>&1 &&
+		ok "R7 bun: pre-push and CI hook-guard accept a range whose tests assert" ||
+		bad "R7 bun: a range whose tests assert must pass pre-push and CI hook-guard"
+	rm -rf "$bp"
 fi
 
 # R8 JUDGE-ID (issue #214): a high-risk or full verdict names its judge model

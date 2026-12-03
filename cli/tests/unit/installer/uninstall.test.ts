@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
 
@@ -190,6 +190,17 @@ describe('uninstall', () => {
     const config = install(root)
     expect(uninstall(root, config).status).toBe(0)
     expect(existsSync(join(root, '.zharness'))).toBe(false)
+  })
+
+  test('never prunes through a symlinked state directory', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    const outside = fixtureRoot()
+    mkdirSync(join(outside, 'original'))
+    renameSync(join(root, '.zharness/base'), join(fixtureRoot(), 'moved-base'))
+    symlinkSync(outside, join(root, '.zharness/base'))
+    uninstall(root, config)
+    expect(existsSync(join(outside, 'original'))).toBe(true)
   })
 
   test('never prunes a state directory that still holds other files', () => {

@@ -15,8 +15,13 @@ if [ "${1:-}" = "--remove" ]; then
     *) echo "not a readonly-worktree.sh path: $2" >&2; exit 2 ;;
   esac
   [ -d "$tree" ] && [ ! -L "$tree" ] && [ ! -L "$dir" ] || { echo "no worktree directory at: $2" >&2; exit 1; }
+  # Only a linked worktree whose root is exactly this directory: checked by git before any write.
+  top=$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null) &&
+    [ "$top" = "$(cd "$tree" && pwd -P)" ] &&
+    common=$(git -C "$tree" rev-parse --path-format=absolute --git-common-dir) &&
+    [ "$(git -C "$tree" rev-parse --path-format=absolute --git-dir)" != "$common" ] ||
+    { echo "not a linked git worktree: $2" >&2; exit 1; }
   chmod -R u+w "$dir"
-  common=$(git -C "$tree" rev-parse --path-format=absolute --git-common-dir)
   git --git-dir="$common" worktree remove --force "$tree"
   rm -rf -- "$dir"
   exit 0

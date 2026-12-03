@@ -57,9 +57,15 @@ else
   # The removal step the verifier names leaves no verify-ro.* directory or worktree entry.
   grep -q 'readonly-worktree.sh --remove' "$root/agents/verifier.md" || { echo "verifier.md does not name the worktree removal step"; fail=1; }
   ( cd "$fx/r" && bash "$root/scripts/workflow/readonly-worktree.sh" --remove "$ro" ) || { echo "read-only worktree removal failed"; fail=1; }
-  if compgen -G "$fx/verify-ro.*" >/dev/null || git -C "$fx/r" worktree list --porcelain | grep -q 'verify-ro\.'; then
+  if compgen -G "$fx/verify-ro.*" >/dev/null || git -C "$fx/r" worktree list --porcelain | grep -qxF "worktree $ro"; then
     echo "read-only worktree removal left state behind"; fail=1
   fi
+  mkdir -p "$fx/verify-ro.fake/tree" && chmod a-w "$fx/verify-ro.fake/tree"
+  if bash "$root/scripts/workflow/readonly-worktree.sh" --remove "$fx/verify-ro.fake/tree" 2>/dev/null ||
+    [ ! -d "$fx/verify-ro.fake/tree" ] || [ -w "$fx/verify-ro.fake/tree" ]; then
+    echo "removal touched a verify-ro.*/tree directory that is not a linked git worktree"; fail=1
+  fi
+  chmod -R u+w "$fx/verify-ro.fake"
   if bash "$root/scripts/workflow/readonly-worktree.sh" --remove "$fx/r" 2>/dev/null; then
     echo "removal accepted a path readonly-worktree.sh did not create"; fail=1
   fi
