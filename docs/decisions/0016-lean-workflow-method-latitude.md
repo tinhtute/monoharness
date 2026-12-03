@@ -4,6 +4,8 @@
 
 Accepted owner decision, 2026-10-13 and 2026-10-20 (`docs/plans/completed/lean-sdlc-workflow.md`, Goal authority). Recorded before candidate implementation, following the [0015](0015-skill-owned-procedures-and-safe-retirement.md) precedent of an owner-required ADR-first initiative. Candidate edits under this decision are made in phase `f2-candidate`. The candidate is promoted only if the B/C comparison in the plan shows a targeted gain with no predicate regression; otherwise this ADR is superseded by a no-promotion record and B (`da9fed6`, tag `baseline/playbooks-to-skills-B`) stays live. Preserves [0014](0014-outcome-spec-normal-plans.md) and [0012](0012-five-section-plan-and-update-migration.md) unchanged.
 
+**Status note, 2026-12-03:** The candidate text is live in the skills. Its B/C evaluation harness was removed in `d8ed43e`, so the comparison cannot be re-run. This note records state only; the decision is unchanged.
+
 ## Context
 
 After the [0015](0015-skill-owned-procedures-and-safe-retirement.md) migration, six workflow skills own their procedures. Several rules in those procedures limit how the model does the work, not what it may change. Examples: a numeric bounded cap (`skills/workflow/work/references/work.md:8`), a second-failure stop (`skills/workflow/work/references/work-full.md:20`, `skills/workflow/work/references/work.md:20`), forced model metadata (`skills/workflow/work/SKILL.md:3`) and a mid-phase model-switch ban (`docs/WORKFLOW.md:22`). `docs/guides/prompt-engineering-principles.md:13`, `:15`, `:53` and `:82` state numeric or model-family generalizations without sources. The owner wants fewer of these method rules and still requires every authority and proof boundary.

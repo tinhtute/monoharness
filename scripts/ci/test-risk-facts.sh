@@ -122,7 +122,7 @@ commit
 check "*.spec.* and test/ files are tests" \
   '.test_changes.removed_files == ["test/a_case.js", "web/foo.spec.ts"]'
 
-new_repo ci '- Always-review paths: scripts/ci/**, .github/**, cli/Cargo.toml'
+new_repo ci '- Always-review paths: scripts/ci/**, .github/**, cli/package.json'
 mkdir -p "$REPO/.github/workflows"
 printf 'on: push\n' >"$REPO/.github/x.yml"
 commit
@@ -179,6 +179,12 @@ printf 'xit(2)\n' >"$REPO/src/my spec.js"
 commit
 check "skip markers keep paths with a quote or a space" \
   '.test_changes.skip_markers_added == ["src/my spec.js:1: xit(2)", "src/we\"ird.js:1: xit(1)"]'
+
+new_repo bunskip
+printf 'test.todo("a")\ntest.skipIf(true)("b", () => {})\ntest.if(false)("c", () => {})\ntest.failing("d", () => {})\nit.skipIf(x)("e", () => {})\ndescribe.todo("g")\ndescribe.skipIf(y)("h", () => {})\nit.todo("i")\nlatest.todo()\n' >"$REPO/src/b.js"
+commit
+check "Bun test.todo, skipIf, if and failing are skip markers; a longer name is not" \
+  '(.test_changes.skip_markers_added | length == 8) and (.test_changes.skip_markers_added | map(select(test("latest"))) | length == 0)'
 
 new_repo removed
 mkdir -p "$REPO/tests"

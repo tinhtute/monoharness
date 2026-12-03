@@ -4,6 +4,8 @@
 
 Accepted. 2026-09-22. Authority: the owner's call of 2026-09-22, recorded in the `full` review of the cli-rust-rewrite follow-ups.
 
+**Status note, 2026-12-03:** Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). The installer code now lives under `cli/src/installer/` and `cli/src/transaction/`. This note records state only; the decision is unchanged.
+
 ## Context
 
 The v0.24 follow-up initiative closed the file-level symlink class. `write_file_atomic` (`cli/src/installer/mod.rs:122`) now unlinks a stale temp entry — `unlink` removes the link itself, never its target — and opens it with `create_new`, and the three non-test write sites route through it, each pinned by a `refuses_symlink` regression test.

@@ -1,5 +1,7 @@
 # pstack concepts audit
 
+> **Point-in-time record (2026-10, mono-harness `13a3570`).** Later work removed `size-gate`, `cli/tests/projection_parity.rs` and `lean-trial`, and the adopt items (a) and (b) are done. Read the findings as history, not as current state.
+
 Read-only comparison of agent-engineering patterns. Sources at audit time:
 
 - mono-harness `13a3570` (master).

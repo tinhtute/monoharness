@@ -4,6 +4,8 @@
 
 Accepted 2026-10-24 on merge of the PR that implements the policy for issue #156. The owner asked for the capability during the pstack review (`docs/research/2026-10-22-pstack-retro-5.md:9`). The policy text ships in `skills/stages/check/references/check-review.md`; no executable runner ships. The issue's test criterion is not met (see Consequences).
 
+**Status note, 2026-12-03:** The panel merge step runs in CI (`scripts/ci/test-panel-merge.py`), so the "policy only, tests pending" state no longer holds. Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). The cutover dropped the `check-review.md` two-axis text pin (`embedded.rs:525`), and no TypeScript test replaces it. This note records state only; the decision is unchanged.
+
 ## Context
 
 `check-review.md` runs the Spec and Standards axes with one model; sub-agents split by axis, not by model. pstack `interrogate` runs one reviewer per model and ranks findings that two or more models report highest. The audit marks the gap "VERIFIED absent, HYPOTHESIS value": no ledger row or eval shows a defect that one judge missed and a second model would have caught (`docs/audits/pstack-concepts-audit.md:62`). The cost is N times the review tokens (`docs/research/2026-10-22-pstack-retro-5.md`, section 1).

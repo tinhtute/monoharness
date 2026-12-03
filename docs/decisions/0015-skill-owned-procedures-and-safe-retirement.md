@@ -4,6 +4,8 @@
 
 Accepted owner decision, 2026-10-13; candidate implementation has passed installer fixtures, independent p3 review, isolated consumer verification and independent final full review. The candidate is locally verified and remains uncommitted and unreleased. This ADR is recorded before implementation because the owner explicitly requires an ADR-first migration. It is not evidence that a released binary implements retirement. Amends the playbook distribution part of [0007](0007-fresh-overwrite-for-playbooks-and-workflow.md); WORKFLOW overwrite and [0011](0011-update-without-three-way-merge.md) remain unchanged.
 
+**Status note, 2026-12-03:** Retirement shipped in v0.28.0 and now lives in `cli/src/installer/retirement.ts`. Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). This note records state only; the decision is unchanged.
+
 ## Context
 
 The pre-migration source at `156bc96b15715ddd8b43e69bbeaa4bcd0fff8c1a` derives managed playbooks from embedded names (`cli/src/installer/mod.rs:70`), while ownership seeding visits the supplied target inventory (`cli/src/installer/ownership.rs:148`). Dropping embedding first would also drop those paths from recovery. That source's uninstall clears originals after processing active targets (`cli/src/installer/uninstall.rs:63`); leaving that cleanup unchanged would discard consumer originals for retired paths.
