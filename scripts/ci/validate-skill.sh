@@ -192,14 +192,20 @@ else
   # Every metadata value must be a quoted string (a trailing # comment is fine);
   # an inline map on the 'metadata:' line itself is rejected too.
   bad_meta=$(printf '%s\n' "$fm_lines" | awk '
-    /^metadata:/ { m=1; v=$0; sub(/^metadata:[ \t]*/,"",v); if (v != "" && v !~ /^#/) printf "metadata(inline) "; next }
+    function bad(t) { printf "%s ", t; n++ }
+    /^metadata:/ { m=1; seen=1; v=$0; sub(/^metadata:[ \t]*/,"",v); if (v != "" && v !~ /^#/) bad("metadata(inline)"); next }
+    m && /^#/ { next }
     m && /^[^ \t]/ { m=0 }
-    m && /^[ \t]+[A-Za-z0-9_.-]+:/ {
+    m && /^[ \t]*(#.*)?$/ { next }
+    m {
+      entries++
+      if ($0 !~ /^[ \t]+[A-Za-z0-9_.-]+:/) { k=$0; sub(/^[ \t]+/,"",k); bad("unsupported-line(" substr(k,1,20) ")"); next }
       v=$0; sub(/^[ \t]+[A-Za-z0-9_.-]+:[ \t]*/,"",v)
       if (v !~ /^"([^"\\]|\\.)*"[ \t]*(#.*)?$/ && v !~ /^\047([^\047]|\047\047)*\047[ \t]*(#.*)?$/) {
-        k=$0; sub(/^[ \t]+/,"",k); sub(/:.*/,"",k); printf "%s ", k
+        k=$0; sub(/^[ \t]+/,"",k); sub(/:.*/,"",k); bad(k)
       }
-    }')
+    }
+    END { if (seen && !entries && !n) printf "metadata(empty)" }')
   if [ -n "$bad_meta" ]; then
     echo "  ❌ metadata value(s) must be quoted strings: $bad_meta"
     inc ERRORS
