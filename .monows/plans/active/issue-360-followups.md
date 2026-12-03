@@ -27,7 +27,7 @@ lane: high-risk
 - risks: the ruleset blocks every PR on risk-verdict, including PR A → apply it last in pr-gates, after PR A shows all three gates reporting; the owner then merges with `owner-reviewed`. `gh release create` may not publish assets atomically under immutability → T2 of attestation checks it before the tag; a failed v0.40.1 is not reused: fix and cut v0.40.2. PR C merged before an immutable release exists blocks installs on gh >= 2.76 (the #350 regression) → wave 3 only, after `isImmutable` is true. `test-install-zharness.sh` S5/S6 fail on macOS and the phase check re-runs locally → fixed in attestation T3. Recovery for every setting: `gh api -X DELETE` the policy or ruleset, `gh api -X DELETE repos/tinhtute/monoharness/immutable-releases`.
 - seams: `scripts/ci/test-install-zharness.sh` (installer fixtures, existing); `scripts/ci/verify-doc-links.sh` (existing); `bun evals/plugin/check-suite.ts` (existing); new `scripts/ci/test-skill-mirror.sh` over the stdio server; GitHub settings read back through `gh api`.
 - phase_slug: `pr-gates`
-  status: planned
+  status: in-progress
   - goal: R1, R2 | depends_on: none
   - surfaces: GitHub Actions policies and rulesets (settings), AGENTS.md § Unattended Shipping and Gate Commands, CONTRIBUTING.md | avoided: .github/workflows/**, scripts/ci/**
   - escalate_when: the policy API returns 403 or 422; a gate still ends `startup_failure` with the policy in place; a required check does not report on PR A
@@ -73,12 +73,22 @@ lane: high-risk
   - phase check: `bun evals/plugin/check-suite.ts`
 
 ## Log
+- 2026-12-03T15:00:04Z — pr-gates — start — swarm wave 1: pr-gates, attestation, mcp-mirror, paid-eval run at once; coordinator alone writes this plan on chore/issue-360-lock
+- 2026-12-03T15:00:19Z — pr-gates — decision — baseline: e2d92387183415ba3f81c13341a096d00985c2ba bash scripts/ci/verify-doc-links.sh rc=0
+- 2026-12-03T15:00:19Z — pr-gates — decision — baseline: e2d92387183415ba3f81c13341a096d00985c2ba bash scripts/ci/validate-skills.sh rc=0
+- 2026-12-03T15:00:19Z — attestation — decision — baseline: e2d92387183415ba3f81c13341a096d00985c2ba bash scripts/ci/test-install-zharness.sh rc=1 on macOS only (S5/S6: the stub calls sha256sum, absent from the restricted PATH; Linux CI passes); attestation T3 fixes it
+- 2026-12-03T15:00:19Z — paid-eval — decision — baseline: e2d92387183415ba3f81c13341a096d00985c2ba bun evals/plugin/check-suite.ts rc=0
+- 2026-12-03T15:00:19Z — pr-gates — decision — T1 done by the lead: Actions policy id 21214 (restrict_action_events, pull_request_target, workflow_path.include = the three gate files) created with enforcement disabled, read back, then set active; on PR #364 pr-guards and test-weakening succeed and risk-verdict fails on its verdict, none startup_failure (R1 met; settings evidence stays here, not in Validation)
+- 2026-12-03T15:00:19Z — attestation — decision — T1 done by the lead (owner-approved): immutable releases enabled, read back {"enabled":true,"enforced_by_owner":false}; T2: gh v2.104.0 pkg/cmd/release/create/create.go creates a draft, uploads assets, then publishes, so cli-release.yml needs no change
+- 2026-12-03T15:00:19Z — orchestrate — spawn — wave 1, each in an isolated worktree: pr-gates/T2 worker (sonnet) docs/pr-gates-enforcement d8da0a5; mcp-mirror/T2 worker (sonnet) docs/adr-0024-skill-mirror 77a28e0; mcp-mirror/T1 engineer (opus) feat/skill-mirror-server ce5e341; attestation/T3 engineer (opus) fix/installer-attestation-reland e609d21 from origin/master (test-install-zharness 22/22 on bash 5.3 and 3.2)
+- 2026-12-03T15:00:19Z — mcp-mirror — decision — T1 and T2 merged into chore/issue-360-lock; the lead fixed one defect on merge (c5dd541): the server served the 14 gitignored .validation-report.json files, so the tracked-count check failed in the main checkout; dotfiles are now skipped. test-skill-mirror.sh is not wired into CI (.github/** avoided by this phase); it runs as the phase check
+- 2026-12-03T15:00:19Z — paid-eval — decision — run 1 (owner-approved, cap 5 USD) failed before any model call, cost 0 USD: the plugin root reached cli/target (an untracked Rust build with hard links) and the runner refuses hard-linked files; rerun from a clean detached worktree of 3133d29
 
 ## Validation
 
 ## Current State and Next Action
-- active_phase: none
-- lifecycle_status: planned
+- active_phase: pr-gates
+- lifecycle_status: in-progress
 - blockers: none
 - open_items: none
-- exact_next_action: work full phase pr-gates (swarm: pr-gates, attestation, mcp-mirror and paid-eval wave 1 run at once)
+- exact_next_action: pr-gates T4: apply the master ruleset once PR #364 reports every check; attestation T4: release PR B (v0.40.1)
