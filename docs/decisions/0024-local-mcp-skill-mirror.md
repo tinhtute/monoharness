@@ -49,4 +49,4 @@ Costs and risks:
 
 ## Authority
 
-Owner call 2026-12-03 (Q24, reconfirmed after Q37) and Q22, Q37 in `.monows/plans/completed/post-cutover-hardening.md:67`. External: https://code.claude.com/docs/en/mcp, "Use skills from MCP servers" (Claude Code 2.1.331 and later). Boundaries: `README.md:74`-`:75`, `skills/stages/README.md:35`, [0015](0015-skill-owned-procedures-and-safe-retirement.md). Implementation: `tools/skill-mirror/` and `scripts/ci/test-skill-mirror.sh`, built in a parallel change and not yet on this branch.
+Owner call 2026-12-03 (Q24, reconfirmed after Q37) and Q22, Q37 in `.monows/plans/completed/post-cutover-hardening.md:67`. External: https://code.claude.com/docs/en/mcp, "Use skills from MCP servers" (Claude Code 2.1.331 and later). Boundaries: `README.md:74`-`:75`, `skills/stages/README.md:35`, [0015](0015-skill-owned-procedures-and-safe-retirement.md). Implementation: `tools/skill-mirror/` and `scripts/ci/test-skill-mirror.sh` (local only; not run by CI).

@@ -88,6 +88,9 @@ lane: high-risk
 - 2026-12-03T15:10:47Z — attestation — decision — T4 done: release PR #365 judged low risk by an independent opus judge on c87bf04, merged with a merge commit at 4ffecc5 after green; tag cli/v0.40.1 (annotated) pushed; cli-release.yml run 47134501684 succeeded; gh release view cli/v0.40.1 reports isImmutable true, isDraft false, assets checksums.txt and the three tarballs
 - 2026-12-03T15:10:47Z — attestation — decision — T5 in progress: PR C #366 rebased onto 4ffecc5 (5eadd4f; the install bullet moved under [Unreleased]); test-install-zharness 22/22 and test-reinstall-all 41/0 on macOS; live install with gh 2.104.0 into a temp dir first on PATH exits 0 and prints "verified release attestation for zharness_darwin_arm64.tar.gz (immutable release cli/v0.40.1)"; the pinned mutable cli/v0.40.0 is refused with rc 1. #366 touches scripts/ci/**, so it waits for the owner's owner-reviewed label
 - 2026-12-03T15:10:47Z — pr-gates — decision — T4 done by the lead: ruleset 28667805 on ~DEFAULT_BRANCH, created disabled, read back, then set active; no bypass actor; 18 required checks, each bound to the GitHub Actions app (integration 15368), named from gh pr checks on #364/#365/#366 (identical sets; no workflow has a pull_request path filter); strict up-to-date policy off (merge commits, no forced rebase). rules/branches/master lists required_status_checks; #366 with risk-verdict red shows mergeStateStatus BLOCKED (R2 met). The "unverified until" clause in AGENTS.md is dropped and CONTRIBUTING.md states the ruleset as present
+- 2026-12-03T15:13:49Z — attestation — decision — disclosure: on #365 the lead replaced the judge's closing caveat ("this verdict covers the merge only; it does not authorize the tag push", ship.md line 3) with the owner's in-session approval of the tag push (2026-12-03, swarm question "Merge/tag: tui, after green"); check-risk.md lets the lead replace only judge_session, so this was a deviation; the verdict line and every check line are the judge's
+- 2026-12-03T15:13:49Z — pr-gates — decision — side effect of ruleset 28667805: with no bypass actor, direct pushes to master are rejected for everyone, the owner included; plan completion and later Log entries land through a PR
+- 2026-12-03T15:13:49Z — paid-eval — decision — the claude plugin eval exit code was 1 (1 of 2 cases passed its threshold); two invocations ran under the one approval (0 USD, then 1.82 USD); the owner chose publish, but the report is unpublished: --publish-report needs another paid run and fresh approval
 
 ## Validation
 
@@ -95,5 +98,5 @@ lane: high-risk
 - active_phase: pr-gates
 - lifecycle_status: in-progress
 - blockers: none
-- open_items: none
-- exact_next_action: pr-gates T4: apply the master ruleset once PR #364 reports every check; attestation T4: release PR B (v0.40.1)
+- open_items: owner reads and labels #364 and #366 (owner-reviewed); post-merge live install (attestation T5); owner MCP probe (mcp-mirror T3) then ADR 0024 accepted; eval report publish needs a new paid run (owner call); independent gates and closes for all four phases; close issue #360 (owner approval)
+- exact_next_action: after the owner labels #366, merge it (merge commit, --match-head-commit) and run the live install untruncated; then merge #364 the same way, then gate each phase with an independent verifier

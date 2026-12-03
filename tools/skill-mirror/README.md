@@ -4,7 +4,8 @@ A local stdio MCP server that serves this repository's skills through the MCP
 Skills extension ([SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension),
 extension id `io.modelcontextprotocol/skills`). It serves every directory that
 holds a `SKILL.md` under `skills/stages`, `skills/reason` and `skills/tools`.
-The skills.sh install stays the canonical copy; this mirror is optional.
+The skills.sh install stays the canonical copy; this mirror is optional
+([ADR 0024](../../docs/decisions/0024-local-mcp-skill-mirror.md)).
 
 ## Run
 
