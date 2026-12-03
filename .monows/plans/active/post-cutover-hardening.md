@@ -238,6 +238,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
 - 2026-12-03T07:46:00Z — test-gaps — done — PR owner engineer (opus) reported PASS: PR #345, branch test/post-cutover-test-gaps, head 6391b88; 5 test files +334/-0, cli/src unchanged; test-zharness-ts 103 pass; 13 CI checks green; risk-verdict startup_failure (Actions policy). Coordinator checked: diff stat matches, pr-state 13/0/0
 - 2026-12-03T07:48:00Z — test-gaps — spawn — verifier (opus, high, fable advisor) on PR #345 at 6391b88
 - 2026-12-03T07:53:00Z — test-gaps — decision — verifier APPROVE_WITH_REQUESTS at 6391b88 (R9 partly met: the non-UTF-8 ledger fail-closed test was dropped, ownership.ts:69 mutant survives; recovery test does not kill a skipped rollback; stale PR body; duplicate imports); all four sent back to the same PR owner; a new head needs a new verdict
+- 2026-12-03T08:00:00Z — test-gaps — done — PR owner (opus) fixed requests 1–4: head 2a4b1f7 (plain push), +356/-2 (the 2 are merged imports), 104 pass, 0 hollow of 67, 13 CI checks green; verifier re-judge requested at 2a4b1f7
 
 ## Validation
 
