@@ -6,6 +6,7 @@
 # are byte-identical; traversal and symlink escapes are refused with -32602.
 # Run: bash scripts/ci/test-skill-mirror.sh   (needs bun and jq)
 set -euo pipefail
+export LC_ALL=C
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 server="$root/tools/skill-mirror/server.ts"
 command -v bun >/dev/null 2>&1 || { echo "test-skill-mirror: bun not found" >&2; exit 2; }
@@ -53,8 +54,9 @@ check "initialize declares the resources capability" \
 	test "$(resp "$out" 1 | jq -c '.result.capabilities.resources | type')" = '"object"'
 check "initialize echoes the requested protocol version" \
 	test "$(resp "$out" 1 | jq -r '.result.protocolVersion')" = 2025-11-25
-check "server/discover declares the skills extension" \
-	test "$(resp "$out" 2 | jq -c '.result.capabilities.extensions["io.modelcontextprotocol/skills"] | type')" = '"object"'
+# A dual-era stdio client probes server/discover and falls back to initialize on a non-modern error.
+check "server/discover is -32601 (legacy era: client falls back to initialize)" \
+	test "$(resp "$out" 2 | jq -r '.error.code')" = -32601
 check "notification gets no reply (4 responses for 5 messages)" test "$(wc -l <"$out" | tr -d ' ')" -eq 4
 check "unknown method is -32601" test "$(resp "$out" 4 | jq -r '.error.code')" = -32601
 
@@ -95,6 +97,17 @@ $man
 EOF
 done
 check "every manifest is complete; $nfiles sha256 digests and sizes match the files" test "$mismatch" -eq 0
+if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	tracked=0
+	for name in $ondisk; do
+		for g in stages reason tools; do
+			[ -f "$root/skills/$g/$name/SKILL.md" ] || continue
+			n=$(git -C "$root" ls-files -- "skills/$g/$name" | wc -l | tr -d ' ')
+			tracked=$((tracked + n))
+		done
+	done
+	check "manifest file count $nfiles equals git ls-files count $tracked" test "$nfiles" -eq "$tracked"
+fi
 
 echo "# skills/get and resources/read"
 ref=$(cd "$root/skills/stages/brainstorm" && ls references/* | head -n 1)

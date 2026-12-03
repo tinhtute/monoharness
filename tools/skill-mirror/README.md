@@ -23,9 +23,12 @@ for example `monoharness-skills:brainstorm`. To remove it, run
 ## What it implements
 
 - Newline-delimited JSON-RPC 2.0 on stdin/stdout. Logs go to stderr.
-- `initialize` and `server/discover` declare `resources: {}` and
+- `initialize` declares `resources: {}` and
   `extensions: {"io.modelcontextprotocol/skills": {}}`. There is no
   `directoryRead`, so `resources/directory/read` is not offered.
+- The server speaks the legacy, `initialize`-handshake protocol versions
+  (`2025-11-25` and earlier). `server/discover` answers `-32601`, which tells
+  a client that supports both eras to fall back to `initialize`.
 - `skills/list` and `skills/get` return each skill's `uri`
   (`skill://<name>/SKILL.md`), its frontmatter parsed from YAML unchanged, and a
   complete manifest of its files with a `sha256:<hex>` digest and byte size.

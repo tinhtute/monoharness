@@ -9,8 +9,12 @@ import { join, relative, sep } from "node:path";
 
 const EXT = "io.modelcontextprotocol/skills";
 const GROUPS = ["skills/stages", "skills/reason", "skills/tools"];
-const VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
-const LEGACY_DEFAULT = "2025-11-25";
+// Legacy (initialize-handshake) era only. server/discover is deliberately absent:
+// a dual-era stdio client probes it first and falls back to initialize on any
+// error that is not a recognized modern error (2026-07-28 versioning page), so
+// -32601 lands it on the initialize path this server implements and tests.
+const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const LATEST = VERSIONS[0];
 const SERVER_INFO = { name: "monoharness-skills", version: "0.1.0" };
 const CACHE = { ttlMs: 60000, cacheScope: "public" };
 const SKIP = new Set([".DS_Store", "__pycache__", ".git", "node_modules"]);
@@ -138,13 +142,11 @@ function handle(method: string, params: any): unknown {
     case "initialize": {
       const asked = params?.protocolVersion;
       return {
-        protocolVersion: VERSIONS.includes(asked) ? asked : LEGACY_DEFAULT,
+        protocolVersion: VERSIONS.includes(asked) ? asked : LATEST,
         capabilities: CAPABILITIES,
         serverInfo: SERVER_INFO,
       };
     }
-    case "server/discover":
-      return { supportedVersions: VERSIONS, capabilities: CAPABILITIES, _meta: { "io.modelcontextprotocol/serverInfo": SERVER_INFO } };
     case "ping":
       return {};
     case "skills/list":
