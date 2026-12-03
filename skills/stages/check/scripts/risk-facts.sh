@@ -28,9 +28,8 @@
 #   PR cannot exempt itself; AGENTS.md itself is never exempt.
 # removed_files: test-pattern paths deleted outright (a rename is not a removal).
 # skip_markers_added: "path:line: text" for each added line outside docs that
-#   matches the Rust ignore attribute, the Python, JS and Go skip calls, the
-#   x-prefixed it and describe forms, and the Bun forms test/it/describe with
-#   todo, skip-if, if or failing.
+#   matches #[ignore, @skip, .skip(, pytest.mark.skip, t.Skip(, xit(, xdescribe(.
+#   Bun forms too: test, it or describe with .todo( .skipIf( .if( .failing(.
 #   Trivial assertions count as markers too: Rust assert! or JS expect on the
 #   literal true, Python assert on True.
 # assertions_removed: "path: -N" for each file outside docs whose diff removes
@@ -236,7 +235,8 @@ done < <(gitq diff --name-status -z --diff-filter=D "$base...$sha")
 
 # Skip or ignore markers on added lines, outside docs.
 markers=()
-marker_re='#\[ignore|@sk''ip|\.skip\(|pytest\.mark\.skip|t\.Skip\(|(^|[^A-Za-z0-9_])xit\(|(^|[^A-Za-z0-9_])xdescribe\(|(^|[^A-Za-z0-9_])(test|it|describe)\.(todo|skipIf|if|failing)\('
+marker_re='#\[ignore|@skip|\.skip\(|pytest\.mark\.skip|t\.Skip\(|(^|[^A-Za-z0-9_])xit\(|(^|[^A-Za-z0-9_])xdescribe\('
+marker_re+='|(^|[^A-Za-z0-9_])(test|it|describe)\.(todo|skipIf|if|failing)\('
 trivial_re='(^|[^A-Za-z0-9_])assert!\(true\)|(^|[^A-Za-z0-9_.])assert[[:space:]]+True([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])expect\(true\)'
 # Assertion or test-case lines; removing more than a file adds is a weakening.
 assert_re='(^|[^A-Za-z0-9_])assert(_[a-z]+)?!\(|#\[(tokio::)?test|(^|[^A-Za-z0-9_.])assert[ (]|self\.assert[A-Z]|def test_|(^|[^A-Za-z0-9_.])(expect|it|test)\(|t\.(Error|Errorf|Fatal|Fatalf)\(|func Test|^[[:space:]]*(ok|bad|check|check_rc)[[:space:]]+["'"'"']'
