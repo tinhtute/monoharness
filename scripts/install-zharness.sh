@@ -135,13 +135,15 @@ fi
 echo "verified sha256 ${actual_sha256}"
 
 if [ "$verify_attestation" -eq 1 ]; then
-  if ! gh release verify-asset "$tag" "${work_dir}/${asset}" --repo "$REPO" >&2; then
-    echo "error: release attestation verification failed for ${asset} in ${tag}; refusing to install" >&2
-    exit 1
-  fi
+  # Immutability first: a mutable release has no attestation to verify, and
+  # this message names the actual cause.
   is_immutable=$(gh release view "$tag" --repo "$REPO" --json isImmutable --jq .isImmutable) || is_immutable=""
   if [ "$is_immutable" != "true" ]; then
     echo "error: release ${tag} is not immutable (isImmutable=${is_immutable:-unknown}); refusing to install" >&2
+    exit 1
+  fi
+  if ! gh release verify-asset "$tag" "${work_dir}/${asset}" --repo "$REPO" >&2; then
+    echo "error: release attestation verification failed for ${asset} in ${tag}; refusing to install" >&2
     exit 1
   fi
   echo "verified release attestation for ${asset} (immutable release ${tag})"
