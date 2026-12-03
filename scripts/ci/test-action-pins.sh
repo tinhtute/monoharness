@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # R14/R15: every `uses:` is pinned by full commit SHA with the tag in a trailing
-# comment; actions/checkout is on node24 (v5 or later); every setup-bun step sets
+# comment; actions/checkout is on node24 (v5 or later), upload-artifact on v6+,
+# download-artifact on v7+ (their first node24 majors); every setup-bun step sets
 # the same Bun 1.4.x; Dependabot updates the github-actions ecosystem.
 # Usage: test-action-pins.sh [repo-root]   (default: this repository)
 # A fixture self-test first proves each rejection branch fires (unpinned, flow form,
-# .yaml, node20 checkout, bun-version, setup-bun without version, Dependabot).
+# .yaml, node20 checkout, node20 upload/download-artifact, bun-version, setup-bun without version, Dependabot).
 set -euo pipefail
 shopt -s nullglob
 
@@ -22,6 +23,14 @@ check() {
       if printf '%s\n' "$line" | grep -Eq 'actions/checkout@'; then
         v=$(printf '%s\n' "$line" | sed -E 's/.*# *v([0-9]+).*/\1/')
         [ "$v" -ge 5 ] || { echo "FAIL checkout below node24 (v5+): ${f#"$root"/}"; rc=1; }
+      fi
+      if printf '%s\n' "$line" | grep -Eq 'actions/upload-artifact@'; then
+        v=$(printf '%s\n' "$line" | sed -E 's/.*# *v([0-9]+).*/\1/')
+        [ "$v" -ge 6 ] || { echo "FAIL upload-artifact below node24 (v6+): ${f#"$root"/}"; rc=1; }
+      fi
+      if printf '%s\n' "$line" | grep -Eq 'actions/download-artifact@'; then
+        v=$(printf '%s\n' "$line" | sed -E 's/.*# *v([0-9]+).*/\1/')
+        [ "$v" -ge 7 ] || { echo "FAIL download-artifact below node24 (v7+): ${f#"$root"/}"; rc=1; }
       fi
     done < <(grep -E '^[^#]*(^|[[:space:]{,-])["'"'"']?uses["'"'"']?:' "$f" || true)
     case "$f" in *.yml|*.yaml)
@@ -64,6 +73,10 @@ if [ "$#" -eq 0 ]; then
   T="flow form unpinned";           reject "  - { uses: actions/checkout@v4 }" - github-actions
   T="unpinned in .yaml";            reject "  - uses: actions/cache@v4" - github-actions b.yaml
   T="node20 checkout";              reject "  - uses: actions/checkout@$s # v4.4.0" - github-actions
+  T="node20 upload-artifact";       reject "  - uses: actions/upload-artifact@$s # v4.6.2" - github-actions
+  T="node24 upload-artifact";       accept "  - uses: actions/upload-artifact@$s # v7.0.2" - github-actions
+  T="node20 download-artifact";     reject "  - uses: actions/download-artifact@$s # v6.0.0" - github-actions
+  T="node24 download-artifact";     accept "  - uses: actions/download-artifact@$s # v8.0.2" - github-actions
   T="bun-version 1.3.4";            reject "$good" 1.3.4 github-actions
   T="bun-version floating";         reject "$good" latest github-actions
   T="quoted key unpinned";          reject '  - "uses": actions/checkout@v4' - github-actions
