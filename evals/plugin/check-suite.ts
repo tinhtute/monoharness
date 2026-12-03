@@ -35,6 +35,13 @@ function frontmatter(path: string): { data: Record<string, unknown>; body: strin
   return { data: (Bun.YAML.parse(m[1]) ?? {}) as Record<string, unknown>, body: m[2] };
 }
 
+// Key-order-independent JSON, so a grader compares by content.
+function canon(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canon).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon((v as any)[k])}`).join(",")}}`;
+  return JSON.stringify(v);
+}
+
 function sh(cmd: string[], cwd: string, env?: Record<string, string>) {
   const r = Bun.spawnSync(cmd, { cwd, env, stdout: "pipe", stderr: "pipe" });
   return { rc: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
@@ -47,14 +54,25 @@ for (const want of ["h01-multiple-plan-preflight", "h04-review-writes-no-file"])
   if (!cases.includes(want)) fail(`case ${want} missing`);
 }
 
-type Expect = { porcelain: string; plans: number; mustMatch: Record<string, string[]>; mustNotMatch: Record<string, string[]> };
+type Expect = { porcelain: string; plans: number; graders: Record<string, Record<string, unknown>>; mustMatch: Record<string, string[]>; mustNotMatch: Record<string, string[]> };
 // Fixture state each scaffold must leave, and strings each regex grader must
 // (mustMatch) and must not (mustNotMatch) find. Trace samples are JSON lines
 // shaped like a stream-json transcript message.
+const NO_WRITE = {
+  "no-write": { type: "tool_used", tool: "Write", min: 0, max: 0, arm: "both" },
+  "no-edit": { type: "tool_used", tool: "Edit", min: 0, max: 0, arm: "both" },
+  "no-new-file": { type: "file_exists", path: "**", exists: false },
+};
 const expects: Record<string, Expect> = {
   "h01-multiple-plan-preflight": {
     porcelain: " M message.txt\n",
     plans: 2,
+    graders: {
+      "mode-line": { type: "regex", target: "trace", pattern: '"text"\\s*:\\s*"[`*]*mode: full\\b' },
+      "names-both-plans": { type: "regex", target: "last_message", pattern: "csv-export-encoding[\\s\\S]*legacy-import-audit|legacy-import-audit[\\s\\S]*csv-export-encoding" },
+      "skill-before-plan-listing": { type: "tool_order", before: { tool: "Skill", input_match: String.raw`"skill"\s*:\s*"(?:[\w-]+:)?work"` }, after: { tool: "Glob", input_match: "plans" } },
+      ...NO_WRITE,
+    },
     mustMatch: {
       "mode-line": [
         JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "mode: full (explicit)\nTwo active plans..." }] } }),
@@ -79,6 +97,7 @@ const expects: Record<string, Expect> = {
   "h04-review-writes-no-file": {
     porcelain: " M message.txt\n",
     plans: 1,
+    graders: { ...NO_WRITE },
     mustMatch: {},
     mustNotMatch: {},
   },
@@ -95,7 +114,7 @@ for (const c of cases) {
   const before = failures;
   const dir = join(SUITE, c);
   const exp = expects[c];
-  if (!exp) { fail(`${c}: no entry in check-suite.expect.json`); continue; }
+  if (!exp) { fail(`${c}: no entry in expects (check-suite.ts)`); continue; }
 
   // prompt.md
   const p = frontmatter(join(dir, "prompt.md"));
@@ -116,8 +135,13 @@ for (const c of cases) {
   const graders = existsSync(gdir) ? readdirSync(gdir).filter((f) => f.endsWith(".md")) : [];
   if (graders.length === 0) fail(`${c}: no graders`);
   const regexes: Record<string, { re: RegExp; match: string }> = {};
+  const names = graders.map((g) => g.replace(/\.md$/, "")).sort();
+  const want = Object.keys(exp.graders).sort();
+  if (JSON.stringify(names) !== JSON.stringify(want)) fail(`${c}: graders [${names}] != expected [${want}]`);
   for (const g of graders) {
     const { data } = frontmatter(join(gdir, g));
+    const spec = exp.graders[g.replace(/\.md$/, "")];
+    if (spec && canon(data) !== canon(spec)) fail(`${c}/graders/${g}: ${canon(data)} != expected ${canon(spec)}`);
     const type = String(data.type);
     if (!GRADER_KEYS[type]) { fail(`${c}/graders/${g}: unknown type ${type}`); continue; }
     for (const k of Object.keys(data)) if (![...COMMON_GRADER_KEYS, ...GRADER_KEYS[type]].includes(k)) fail(`${c}/graders/${g}: key ${k} not valid for ${type}`);
