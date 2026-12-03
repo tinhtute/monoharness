@@ -91,6 +91,8 @@ lane: high-risk
 - 2026-12-03T15:13:49Z — attestation — decision — disclosure: on #365 the lead replaced the judge's closing caveat ("this verdict covers the merge only; it does not authorize the tag push", ship.md line 3) with the owner's in-session approval of the tag push (2026-12-03, swarm question "Merge/tag: tui, after green"); check-risk.md lets the lead replace only judge_session, so this was a deviation; the verdict line and every check line are the judge's
 - 2026-12-03T15:13:49Z — pr-gates — decision — side effect of ruleset 28667805: with no bypass actor, direct pushes to master are rejected for everyone, the owner included; plan completion and later Log entries land through a PR
 - 2026-12-03T15:13:49Z — paid-eval — decision — the claude plugin eval exit code was 1 (1 of 2 cases passed its threshold); two invocations ran under the one approval (0 USD, then 1.82 USD); the owner chose publish, but the report is unpublished: --publish-report needs another paid run and fresh approval
+- 2026-12-03T15:37:57Z — attestation — done — T3/T5: #366 merged by the owner at e9f43e4ee56e16248151a3e96a49ae259e4750f4 (2026-12-03T15:36:33Z, owner-reviewed); post-merge live install from master (`scripts/install-zharness.sh` identical to e9f43e4), gh 2.104.0, macOS arm64: `PATH="$d:$PATH" ZHARNESS_INSTALL_DIR="$d" bash scripts/install-zharness.sh` rc 0, "verified release attestation for zharness_darwin_arm64.tar.gz (immutable release cli/v0.40.1)", "zharness version 0.40.1"; the trailing doctor line "error: managed docs drift" lists other local repos and leaves rc 0. Pre-merge on 5eadd4f: pinned `cli/v0.40.0` refused, rc 1 (isImmutable=false)
+- 2026-12-03T15:37:57Z — pr-gates — decision — R2 re-read: on 8263c27 (#364) and 5eadd4f (#366) every required check was green except risk-verdict, and mergeStateStatus was BLOCKED on both; this replaces the earlier confounded reading taken while panel-merge was still running
 
 ## Validation
 
@@ -98,5 +100,5 @@ lane: high-risk
 - active_phase: pr-gates
 - lifecycle_status: in-progress
 - blockers: none
-- open_items: owner reads and labels #364 and #366 (owner-reviewed); post-merge live install (attestation T5); owner MCP probe (mcp-mirror T3) then ADR 0024 accepted; eval report publish needs a new paid run (owner call); independent gates and closes for all four phases; close issue #360 (owner approval)
-- exact_next_action: after the owner labels #366, merge it (merge commit, --match-head-commit) and run the live install untruncated; then merge #364 the same way, then gate each phase with an independent verifier
+- open_items: owner reads and labels #364 (owner-reviewed); owner MCP probe (mcp-mirror T3) then ADR 0024 accepted; eval report publish needs a new paid run (owner call); independent gates and closes for all four phases; close issue #360 (owner approval)
+- exact_next_action: after the owner labels #364, merge it (merge commit, --match-head-commit); then gate each phase with an independent verifier in a follow-up PR
