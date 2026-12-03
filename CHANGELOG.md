@@ -6,10 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.40.0] — 2026-12-03
+
+### Changed
+
+- **Action for consumers:** re-run `bash scripts/install-git-hooks.sh` (existing hooks are kept) to get the new `pre-merge-commit` hook and the Bun hollow-test guard in `pre-push`. A clean `git merge` or `git pull` now runs the plan guards with the merged parents, passed as arguments and never through the environment. The full MERGE exemption stays. A preset `GIT_REFLOG_ACTION` leaves no parents to derive, so the guard fails closed; use `git merge --no-commit`, then `git commit`. (#352)
+- **Action for skill authors:** SKILL.md frontmatter keeps `version` and `tags` under `metadata:`, as quoted strings; `validate-skill.sh` rejects a top-level `version` or `tags`, a non-string metadata value, a list, a quoted or spaced key, and an empty `metadata:` block. `argument-hint`, `model` and `allowed-tools` stay top-level. All 21 harness skills moved. (#349, #354)
+- `zharness uninstall` restores a preexisting `AGENTS.md` byte for byte and drops its backup and state in the same run; a differing original is kept with a warning on every run; empty `.zharness/` directories are pruned, never through a symlinked state directory. `zharness update` leaves an identical `WORKFLOW.md` untouched, `--force` says it rewrote unchanged bytes, and an update refuses a `WORKFLOW.md` behind any symlinked path component. A malformed or conflicting ownership ledger keeps the file, prints `malformed or conflicting ownership` and exits 0. (ee52088, 23b00f5, a284a41, #345)
+- CI pins every action by full SHA with its tag in a trailing comment and one Bun version (1.4.5) in every `setup-bun` step; `actions/upload-artifact` moves to v7.0.2 (node24). `scripts/ci/test-action-pins.sh` (job `action-pins`) enforces both. (#347, #353)
+- `risk-facts.sh` flags the Bun skip forms (`test.skip`, `describe.skip`, `todo` and the like) as test-skip markers. Documentation leftovers from the cutover are fixed, and ADRs 0015, 0018, 0020, 0021 and 0022 carry status notes for the removed Rust paths. (#348, #356)
+- ADR 0023 records why release builds skip Bun bytecode (readable, auditable source) and when to reopen it; a test fails if `cli/scripts/release.ts` passes `--bytecode`. (#346)
+
 ### Added
 
-- Plugin eval suite: .claude-plugin/plugin.json loads the skills in place; evals/plugin ports routing holdouts H01 (partial) and H04; on demand only, capped at --max-cost-usd 5 (R20).
-- install-git-hooks.sh installs a `pre-merge-commit` hook, so a clean `git merge` or `git pull` runs the plan guards with the merged parents, passed as arguments, never through the environment (#286). Re-run `bash scripts/install-git-hooks.sh` to add it; existing hooks are kept.
+- Diff-scoped mutation gate: `scripts/ci/mutation-gate.sh <base> <head>` runs StrykerJS only on the `cli/src` lines a PR changes, in a sandboxed archive copy, and scores (Killed + Timeout) over every mutant on those lines. It runs as the PR-only `mutation-gate` job in `cli-ci.yml`. Fixtures: `bash scripts/ci/test-mutation-gate.sh`. (#355, #357)
+- Plugin eval suite: `.claude-plugin/plugin.json` loads all 22 skills in place; `evals/plugin` ports routing holdouts H01 (partly graded) and H04 with free graders only; `evals/plugin/check-suite.ts` checks it without a model call. `claude plugin eval` runs on demand only, capped at `--max-cost-usd 5`. (#351)
+- Bun hollow-test guard (`scripts/workflow/bun-hollow-tests.ts`): rejects added Bun tests with no real assertion; run by `pre-push` and the `hook-guard` CI job. A CI fixture runs published Rust cli/v0.38.1 state through the TypeScript `update` and `uninstall`. (ee52088, 23b00f5)
+- More post-cutover test coverage for the installer, ownership ledger and plan transactions; tests clean their temporary directories. (#345)
+
+### Fixed
+
+- `session-digest.py` no longer reports a false clean, and an empty session id fails; the retro trigger works in a consumer repo. The risk-verdict gate reads `judge_session: none` in any case, rejects a lone `-` and parses the verdict line in the C locale. `test-agent-models.sh` pins read-only agent membership and denies `MultiEdit` to read-only agents. (#352)
+- `readonly-worktree.sh --remove` asks git for a linked worktree before any `chmod`. `test-rust-migration.sh` matches the checksum line by exact field. (23b00f5)
 
 ## [v0.39.0] — 2026-12-02
 
