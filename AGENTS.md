@@ -32,6 +32,10 @@ bash scripts/ci/test-agent-models.sh
 # [CI] Action pins and Bun version — .github/workflows/cli-ci.yml, job `action-pins`
 bash scripts/ci/test-action-pins.sh
 
+# [CI] Diff-scoped mutation gate for cli/src (PRs only) and its fixtures — .github/workflows/cli-ci.yml, job `mutation-gate`
+# Setup once: (cd cli/mutation && bun install --frozen-lockfile); needs Bun >= 1.4 and Node >= 22.
+bash scripts/ci/test-mutation-gate.sh && bash scripts/ci/mutation-gate.sh origin/master HEAD
+
 # [CI] Release surfaces: README names the package version; on a release cut the CHANGELOG section cites every PR merged since the last tag, or .changelogignore exempts it with a reason — .github/workflows/cli-ci.yml, job `release-guard`
 bash scripts/ci/test-release-guard.sh && bash scripts/ci/release-guard.sh
 

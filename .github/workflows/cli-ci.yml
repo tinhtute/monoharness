@@ -203,3 +203,37 @@ jobs:
           event=push
           [ "${{ github.event_name }}" = "pull_request" ] && event="pr"
           bash scripts/ci/hook-guard.sh "$event"
+
+  mutation-gate:
+    # R10: diff-scoped mutation gate over the changed lines of cli/src (Q8, Q32).
+    # PR-only: the diff base is the PR's base commit. On pull_request the checkout
+    # is the merge ref, so `base.sha...HEAD` is the merge-base diff, i.e. exactly
+    # the lines this PR changes; fetch-depth 0 brings the base commit into the clone.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      # Stryker runs on Node; v7.2.0 runs on node24.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the mutation workspace
+        working-directory: cli/mutation
+        run: bun install --frozen-lockfile
+
+      - name: Gate fixtures
+        run: bash scripts/ci/test-mutation-gate.sh
+
+      - name: Diff-scoped mutation gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci/mutation-gate.sh "$BASE_SHA" HEAD
