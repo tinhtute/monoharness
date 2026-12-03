@@ -24,12 +24,12 @@ Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021 and 0023 b
 | [0012](0012-five-section-plan-and-update-migration.md) | Plans have five sections; `update` migrates one nine-section active plan, Validation bytes unchanged | Accepted; decision 2 amended by [0014](0014-outcome-spec-normal-plans.md) |
 | [0013](0013-installer-follows-directory-symlinks.md) | The installer follows symlinks at directory components; deferred to its own initiative | Accepted |
 | [0014](0014-outcome-spec-normal-plans.md) | A normal plan is its Goal plus one phase that lock writes; `to-plan` is high-risk only | Accepted |
-| [0015](0015-skill-owned-procedures-and-safe-retirement.md) | Skills own procedures; legacy retirement preserves consumer recovery | Accepted decision; candidate implemented, consumer verification pending |
-| [0016](0016-lean-workflow-method-latitude.md) | Revise prompt-level method constraints; keep product and authority boundaries | Accepted decision; candidate pending B/C evaluation |
+| [0015](0015-skill-owned-procedures-and-safe-retirement.md) | Skills own procedures; legacy retirement preserves consumer recovery | Accepted; retirement shipped in v0.28.0 |
+| [0016](0016-lean-workflow-method-latitude.md) | Revise prompt-level method constraints; keep product and authority boundaries | Accepted; candidate text live, evaluation harness removed in `d8ed43e` |
 | [0017](0017-no-project-verification-skill.md) | No project-verification skill; the evidenced gaps are executable and already gated | Accepted |
-| [0018](0018-opt-in-multi-model-review.md) | Multi-model review is an opt-in panel for `full` and high-risk checks | Accepted; policy only, tests pending |
+| [0018](0018-opt-in-multi-model-review.md) | Multi-model review is an opt-in panel for `full` and high-risk checks | Accepted; policy plus a CI-tested panel merge (`scripts/ci/test-panel-merge.py`) |
 | [0019](0019-arena-and-transcript-recall.md) | Implementation arena and transcript recall: defer both, with limits fixed now | Accepted; decision 2 superseded by [0022](0022-recall-replaces-watzup.md) |
-| [0020](0020-orchestrate-and-autopilot.md) | Port orchestrate and autopilot as `mono` playbooks; merges only through Land, owners force-push only their own branch | Accepted; implementation pending |
+| [0020](0020-orchestrate-and-autopilot.md) | Port orchestrate and autopilot as `mono` playbooks; merges only through Land, owners force-push only their own branch | Accepted; implemented in `fb9baaa` |
 | [0021](0021-consumer-verification-generator.md) | A consumer-repo verification generator is in scope; ADR 0017 covers only this repo's gates | Accepted decision; implementation pending (#292) |
 | [0022](0022-recall-replaces-watzup.md) | `recall` replaces `watzup`; transcript and source findings stay unverified leads | Accepted |
 | [0023](0023-typescript-bun-rewrite.md) | Rewrite `zharness` in TypeScript/Bun without changing its installer boundary | Accepted; implemented in PR #340 |

@@ -4,6 +4,8 @@
 
 Accepted 2026-11-13 by the owner, before implementation (see the README exception). Implementation pending in #292.
 
+**Status note, 2026-12-03:** Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). `cli/tests/exercise_recipe.rs` has no TypeScript twin; the exercise recipe now runs from the Exercise section of `AGENTS.md`. This note records state only; the decision is unchanged.
+
 ## Context
 
 ADR 0017 rejected two skills for this repository: one that lists project constraints and one that wraps the existing gate scripts (`docs/decisions/0017-no-project-verification-skill.md`, Decision). Its reason holds for this repository's gates: a skill is prompt text and cannot enforce what a script and a CI job do.

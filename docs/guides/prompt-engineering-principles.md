@@ -127,7 +127,7 @@ Observations as of 2026-10-21, not product policy; recheck against the vendor's 
 - First prompt is never optimal — treat as code: version, test, iterate
 - Define success criteria before writing the prompt
 - Add instructions only when testing shows they're needed
-- Pin model versions in production (e.g., `gpt-4.1-2025-04-14`)
+- Pin model versions in production (e.g., a dated snapshot id such as `<model>-<YYYY-MM-DD>`, not a floating alias)
 - Re-evaluate prompts on model upgrades — behavior shifts between versions
 
 ## Application to Skills & Rules

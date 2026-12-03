@@ -4,6 +4,8 @@
 
 Accepted 2026-11-19 (owner's call). Supersedes decision 2 of [0019](0019-arena-and-transcript-recall.md); its decision 1 (implementation arena) stands.
 
+**Status note, 2026-12-03:** Paths ending in `.rs` name the Rust CLI that the TypeScript/Bun cutover deleted in `ec1246c` (v0.39.0, [0023](0023-typescript-bun-rewrite.md)). The legacy-playbook inventory is `cli/src/installer/retirement.ts`. This note records state only; the decision is unchanged.
+
 ## Context
 
 ADR 0019 decision 2 deferred transcript recall until a `LOST_DECISION` block was recorded, and fixed the limits for a later build: opt-in through a `watzup recall` argument only, the newest 3 sessions, at most 40 output lines, no new skill, no transcript text leaving the machine (`0019-arena-and-transcript-recall.md:25`–`:32`). No `LOST_DECISION` block has been recorded since.
