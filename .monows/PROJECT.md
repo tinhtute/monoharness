@@ -45,4 +45,5 @@
   CI fixture gates live in `scripts/ci/`.
 
 ## What are we working on right now?
-- plan: none active; orchestrator and skill-system follow-up stays in issue #329.
+- plan: `.monows/plans/active/post-cutover-hardening.md` (high-risk, locked
+  2026-12-03); orchestrator and skill-system follow-up stays in issue #329.

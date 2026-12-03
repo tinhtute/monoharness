@@ -1,13 +1,14 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { executeTransaction, TransactionError } from '../../../src/transaction/plan'
+import { removeTempDirs, tempDir } from '../../helpers/tmp'
+
+afterAll(removeTempDirs)
 
 function fixtureRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-transaction-test-'))
+  return tempDir('zharness-transaction-test-')
 }
 
 function sha256(content: string): string {
@@ -43,7 +44,7 @@ describe('transaction filesystem core', () => {
 
   test('rejects symlink traversal before mutation', () => {
     const root = fixtureRoot()
-    const outside = mkdtempSync(join(tmpdir(), 'zharness-transaction-outside-'))
+    const outside = tempDir('zharness-transaction-outside-')
     symlinkSync(outside, join(root, 'link'), 'dir')
     expect(() => executeTransaction(root, [
       { type: 'write', path: 'link/pwned.txt', content: 'bad' },
@@ -114,6 +115,14 @@ describe('transaction filesystem core', () => {
       { type: 'write', path: 'file.txt', content: 'bad' },
     ])).toThrow(/lock is already held/)
     expect(() => readFileSync(join(root, 'file.txt'))).toThrow()
+  })
+
+  test('a successful transaction leaves no empty recovery directory', () => {
+    const root = fixtureRoot()
+    executeTransaction(root, [
+      { type: 'write', path: 'a.txt', content: 'a\n', expectAbsent: true },
+    ])
+    expect(existsSync(join(root, '.zharness', 'recovery'))).toBe(false)
   })
 
   test('rejects duplicate targets in one operation plan', () => {

@@ -53,6 +53,13 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #       `echo` or `printf` (not executed); a `cargo test` proof exits 0 having
 #       passed 0 tests; or the revision under test adds a Rust `#[test]` whose
 #       body is empty. A proof is not required to run a test changed in range.
+#       Bun tests (Q4/Q5/Q18): every range, with or without a Validation
+#       entry, is rejected when it adds a `test()`/`it()` (.only/.skip/.if/
+#       .each forms too, never .todo) whose callback holds no
+#       `expect(x).[not.|resolves.|rejects.]<matcher>(`, `expect.assertions(n>=1)`
+#       or `expect.hasAssertions()`. scripts/workflow/bun-hollow-tests.ts
+#       parses the range's test files with the TypeScript compiler from cli/;
+#       a range with test files but no bun, checker or typescript fails closed.
 #   R8: JUDGE-ID (#214) — a new verdict-bearing entry judged at high-risk (the
 #       effective lane) or in mode full must carry `judge: independent`,
 #       `judge_model:` and `judged_sha:` sub-bullets. With a revision range the
@@ -383,6 +390,49 @@ zharness_hollow_tests() {                  # <base> <head>; ":" = index + branch
       }
       pend = 0
     }' | sort -u
+}
+
+zharness_bun_test_paths() {                # <base> <head>; ":" = index -> changed Bun test files
+  # Bun's discovery patterns: *.test.*, *_test.*, *.spec.*, *_spec.* (js/ts/jsx/tsx).
+  if [ "$2" = ":" ]; then
+    git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR -M "$1" 2>/dev/null
+  else
+    git -c core.quotePath=false diff --name-only --diff-filter=ACMR -M "$1" "$2" 2>/dev/null
+  fi | grep -E '(^|/)[^/]+[._](test|spec)\.[cm]?[jt]sx?$' | grep -vE '(^|/)node_modules/'
+}
+
+zharness_guard_bun_hollow_tests() {        # <base> <head>; ":" = index
+  # R7 for Bun: a property of the range, not of a Validation entry (Q18). A
+  # range that changes no test file returns before bun is needed.
+  local base="$1" head="$2" root scratch out rc checker=scripts/workflow/bun-hollow-tests.ts
+  # A first commit has no HEAD: compare against the empty tree.
+  git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1 || base=$(git hash-object -t tree /dev/null)
+  [ -n "$(zharness_bun_test_paths "$base" "$head")" ] || return 0
+  root=$(git rev-parse --show-toplevel) || return 1
+  scratch=$(mktemp -d)
+  # The checker comes from the revision under test, as the guard core does.
+  if [ "$head" = ":" ]; then
+    git show ":$checker" > "$scratch/check.ts" 2>/dev/null || cp "$root/$checker" "$scratch/check.ts" 2>/dev/null
+  else
+    git show "$head:$checker" > "$scratch/check.ts" 2>/dev/null || cp "$root/$checker" "$scratch/check.ts" 2>/dev/null
+  fi
+  if [ ! -s "$scratch/check.ts" ] || ! command -v bun >/dev/null 2>&1; then
+    rm -rf "$scratch"
+    echo "" >&2
+    echo "❌ R7 HOLLOW-PROOF GUARD FAILED CLOSED: the range changes Bun test files but $checker or bun is missing." >&2
+    return 1
+  fi
+  out=$(cd "$root" && bun "$scratch/check.ts" --range "$base" "$head" 2>&1) && rc=0 || rc=$?
+  rm -rf "$scratch"
+  [ "$rc" -eq 0 ] && return 0
+  echo "" >&2
+  if [ "$rc" -eq 1 ]; then
+    echo "❌ R7 HOLLOW-PROOF GUARD REJECTED: the range adds Bun tests with no real assertion:" >&2
+  else
+    echo "❌ R7 HOLLOW-PROOF GUARD FAILED CLOSED: the Bun test checker could not run (exit $rc):" >&2
+  fi
+  printf '%s\n' "$out" | sed 's/^/     /' >&2
+  return 1
 }
 
 zharness_guard_historical_floor_hashes() {  # <root> <path> <out-file> <floor>
@@ -1029,6 +1079,10 @@ if [ -n "$plans" ]; then
   done <<< "$plans"
 fi
 if ! zharness_guard_staged_secrets "$ROOT"; then
+  guard_failed=1
+fi
+# R7 for Bun tests runs on every commit, plan or no plan (Q18).
+if ! zharness_guard_bun_hollow_tests "$gbase" "$ghead"; then
   guard_failed=1
 fi
 

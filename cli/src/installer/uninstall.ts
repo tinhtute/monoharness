@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, rmdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
 import { agentsBlockOf, agentsSpan, gitignoreWants } from '../projection/documents'
@@ -108,6 +108,21 @@ function dropLines(blob: string, lines: readonly string[]): string {
   return output === '\n' ? '' : output
 }
 
+function pruneEmptyStateDirectories(root: string): void {
+  for (const path of [ORIGINAL_DIR, '.zharness/base', '.zharness/recovery', '.zharness']) {
+    const absolute = join(root, path)
+    try {
+      if (lstatSync(absolute).isDirectory()) rmdirSync(absolute)
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR', 'ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+    }
+  }
+}
+
+function originalDiffers(paths: readonly string[]): string {
+  return `differs from the pre-install original; compare with ${paths.join(', ')} and delete it manually`
+}
+
 function keep(output: string, kept: string[], path: string, reason: string): string {
   output += `KEPT      ${path} (${reason})\n`
   kept.push(`${path} — ${reason}`)
@@ -181,15 +196,24 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   }
 
   const agentsBytes = readIfExists(root, AGENTS_TARGET)
+  const agentsOriginal = readOriginal(root, AGENTS_TARGET)
   if (agentsBytes === undefined) {
-    resolved.add(AGENTS_TARGET)
+    if (agentsOriginal.paths.length === 0) {
+      resolved.add(AGENTS_TARGET)
+    } else {
+      bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'missing file; original recovery retained')
+    }
   } else {
     const agentsText = decodeUtf8(agentsBytes)
     const span = agentsText === undefined ? undefined : agentsSpan(agentsText)
     if (agentsText === undefined) {
       bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'not valid UTF-8; remove the managed block manually')
     } else if (span === undefined) {
-      resolved.add(AGENTS_TARGET)
+      if (agentsOriginal.paths.length === 0 || (agentsOriginal.bytes !== undefined && same(agentsBytes, agentsOriginal.bytes))) {
+        resolved.add(AGENTS_TARGET)
+      } else {
+        bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, originalDiffers(agentsOriginal.paths))
+      }
     } else {
       const currentBlock = agentsBlockOf(agentsText)?.replaceAll('\r\n', '\n')
       const recordedBlockHash = files.get(AGENTS_TARGET)
@@ -197,9 +221,11 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
       if (blockEdited || recordedBlockHash === undefined) {
         bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'managed block edited or unrecorded; remove it manually after review')
       } else {
-      let end = span.end
-      if (end < agentsText.length && agentsText[end] === '\n') end += 1
-      const outside = `${agentsText.slice(0, span.start)}${agentsText.slice(end)}`
+      let before = agentsText.slice(0, span.start)
+      let after = agentsText.slice(span.end)
+      if (after.startsWith('\n')) after = after.slice(1)
+      if (before.endsWith('\n\n')) before = before.slice(0, -1)
+      const outside = `${before}${after}`
       const remainder = outside.trim()
       const generatedOnly = nextLedger.get(KIND_FILE, AGENTS_TARGET) === ORIGIN_CREATED && remainder === AGENTS_CREATED_HEADER
       if (remainder.length === 0 || generatedOnly) {
@@ -208,10 +234,24 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
         removed += 1
         resolved.add(AGENTS_TARGET)
       } else {
-        const unmarked = `${outside.replace(/\n+$/, '')}\n`
-        operations.push({ type: 'write', path: AGENTS_TARGET, content: unmarked, expectedSha256: sha256(agentsBytes) })
-        bodyOutput += `unmarked   ${AGENTS_TARGET} (block removed, surrounding text preserved)\n`
-        kept.push(`${AGENTS_TARGET} — text outside the block preserved`)
+        const unmarked = new TextEncoder().encode(outside)
+        const original = agentsOriginal.bytes
+        const restoresOriginal = original !== undefined && (same(unmarked, original)
+          || (original.at(-1) !== 0x0a && same(unmarked, Buffer.concat([original, Buffer.from('\n')]))))
+        if (restoresOriginal) {
+          operations.push({ type: 'write', path: AGENTS_TARGET, content: original, expectedSha256: sha256(agentsBytes) })
+          bodyOutput += `restored   ${AGENTS_TARGET} (block removed; pre-install original)\n`
+          resolved.add(AGENTS_TARGET)
+        } else {
+          operations.push({ type: 'write', path: AGENTS_TARGET, content: unmarked, expectedSha256: sha256(agentsBytes) })
+          bodyOutput += `unmarked   ${AGENTS_TARGET} (block removed, surrounding text preserved)\n`
+          if (agentsOriginal.paths.length === 0) {
+            kept.push(`${AGENTS_TARGET} — text outside the block preserved`)
+            resolved.add(AGENTS_TARGET)
+          } else {
+            bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, originalDiffers(agentsOriginal.paths))
+          }
+        }
       }
       }
     }
@@ -264,6 +304,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   if (ownershipOperation !== undefined) operations.push(ownershipOperation)
 
   const result = executeTransaction(root, operations)
+  pruneEmptyStateDirectories(root)
   let output = retirement.output + bodyOutput
   const registryWarning = unregister(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`

@@ -1263,6 +1263,138 @@ r7range '#[test]
 fn audit_real_inline() { assert_eq!(crate::f(), 1); }' && ok "R7 a one-line test with a body is accepted" ||
 	bad "R7 a one-line test with a body must be accepted"
 
+# R7 for Bun tests (Q4/Q5/Q18): every staged range that adds a test()/it()
+# with no real assertion is rejected, plan or no plan. The checker parses with
+# the TypeScript compiler from cli/node_modules (symlinked into each fixture);
+# ZHARNESS_TEST_TS_ROOT names another dir holding node_modules/typescript.
+r7repo=$PWD
+r7ts=""
+for c in "${ZHARNESS_TEST_TS_ROOT:-}" "$r7repo/cli" "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/cli"; do
+	[ -n "$c" ] && [ -f "$c/node_modules/typescript/package.json" ] && { r7ts=$c; break; }
+done
+r7bun() { # <new body of tests/a.test.ts, or - to edit only src.ts> [<base body>] [nochecker] -> guard rc; output in $r7bunout
+	local d rc
+	d=$(mktemp -d)
+	r7bunout=$(
+		cd "$d" && gfix "$d" && mkdir -p cli tests scripts/workflow && printf 'node_modules\n' > .gitignore &&
+			ln -s "$r7ts/node_modules" cli/node_modules && printf 'export const x = 1;\n' > src.ts &&
+			{ [ "${3:-}" = nochecker ] || cp "$r7repo/scripts/workflow/bun-hollow-tests.ts" scripts/workflow/; } &&
+			{ [ -z "${2:-}" ] || printf '%s\n' "$2" > tests/a.test.ts; } &&
+			git add -A && git commit -qm base &&
+			if [ "$1" = "-" ]; then printf 'export const x = 2;\n' > src.ts; else printf '%s\n' "$1" > tests/a.test.ts; fi &&
+			git add -A && zharness_guard_bun_hollow_tests HEAD : 2>&1
+	)
+	rc=$?
+	rm -rf "$d"
+	return $rc
+}
+r7bun_rejects() { # <label> <body> [<base>]
+	if r7bun "$2" "${3:-}"; then bad "R7 bun: $1 must be rejected"
+	else printf '%s' "$r7bunout" | grep -q "R7 HOLLOW-PROOF GUARD REJECTED" &&
+		printf '%s' "$r7bunout" | grep -qE 'tests/a\.test\.ts:[0-9]+: .* - (callback holds no|no inline callback)' && ok "R7 bun: $1 is rejected" ||
+		bad "R7 bun: $1 rejected for the wrong reason: $r7bunout"; fi
+}
+r7bun_accepts() { # <label> <body> [<base>]
+	r7bun "$2" "${3:-}" && ok "R7 bun: $1 is accepted" || bad "R7 bun: $1 must be accepted: $r7bunout"
+}
+if ! command -v bun >/dev/null 2>&1 || [ -z "$r7ts" ]; then
+	echo "  SKIP - R7 bun fixtures: bun or node_modules/typescript is missing (cd cli && bun install); the Bun rule is NOT tested here"
+else
+	echo "  info - R7 bun fixtures parse with typescript $(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$r7ts/node_modules/typescript/package.json" | head -1)"
+	BT='import { test, it, expect, describe } from "bun:test";'
+	r7bun_rejects "an empty body" "$BT
+test(\"hollow\", () => {});"
+	r7bun_rejects "a bare expect(x)" "$BT
+test(\"bare\", () => { expect(1); });"
+	r7bun_rejects "a body with no expect" "$BT
+test(\"helper\", async () => { const v = await Promise.resolve(1); check(v); });"
+	r7bun_rejects "an uncalled matcher" "$BT
+test(\"uncalled\", () => { expect(1).toBe; });"
+	r7bun_rejects "expect.assertions(0)" "$BT
+test(\"zero\", () => { expect.assertions(0); });"
+	r7bun_rejects "a callback passed by name" "$BT
+test(\"named\", runCase);"
+	r7bun_rejects "a hollow it()" "$BT
+describe(\"d\", () => { it(\"hollow\", () => {}); });"
+	r7bun_rejects "a hollow test.skip" "$BT
+test.skip(\"s\", () => {});"
+	r7bun_rejects "a hollow test.only" "$BT
+test.only(\"o\", () => {});"
+	r7bun_rejects "a hollow test.each" "$BT
+test.each([1, 2])(\"e %p\", (n) => { void n; });"
+	r7bun_rejects "a hollow test.skip.each" "$BT
+test.skip.each([1])(\"se %p\", () => {});"
+	r7bun_rejects "a hollow test.if" "$BT
+test.if(true)(\"if\", () => {});"
+	r7bun_rejects "a hollow tagged-template test.each" "$BT
+test.each\`
+  a
+  \${1}
+\`(\"tagged \$a\", () => {});"
+	r7bun_accepts ".todo forms are ignored" "$BT
+test.todo(\"later\");
+test.todo(\"later with fn\", () => {});"
+	r7bun_accepts "expect(x).toBe(1)" "$BT
+test(\"real\", () => { expect(1).toBe(1); });"
+	r7bun_accepts "a concise arrow and .not" "$BT
+test(\"concise\", () => expect(1).not.toBe(2));"
+	r7bun_accepts "expect.assertions(1)" "$BT
+test(\"count\", () => { expect.assertions(1); });"
+	r7bun_accepts "expect.hasAssertions()" "$BT
+test(\"has\", () => { expect.hasAssertions(); });"
+	r7bun_accepts "resolves and rejects" "$BT
+test(\"res\", async () => { await expect(Promise.resolve(1)).resolves.toBe(1); });
+it(\"rej\", async () => { await expect(Promise.reject(new Error(\"x\"))).rejects.toThrow(\"x\"); });"
+	r7bun_accepts "an assertion in a nested callback, with .each" "$BT
+test.each([[1]])(\"nested %p\", (n) => { for (const v of [n]) [v].forEach((w) => { expect(w).toEqual(1); }); });"
+	r7bun_accepts "a pre-existing hollow test beside an unrelated edit" "$BT
+test(\"old hollow\", () => {});
+test(\"new real\", () => { expect(2).toBe(2); });" "$BT
+test(\"old hollow\", () => {});"
+	r7bun_rejects "a new hollow test beside a pre-existing one" "$BT
+test(\"old hollow\", () => {});
+test(\"new hollow\", () => {});" "$BT
+test(\"old hollow\", () => {});"
+	# A committed range (pre-push / CI shape): <base> <sha> instead of the index.
+	r7c=$(mktemp -d)
+	r7cout=$(
+		cd "$r7c" && gfix "$r7c" && mkdir -p cli tests scripts/workflow && printf 'node_modules\n' > .gitignore &&
+			ln -s "$r7ts/node_modules" cli/node_modules && cp "$r7repo/scripts/workflow/bun-hollow-tests.ts" scripts/workflow/ &&
+			git add -A && git commit -qm base && printf '%s\n' "$BT" 'it("hollow", () => {});' > tests/b_spec.tsx &&
+			git add -A && git commit -qm hollow && zharness_guard_bun_hollow_tests HEAD~1 HEAD 2>&1
+	) && bad "R7 bun: a committed range adding a hollow test must be rejected" ||
+		{ printf '%s' "$r7cout" | grep -q "tests/b_spec.tsx:2: " && ok "R7 bun: a committed range adding a hollow test is rejected" ||
+			bad "R7 bun: committed range rejected for the wrong reason: $r7cout"; }
+	rm -rf "$r7c"
+	r7bun - && ok "R7 bun: a range that adds no test is unaffected" ||
+		bad "R7 bun: a range that adds no test must pass: $r7bunout"
+	if r7bun "$BT
+test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range without the checker must fail closed"
+	else printf '%s' "$r7bunout" | grep -q "FAILED CLOSED" && ok "R7 bun: a test range without the checker fails closed" ||
+		bad "R7 bun: missing checker rejected for the wrong reason: $r7bunout"; fi
+	# End to end: the installed pre-commit hook rejects a hollow test with no plan in the commit.
+	bh=$(mktemp -d)
+	gfix "$bh"
+	git -C "$bh" config core.hooksPath "$bh/.git/hooks"
+	mkdir -p "$bh/scripts/workflow" "$bh/cli" "$bh/tests"
+	cp scripts/install-git-hooks.sh "$bh/scripts/"
+	cp scripts/workflow/bun-hollow-tests.ts "$bh/scripts/workflow/"
+	ln -s "$r7ts/node_modules" "$bh/cli/node_modules"
+	printf 'node_modules\n' > "$bh/.gitignore"
+	( cd "$bh" && bash scripts/install-git-hooks.sh && git add -A && git commit -qm "chore: seed" ) >/dev/null 2>&1
+	printf '%s\n' "$BT" 'test("hollow", () => {});' > "$bh/tests/a.test.ts"
+	bh_out=$( cd "$bh" && git add -A && git commit -qm "test: hollow" 2>&1 ) &&
+		bad "R7 bun: the pre-commit hook must reject a hollow test with no plan" ||
+		{ printf '%s' "$bh_out" | grep -q "R7 HOLLOW-PROOF GUARD REJECTED" &&
+			ok "R7 bun: the pre-commit hook rejects a hollow test with no plan" ||
+			bad "R7 bun: pre-commit rejected for the wrong reason: $bh_out"; }
+	printf '%s\n' "$BT" 'test("real", () => { expect(1).toBe(1); });' > "$bh/tests/a.test.ts"
+	( cd "$bh" && git add -A && git commit -qm "test: real" ) >/dev/null 2>&1 &&
+		ok "R7 bun: the pre-commit hook accepts a real test" ||
+		bad "R7 bun: the pre-commit hook must accept a real test"
+	rm -rf "$bh"
+fi
+
 # R8 JUDGE-ID (issue #214): a high-risk or full verdict names its judge model
 # from the base revision's models.json `judges` and the commit it judged, which
 # must lie in the range. Without a range only presence and shape are checked.

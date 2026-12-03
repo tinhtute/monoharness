@@ -1,18 +1,20 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { removeTempDirs, tempDir } from '../../helpers/tmp'
+
+afterAll(removeTempDirs)
 
 const repoRoot = resolve(import.meta.dir, '..', '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
 
 function fixtureRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-uninstall-test-'))
+  return tempDir('zharness-ts-uninstall-test-')
 }
 
 function configHome(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-config-'))
+  return tempDir('zharness-ts-config-')
 }
 
 function run(args: string[], config = configHome()) {
@@ -135,5 +137,68 @@ describe('uninstall', () => {
     const result = uninstall(root, config)
     expect(result.status).toBe(0)
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('keep/\n/.zharness/\n')
+  })
+
+  test('one uninstall restores a byte-equal preexisting AGENTS.md and drops its backup and state', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'AGENTS.md'), '# Mine\n\ntext\n')
+    const config = install(root)
+    expect(existsSync(join(root, '.zharness/base/original/AGENTS.md.orig'))).toBe(true)
+    const result = uninstall(root, config)
+    expect(result.status).toBe(0)
+    expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe('# Mine\n\ntext\n')
+    expect(existsSync(join(root, '.zharness'))).toBe(false)
+    expect(result.stdout).not.toContain('KEPT')
+  })
+
+  test('keeps the AGENTS.md backup and warns on every run when the unmarked text differs', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'AGENTS.md'), '# Mine\n\ntext\n')
+    const config = install(root)
+    writeFileSync(join(root, 'AGENTS.md'), `${readFileSync(join(root, 'AGENTS.md'), 'utf8')}\nconsumer prose\n`)
+    const backup = join(root, '.zharness/base/original/AGENTS.md.orig')
+    for (const _run of [1, 2]) {
+      const result = uninstall(root, config)
+      expect(result.status).toBe(0)
+      expect(result.stdout).toContain('.zharness/base/original/AGENTS.md.orig')
+      expect(result.stdout).toContain('differs from the pre-install original')
+      expect(readFileSync(backup, 'utf8')).toBe('# Mine\n\ntext\n')
+    }
+  })
+
+  test('removing the block leaves no extra blank line before text that follows it', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'AGENTS.md'), '# Mine\n\ntext\n')
+    const config = install(root)
+    writeFileSync(join(root, 'AGENTS.md'), `${readFileSync(join(root, 'AGENTS.md'), 'utf8')}\nconsumer prose\n`)
+    expect(uninstall(root, config).status).toBe(0)
+    expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe('# Mine\n\ntext\n\nconsumer prose\n')
+  })
+
+  test('keeps the missing final newline of a preexisting AGENTS.md', () => {
+    const root = fixtureRoot()
+    writeFileSync(join(root, 'AGENTS.md'), '# Mine\n\ntext')
+    const config = install(root)
+    const result = uninstall(root, config)
+    expect(result.status).toBe(0)
+    expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe('# Mine\n\ntext')
+    expect(existsSync(join(root, '.zharness'))).toBe(false)
+  })
+
+  test('prunes the empty state directories it leaves', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    expect(uninstall(root, config).status).toBe(0)
+    expect(existsSync(join(root, '.zharness'))).toBe(false)
+  })
+
+  test('never prunes a state directory that still holds other files', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    writeFileSync(join(root, '.zharness/base/mine.txt'), 'keep\n')
+    expect(uninstall(root, config).status).toBe(0)
+    expect(readFileSync(join(root, '.zharness/base/mine.txt'), 'utf8')).toBe('keep\n')
+    expect(existsSync(join(root, '.zharness/base/original'))).toBe(false)
+    expect(existsSync(join(root, '.zharness/recovery'))).toBe(false)
   })
 })
