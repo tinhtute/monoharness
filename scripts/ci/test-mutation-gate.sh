@@ -53,6 +53,18 @@ g checkout -q base
 printf 'doc only\n' >"$repo/docs/readme.md"
 g commit -q -am docs-only
 g tag docs-only
+# One branch per awkward path, each off base: a space, a non-ASCII name (core.quotePath would
+# quote it), and names Stryker's --mutate list cannot carry (a comma, a glob bracket).
+path_case() { # <tag> <path under cli/src>
+	g checkout -q base
+	printf 'export const p = 1\nexport const q = 2\n' >"$repo/cli/src/$2"
+	g add -A && g commit -q -m "$1"
+	g tag "$1"
+}
+path_case spaced 'with space.ts'
+path_case unicode 'thử.ts'
+path_case comma 'a,b.ts'
+path_case bracket 'x[1].ts'
 g checkout -q head
 
 # <report fixture or empty> <stub exit> [base] [head]
@@ -85,7 +97,14 @@ expect "runner exits 0 but writes no report -> fail" 1
 has "no report: reason" "runner failure: no readable report"
 gate_run "$fx/errors-only.json" 0
 expect "only errored mutants -> fail" 1
-has "errors only: reason" "no mutant gave a valid result"
+has "errors only: scored as undetected" "diff mutation score 0.00% (0 of 2 detected) is below 60%"
+gate_run "$fx/ignored.json" 0
+expect "1 Killed + 5 Ignored -> fail (Ignored counts as undetected)" 1
+has "ignored: scored as undetected" "diff mutation score 16.67% (1 of 6 detected) is below 60%"
+has "ignored: mutant listed" "Ignored: cli/src/a.ts:3:3 ConditionalExpression"
+gate_run "$fx/runtime-error.json" 0
+expect "1 Killed + 5 RuntimeError -> fail (RuntimeError counts as undetected)" 1
+has "runtime error: scored as undetected" "diff mutation score 16.67% (1 of 6 detected) is below 60%"
 gate_run "$fx/unknown-status.json" 0
 expect "unknown mutant status -> fail" 1
 has "unknown status: reason" 'unknown mutant status "Pending"'
@@ -97,6 +116,29 @@ echo "diff scoping"
 gate_run "$fx/killed.json" 0
 logged "only changed and added cli/src lines, no deletion, no .d.ts, nothing outside cli/src" \
 	"args=run $here/cli/mutation/stryker.config.mjs --mutate cli/src/a.ts:2-4,cli/src/sub/b.ts:5-5"
+g config diff.noprefix true
+gate_run "$fx/killed.json" 0
+g config --unset diff.noprefix
+expect "diff.noprefix=true -> still scoped" 0
+logged "diff.noprefix=true: same ranges" \
+	"args=run $here/cli/mutation/stryker.config.mjs --mutate cli/src/a.ts:2-4,cli/src/sub/b.ts:5-5"
+g checkout -q spaced
+gate_run "$fx/killed.json" 0 base spaced
+expect "path with a space -> scoped and run" 0
+logged "path with a space: range passed" "args=run $here/cli/mutation/stryker.config.mjs --mutate cli/src/with space.ts:1-2"
+g checkout -q unicode
+gate_run "$fx/killed.json" 0 base unicode
+expect "non-ASCII path -> scoped and run" 0
+logged "non-ASCII path: range passed" "args=run $here/cli/mutation/stryker.config.mjs --mutate cli/src/thử.ts:1-2"
+g checkout -q comma
+gate_run "$fx/killed.json" 0 base comma
+expect "path with a comma -> fail closed" 1
+has "comma: reason" "cannot pass cli/src/a,b.ts to Stryker"
+if [ -s "$tmp/stub.log" ]; then bad "comma: Stryker was run"; else ok "comma: Stryker not run"; fi
+g checkout -q bracket
+gate_run "$fx/killed.json" 0 base bracket
+expect "path with a glob character -> fail closed" 1
+has "bracket: reason" "cannot pass cli/src/x[1].ts to Stryker"
 g checkout -q docs-only
 gate_run "$fx/survived.json" 0 base docs-only
 expect "no cli/src change -> pass without running Stryker" 0

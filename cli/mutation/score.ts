@@ -1,10 +1,11 @@
 // Scores a Stryker JSON report for the diff-scoped mutation gate (plan R10, Q32).
 // Usage: bun cli/mutation/score.ts <report.json> <threshold-percent>
-// Exit 0: pass. Exit 1: score below the threshold, or no mutant gave a valid result.
+// Exit 0: pass. Exit 1: score below the threshold.
 // Exit 2: the report is missing, unreadable or has a status this gate does not know.
-// Detected: Killed, Timeout. Undetected: Survived, NoCoverage (a no-coverage mutant counts as
-// survived). CompileError and RuntimeError are left out of the score, like Stryker's own score;
-// Ignored is left out too.
+// Every mutant on the changed lines counts. Detected: Killed, Timeout. Undetected: Survived,
+// NoCoverage, Ignored, CompileError, RuntimeError (Q32: a no-coverage mutant counts as survived;
+// coordinator 2026-12-03: an ignored or errored mutant on a changed line counts against the score,
+// so a `// Stryker disable` comment cannot lift it).
 import { readFileSync } from 'node:fs';
 
 type Mutant = {
@@ -16,9 +17,7 @@ type Mutant = {
 type Report = { files?: Record<string, { mutants?: Mutant[] }> };
 
 const DETECTED = new Set(['Killed', 'Timeout']);
-const UNDETECTED = new Set(['Survived', 'NoCoverage']);
-const INVALID = new Set(['CompileError', 'RuntimeError']);
-const IGNORED = new Set(['Ignored']);
+const UNDETECTED = new Set(['Survived', 'NoCoverage', 'Ignored', 'CompileError', 'RuntimeError']);
 
 function fail(code: number, message: string): never {
   console.log(message);
@@ -45,7 +44,7 @@ const undetected: string[] = [];
 for (const [path, entry] of Object.entries(report.files).sort(([a], [b]) => a.localeCompare(b))) {
   for (const mutant of entry.mutants ?? []) {
     const status = mutant.status;
-    if (!DETECTED.has(status) && !UNDETECTED.has(status) && !INVALID.has(status) && !IGNORED.has(status)) {
+    if (!DETECTED.has(status) && !UNDETECTED.has(status)) {
       fail(2, `mutation gate: FAIL: runner failure: unknown mutant status "${status}" in ${path}`);
     }
     counts[status] = (counts[status] ?? 0) + 1;
@@ -60,19 +59,14 @@ for (const [path, entry] of Object.entries(report.files).sort(([a], [b]) => a.lo
 const sum = (names: Set<string>) => [...names].reduce((total, name) => total + (counts[name] ?? 0), 0);
 const detected = sum(DETECTED);
 const missed = sum(UNDETECTED);
-const invalid = sum(INVALID);
-const ignored = sum(IGNORED);
 const valid = detected + missed;
-const summary = [...DETECTED, ...UNDETECTED, ...INVALID, ...IGNORED].map((name) => `${name} ${counts[name] ?? 0}`).join(', ');
+const summary = [...DETECTED, ...UNDETECTED].map((name) => `${name} ${counts[name] ?? 0}`).join(', ');
 console.log(`mutation gate: ${summary}`);
 for (const line of undetected) console.log(line);
 
-if (valid + invalid + ignored === 0) {
+if (valid === 0) {
   console.log('mutation gate: PASS: no mutant in the changed lines');
   process.exit(0);
-}
-if (valid === 0) {
-  fail(1, `mutation gate: FAIL: no mutant gave a valid result (${invalid} errored, ${ignored} ignored)`);
 }
 const score = (detected / valid) * 100;
 const shown = score.toFixed(2);
