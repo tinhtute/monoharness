@@ -194,6 +194,7 @@ else
   bad_meta=$(printf '%s\n' "$fm_lines" | awk '
     function bad(t) { printf "%s ", t; n++ }
     /^metadata:/ { m=1; seen=1; v=$0; sub(/^metadata:[ \t]*/,"",v); if (v != "" && v !~ /^#/) bad("metadata(inline)"); next }
+    m && /^#/ { next }
     m && /^[^ \t]/ { m=0 }
     m && /^[ \t]*(#.*)?$/ { next }
     m {
