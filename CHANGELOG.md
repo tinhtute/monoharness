@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `install-zharness.sh` verifies the release attestation again, now that releases are immutable from cli/v0.40.1: the checksums.txt check stays, and with gh 2.76.0 or newer the installer also requires `gh release verify-asset` and an immutable release, refusing a mutable one, including an explicitly pinned tag up to v0.40.0. An older gh warns and falls back to the checksum unless `ZHARNESS_REQUIRE_ATTESTATION=1`. The installer fixtures pass on macOS, where `sha256sum` sits outside the PATH that S5 and S6 pin. (re-applies #350, reverted in #362)
+
 ## [v0.40.1] — 2026-12-03
 
 ### Changed
