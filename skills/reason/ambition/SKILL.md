@@ -1,9 +1,10 @@
 ---
 name: ambition
-version: "1.0.0"
 description: "Rewrite a task so it is done to a field-leading standard through one lens (depth, altitude, range), then lint the rewrite for raw material, instruments, a refutable assumption and an outside judge. Use for 'be ambitious', 'make this deeper', 'what would an expert do'."
 argument-hint: "[depth|altitude|range] [task or prompt]"
 compatibility: Designed for Claude Code
+metadata:
+  version: "1.0.0"
 ---
 
 # Ambition: Same Goal, Higher Bar

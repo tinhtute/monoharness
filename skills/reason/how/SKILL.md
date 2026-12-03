@@ -1,10 +1,11 @@
 ---
 name: how
-version: "1.0.0"
 model: opus
 description: "Explain how a subsystem works or where code belongs: trace the flow, map the files, cite file:line. Use for \"how does X work\", walkthroughs before a change, layering questions. Read-only."
 argument-hint: "[question about a subsystem, a flow, or where something should live]"
 compatibility: Designed for Claude Code
+metadata:
+  version: "1.0.0"
 ---
 
 # How: Explain a Subsystem

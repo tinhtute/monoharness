@@ -1,10 +1,11 @@
 ---
 name: think
-version: "1.1.0"
 model: opus
 description: "Reason hard before building: attack premises, run named thinking lenses, compare real alternatives, give one verdict. Use for design choices, is-it-worth-it, triaging asks. Not for bugs."
 argument-hint: "[decide|evaluate|triage|twice|lens <name>] [question, idea, @file refs]"
 compatibility: Designed for Claude Code
+metadata:
+  version: "1.1.0"
 ---
 
 # Think: Reason Before You Build

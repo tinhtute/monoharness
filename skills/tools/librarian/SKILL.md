@@ -1,14 +1,13 @@
 ---
 name: librarian
-version: "1.1.0"
 model: haiku
 description: GitHub code research via gh CLI, no cloning. Use to investigate external repos, find where a symbol is defined, or gather cited evidence and usage examples from GitHub.
 allowed-tools: "Read Bash"
 argument-hint: "[owner/repo or search query]"
-tags: [github, research, evidence, gh-cli]
 compatibility: Designed for Claude Code
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
+  tags: "github, research, evidence, gh-cli"
 ---
 
 Lead with evidence and exact file locations.

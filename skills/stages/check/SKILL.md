@@ -1,11 +1,12 @@
 ---
 name: check
-version: "1.8.1"
 description: "Pre-commit and pre-merge gate. Runs tests, lint, build, then reviews security, performance, architecture, and code quality. Acts as the phase gate after `/work`."
 allowed-tools: "Read Grep Glob Bash"
 argument-hint: "[auto|gate|full|bounded]"
-tags: [check, review, quality, security, gate]
 compatibility: Designed for Claude Code
+metadata:
+  version: "1.8.1"
+  tags: "check, review, quality, security, gate"
 ---
 
 Lead with the verdict; give evidence for each blocker.
