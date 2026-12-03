@@ -348,6 +348,11 @@ export function executeTransaction(root: string, operations: readonly Operation[
     })
 
     rmSync(recoveryDir, { recursive: true, force: true })
+    try {
+      rmdirSync(dirname(recoveryDir))
+    } catch {
+      // Other recovery evidence remains; keep the directory.
+    }
     return { transactionId, operationsApplied: operations.length }
   } catch (error) {
     const rollbackFailures = mutationsStarted ? restoreBackups(backups) : []

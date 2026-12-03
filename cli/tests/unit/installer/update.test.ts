@@ -1,20 +1,22 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
+import { removeTempDirs, tempDir } from '../../helpers/tmp'
+
+afterAll(removeTempDirs)
 
 const repoRoot = resolve(import.meta.dir, '..', '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
 
 function fixtureRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-update-test-'))
+  return tempDir('zharness-ts-update-test-')
 }
 
 function configHome(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-config-'))
+  return tempDir('zharness-ts-config-')
 }
 
 function run(args: string[], config = configHome()) {
@@ -76,6 +78,23 @@ describe('update and check', () => {
     const update = run(['update', '--root', root])
     expect(update.status).toBe(0)
     expect(readFileSync(workflow, 'utf8')).not.toBe('edited\n')
+  })
+
+  test('update leaves an identical workflow untouched and force says it rewrote it', () => {
+    const root = fixtureRoot()
+    const config = install(root)
+    const path = join(root, '.monows/WORKFLOW.md')
+    const before = statSync(path)
+    const result = run(['update', '--root', root], config)
+    expect(result.status).toBe(0)
+    expect(result.stdout).not.toContain('refreshed')
+    const after = statSync(path)
+    expect(after.ino).toBe(before.ino)
+    expect(after.mtimeMs).toBe(before.mtimeMs)
+    const forced = run(['update', '--root', root, '--force'], config)
+    expect(forced.status).toBe(0)
+    expect(forced.stdout).toContain('rewritten      .monows/WORKFLOW.md (--force; bytes unchanged)')
+    expect(statSync(path).ino).not.toBe(before.ino)
   })
 
   test('update never overwrites project-owned PROJECT.md', () => {

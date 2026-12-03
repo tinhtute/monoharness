@@ -54,6 +54,15 @@ else
     t=$(mktemp) && echo ok > "$t" && : > "$BUILD_OUTPUT_DIR/build" && git status --porcelain >/dev/null ) 2>/dev/null; then
     echo "a gate cannot write its scratch next to the read-only worktree"; fail=1
   fi
+  # The removal step the verifier names leaves no verify-ro.* directory or worktree entry.
+  grep -q 'readonly-worktree.sh --remove' "$root/agents/verifier.md" || { echo "verifier.md does not name the worktree removal step"; fail=1; }
+  ( cd "$fx/r" && bash "$root/scripts/workflow/readonly-worktree.sh" --remove "$ro" ) || { echo "read-only worktree removal failed"; fail=1; }
+  if compgen -G "$fx/verify-ro.*" >/dev/null || git -C "$fx/r" worktree list --porcelain | grep -q 'verify-ro\.'; then
+    echo "read-only worktree removal left state behind"; fail=1
+  fi
+  if bash "$root/scripts/workflow/readonly-worktree.sh" --remove "$fx/r" 2>/dev/null; then
+    echo "removal accepted a path readonly-worktree.sh did not create"; fail=1
+  fi
 fi
 # judges: models allowed to sign a low-risk verdict (scripts/ci/risk-verdict.sh).
 jq -e '.judges | length > 0' "$policy" >/dev/null || { echo "models.json: judges is empty"; fail=1; }

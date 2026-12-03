@@ -114,9 +114,16 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   const files = new Map(retirement.baseFiles)
   const planned: Array<[string, string]> = []
 
-  operations.push(stateWrite(WORKFLOW_TARGET, embeddedWorkflow, root))
+  const workflowBytes = readIfExists(root, WORKFLOW_TARGET)
+  const workflowCurrent = workflowBytes !== undefined && Buffer.compare(Buffer.from(workflowBytes), Buffer.from(bytes(embeddedWorkflow))) === 0
+  if (!workflowCurrent) {
+    operations.push(stateWrite(WORKFLOW_TARGET, embeddedWorkflow, root))
+    planned.push([WORKFLOW_TARGET, 'refreshed'])
+  } else if (force) {
+    operations.push(stateWrite(WORKFLOW_TARGET, embeddedWorkflow, root))
+    planned.push([`${WORKFLOW_TARGET} (--force; bytes unchanged)`, 'rewritten'])
+  }
   files.set(WORKFLOW_TARGET, sha256(bytes(embeddedWorkflow)))
-  planned.push([WORKFLOW_TARGET, 'refreshed'])
 
   const projectMoved = layout.moves.some(([, newPath]) => newPath === PROJECT_TARGET)
   if (!existsSync(join(root, PROJECT_TARGET)) && !projectMoved) {

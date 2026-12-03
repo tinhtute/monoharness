@@ -1,18 +1,20 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { removeTempDirs, tempDir } from '../../helpers/tmp'
+
+afterAll(removeTempDirs)
 
 const repoRoot = resolve(import.meta.dir, '..', '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
 
 function fixtureRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-install-test-'))
+  return tempDir('zharness-ts-install-test-')
 }
 
 function runInstall(root: string) {
-  const configHome = mkdtempSync(join(tmpdir(), 'zharness-ts-config-'))
+  const configHome = tempDir('zharness-ts-config-')
   return spawnSync(process.execPath, [cli, 'install', '--root', root], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: configHome } })
 }
 

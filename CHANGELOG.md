@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `zharness update` handles legacy `docs/WORKFLOW.md` layouts fail-closed: greenfield bootstrap instructions no longer send legacy repositories through a fresh install, unrecorded workflow bytes are never deleted, and recovery text tells the owner to move them aside rather than into the managed `.monows/WORKFLOW.md` path. (#342)
 - Repository documentation is restructured into current architecture and guides, durable decisions, research, and point-in-time audits. The public site, CLI contract, project identity, and migration guidance now describe the TypeScript/Bun v0.39.x / `.monows/` shape instead of the removed Rust implementation. (#342)
 - `plan-step` gains a Bun TypeScript implementation for plan transitions. (#327)
+- **Size regression (known):** the Bun-compiled binary embeds the Bun runtime, so release assets grow about 100×. Published cli/v0.38.1 → cli/v0.39.0 sizes in bytes: linux_amd64 binary 828,112 → 103,788,241 (×125) and tarball 408,610 → 39,302,938; darwin_arm64 binary 588,224 → 59,934,416 (×102) and tarball 309,247 → 22,150,277; linux_arm64 tarball 387,047 → 37,862,360. The Rust size gate (stripped linux musl binary ≤ 1,850,000 bytes) was removed with the cutover; ADR 0023 accepts the cost.
 - Plan-state reads batch shell work through Code Mode on Claude Code and Pi. (#328)
 
 ### Added

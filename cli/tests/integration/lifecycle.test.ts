@@ -1,18 +1,20 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { removeTempDirs, tempDir } from '../helpers/tmp'
+
+afterAll(removeTempDirs)
 
 const repoRoot = resolve(import.meta.dir, '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
 
 function fixtureRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-lifecycle-'))
+  return tempDir('zharness-ts-lifecycle-')
 }
 
 function configHome(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ts-config-'))
+  return tempDir('zharness-ts-config-')
 }
 
 function run(args: string[], config: string) {
@@ -54,6 +56,22 @@ describe('install update uninstall lifecycle fixtures', () => {
     expect(run(['uninstall', '--root', root], config).status).toBe(0)
 
     const status = git(root, ['status', '--porcelain'])
+    expect(status.status).toBe(0)
+    expect(status.stdout).toBe('')
+  })
+
+  test('brownfield AGENTS.md: one uninstall leaves the git worktree clean', () => {
+    const root = fixtureRoot()
+    const config = configHome()
+    expect(git(root, ['init', '-q']).status).toBe(0)
+    writeFileSync(join(root, 'AGENTS.md'), '# Mine\n\ntext\n')
+    expect(git(root, ['add', 'AGENTS.md']).status).toBe(0)
+    expect(git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'base']).status).toBe(0)
+
+    install(root, config)
+    expect(run(['uninstall', '--root', root], config).status).toBe(0)
+
+    const status = git(root, ['status', '--porcelain', '--ignored', '--untracked-files=all'])
     expect(status.status).toBe(0)
     expect(status.stdout).toBe('')
   })

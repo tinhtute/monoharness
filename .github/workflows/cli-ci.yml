@@ -7,6 +7,7 @@ on:
       - "cli/**"
       - "scripts/ci/test-zharness-ts.sh"
       - "scripts/ci/test-zharness-ts-release.sh"
+      - "scripts/ci/test-rust-migration.sh"
       - ".monows/plans/**"
       - "skills/stages/**"
       - ".monows/WORKFLOW.md"
@@ -61,6 +62,26 @@ jobs:
 
       - name: Build and smoke release binaries
         run: bash scripts/ci/test-zharness-ts-release.sh
+
+  rust-migration:
+    # R5: state written by the published Rust cli/v0.38.1 release survives the
+    # TypeScript update and uninstall with a clean worktree.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Install CLI dependencies
+        run: bun install --frozen-lockfile
+        working-directory: cli
+
+      - name: Rust 0.38.1 state through TS update and uninstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/test-rust-migration.sh
 
   release-guard:
     # README and, on a release cut, CHANGELOG follow cli/package.json.

@@ -1,13 +1,15 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadOwnershipWithLegacySeed, ORIGIN_CREATED, ORIGIN_PREEXISTING, ORIGIN_UNKNOWN, OwnershipLedger, KIND_FILE, KIND_GITIGNORE } from '../../../src/installer/ownership'
 import { OWNERSHIP_FILE, originalFileNames, ORIGINAL_DIR, safePath } from '../../../src/installer/paths'
+import { removeTempDirs, tempDir } from '../../helpers/tmp'
+
+afterAll(removeTempDirs)
 
 function root(): string {
-  return mkdtempSync(join(tmpdir(), 'zharness-ownership-test-'))
+  return tempDir('zharness-ownership-test-')
 }
 
 function sha(content: string): string {
