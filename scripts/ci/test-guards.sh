@@ -1666,6 +1666,22 @@ pmc_merge two two merge --no-edit origin/master
 	[ "$(git -C "$pmc/w" rev-parse HEAD)" = "$pmc_before" ] &&
 	ok "PMC a clean merge that leaves two active plans is rejected by R5" ||
 	bad "PMC a merge leaving two active plans must be rejected: rc=$(cat "$pmc/two.rc") $(tail -3 "$pmc/two.out")"
+# ENV-PARENTS: the parents never come from the environment. A plain commit that
+# adds an entry, with ZHARNESS_MERGE_PARENTS naming a dangling commit-tree commit
+# whose plan already holds that entry, is still rejected as a new entry.
+pmc_before=$(git -C "$pmc/w" rev-parse feat)
+(
+	cd "$pmc/w" && git reset -q --hard && git checkout -q feat && j=$(git rev-parse origin/master~1) &&
+		{ printf '\n'; r8m_entry 2026-11-10T00:00Z "$j" 'test -f m.txt'; } >> .monows/plans/active/p.md &&
+		git add -A && d=$(git commit-tree -p HEAD -m forged "$(git write-tree)") &&
+		ZHARNESS_MERGE_PARENTS="$d" && export ZHARNESS_MERGE_PARENTS &&
+		git commit -qm "chore: plain"
+) > "$pmc/envp.out" 2>&1
+pmc_rc=$?
+[ "$pmc_rc" != 0 ] && grep -q 'Plan guards rejected this commit' "$pmc/envp.out" &&
+	[ "$(git -C "$pmc/w" rev-parse HEAD)" = "$pmc_before" ] &&
+	ok "ENV-PARENTS an exported ZHARNESS_MERGE_PARENTS does not exempt a plain commit's new entry" ||
+	bad "ENV-PARENTS a plain commit must be rejected whatever ZHARNESS_MERGE_PARENTS holds: rc=$pmc_rc $(tail -6 "$pmc/envp.out")"
 rm -rf "$pmc"
 
 # R8 MERGE c: the exemption is per entry. A new entry written into the merge,
