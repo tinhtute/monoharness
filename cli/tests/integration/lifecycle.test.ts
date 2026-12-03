@@ -153,7 +153,7 @@ function snapshotTree(dir: string): Map<string, string> {
     } else if (stat.isSymbolicLink()) {
       entries.set(label, `link ${readlinkSync(path)} ${stat.mtimeMs}`)
     } else {
-      entries.set(label, `file ${stat.mode} ${stat.mtimeMs} ${readFileSync(path).toString('base64')}`)
+      entries.set(label, `file ${stat.mode} ${stat.ino} ${stat.mtimeMs} ${readFileSync(path).toString('base64')}`)
     }
   }
   walk(dir, '.')
