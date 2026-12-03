@@ -30,10 +30,18 @@ for a in $listed; do
   [ -z "$adv" ] || jq -e --arg m "$adv" '.available|index($m)' "$policy" >/dev/null || { echo "$a: advisor '$adv' not in available"; fail=1; }
   [ -z "$adv" ] || grep -q "\`$adv\` advisor" "$f" || { echo "$a: policy advisor '$adv' not named in the agent body"; fail=1; }
   grep -q '^maxTurns: [0-9]' "$f" || { echo "$a: missing maxTurns"; fail=1; }
+  tools=$(awk '/^---$/{n++;next} n==1 && /^tools:/{sub(/^tools:[[:space:]]*/,"");print}' "$f")
+  desc=$(awk '/^---$/{n++;next} n==1 && /^description:/{print}' "$f")
+  edits=0
+  case ", $tools," in *", Edit,"*|*", MultiEdit,"*|*", Write,"*|*", NotebookEdit,"*) edits=1 ;; esac
   if jq -e --arg a "$a" '.readOnly|index($a)' "$policy" >/dev/null; then
-    tools=$(awk '/^---$/{n++;next} n==1 && /^tools:/{sub(/^tools:[[:space:]]*/,"");print}' "$f")
     [ -n "$tools" ] || { echo "$a: read-only agent has no tools allowlist"; fail=1; }
-    case ", $tools," in *", Edit,"*|*", Write,"*|*", NotebookEdit,"*) echo "$a: read-only agent allows an edit tool: $tools"; fail=1 ;; esac
+    [ "$edits" -eq 0 ] || { echo "$a: read-only agent allows an edit tool: $tools"; fail=1; }
+  else
+    # readOnly membership is pinned both ways: an agent that says it is
+    # read-only, or whose allowlist has no edit tool, must be listed.
+    if printf '%s' "$desc" | grep -qi 'read-only'; then echo "$a: description says read-only, but models.json readOnly omits it"; fail=1; fi
+    if [ -n "$tools" ] && [ "$edits" -eq 0 ]; then echo "$a: tools allow no edit, but models.json readOnly omits it: $tools"; fail=1; fi
   fi
 done
 # read-only worktree fixture: a write into it must fail (root bypasses chmod).
@@ -71,6 +79,16 @@ else
     echo "removal accepted a path readonly-worktree.sh did not create"; fail=1
   fi
 fi
+for a in $(jq -r '.readOnly[]' "$policy"); do
+  grep -qxF -- "$a" <<<"$listed" || { echo "models.json readOnly names '$a', which has no agents row"; fail=1; }
+done
+# grill and brainstorm dispatch the architect for an adr-candidate trade-off;
+# the sentence is prose, so pin it.
+for s in grill brainstorm; do
+  # shellcheck disable=SC2016 # the backticks are literal Markdown
+  grep -qF 'dispatch the read-only `architect` agent' "$root/skills/stages/$s/references/$s.md" ||
+    { echo "skills/stages/$s/references/$s.md no longer dispatches the read-only architect agent"; fail=1; }
+done
 # judges: models allowed to sign a low-risk verdict (scripts/ci/risk-verdict.sh).
 jq -e '.judges | length > 0' "$policy" >/dev/null || { echo "models.json: judges is empty"; fail=1; }
 for m in $(jq -r '.judges[]?' "$policy"); do
