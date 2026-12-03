@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tools/skill-mirror/`: an optional local stdio MCP server that serves `skills/stages`, `skills/reason` and `skills/tools` to Claude Code 2.1.331 or later through the MCP Skills extension, as `monoharness-skills:<skill>`; skills.sh stays the canonical install (ADR 0024, proposed until the owner's probe). Smoke test: `bash scripts/ci/test-skill-mirror.sh` (needs bun and jq; local only). (#364)
 - `master` is protected by a ruleset that requires the three PR gates and every CI job that reports on every pull request, with no bypass; a repository Actions policy lets the three `pull_request_target` gates start again after GitHub's 2026-12-02 default block. AGENTS.md § Unattended Shipping and CONTRIBUTING.md describe it. (#364)
 
+### Changed
+
+- `install-zharness.sh` verifies the release attestation again, now that releases are immutable from cli/v0.40.1: the checksums.txt check stays, and with gh 2.76.0 or newer the installer also requires `gh release verify-asset` and an immutable release, refusing a mutable one, including an explicitly pinned tag up to v0.40.0. An older gh warns and falls back to the checksum unless `ZHARNESS_REQUIRE_ATTESTATION=1`. The installer fixtures pass on macOS, where `sha256sum` sits outside the PATH that S5 and S6 pin. (re-applies #350, reverted in #362)
+
 ## [v0.40.1] — 2026-12-03
 
 ### Changed
