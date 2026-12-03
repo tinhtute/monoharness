@@ -24,7 +24,7 @@ claude-code add-dir /path/to/your/local/skill
   directory has a required `SKILL.md` and optional `references/` and `scripts/`
   subdirectories.
 - Machine setup (`CLAUDE.md`, `rules/`, `settings.json`, `statusline/`, `install.sh`) lives in the separate repo [monoclaudian](https://github.com/tinhtute/monoclaudian).
-- `scripts/` — repository scripts: `install-git-hooks.sh` (pre-commit and pre-push
+- `scripts/` — repository scripts: `install-git-hooks.sh` (pre-commit, pre-push and pre-merge-commit
   guards; run `bash scripts/install-git-hooks.sh --force`), `install-agents.sh` (copies
   `agents/*.md` to `~/.claude/agents/`), and the CI gates under `scripts/ci/`.
 - `agents/` — the harness agents `scout`, `worker`, `engineer`, `verifier`, `architect`;

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Plugin eval suite: .claude-plugin/plugin.json loads the skills in place; evals/plugin ports routing holdouts H01 (partial) and H04; on demand only, capped at --max-cost-usd 5 (R20).
+- install-git-hooks.sh installs a `pre-merge-commit` hook, so a clean `git merge` or `git pull` runs the plan guards with the merged parents, passed as arguments, never through the environment (#286). Re-run `bash scripts/install-git-hooks.sh` to add it; existing hooks are kept.
+
 ## [v0.39.0] — 2026-12-02
 
 ### Changed
