@@ -20,6 +20,24 @@ if [ -z "${STUB_CALLS_LOG:-}" ] || [ -z "${STUB_RELEASES_TSV:-}" ]; then
 fi
 printf 'invoked: gh %s\n' "$*" >>"$STUB_CALLS_LOG"
 case "${1:-}/${2:-}" in
+  --version/)
+    printf 'gh version %s (2026-01-01)\nhttps://github.com/cli/cli/releases/tag/v%s\n' "${STUB_GH_VERSION:-2.46.0}" "${STUB_GH_VERSION:-2.46.0}"
+    ;;
+  release/verify-asset)
+    if [ -z "${3:-}" ] || [ ! -f "${4:-}" ]; then
+      echo "stub gh: expected: gh release verify-asset <tag> <existing file> ..." >&2
+      exit 2
+    fi
+    printf 'verify-asset: %s %s\n' "$3" "$(basename "$4")" >>"$STUB_CALLS_LOG"
+    if [ "${STUB_VERIFY_MODE:-pass}" != "pass" ]; then
+      echo "stub gh: asset does not match any attestation" >&2
+      exit 1
+    fi
+    ;;
+  release/view)
+    printf 'view-tag: %s\n' "${3:-}" >>"$STUB_CALLS_LOG"
+    echo "${STUB_IMMUTABLE:-true}"
+    ;;
   release/list)
     cat "$STUB_RELEASES_TSV"
     ;;
@@ -232,6 +250,93 @@ scenario_s9_missing_asset_checksum_row_fails_before_install() {
   return "$failures"
 }
 
+installed_binary_absent() {
+  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
+    printf '    assert: %s\n      %s unexpectedly exists\n' "$1" "$INSTALL_TARGET_DIR/zharness" >&2
+    return 1
+  fi
+}
+
+# Old gh (< 2.76.0): warn, keep the checksum-only install, never call verify-asset.
+expect_old_gh_fallback() {
+  local failures=0 exit_code=0
+  STUB_GH_VERSION="$1" invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_eq "exit code" 0 "$exit_code" || failures=1
+  expect_file_has "warns that attestation is not verified" "$INSTALL_ERR" "older than 2.76.0" || failures=1
+  expect_file_has "checksum still verified" "$INSTALL_OUT" "verified sha256" || failures=1
+  expect_file_lacks "no verify-asset call" "$CALLS_LOG" "verify-asset:" || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  return "$failures"
+}
+
+# New gh (>= 2.76.0): checksum, verify-asset and isImmutable all pass before install.
+expect_new_gh_verified() {
+  local failures=0 exit_code=0
+  STUB_GH_VERSION="$1" invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_eq "exit code" 0 "$exit_code" || failures=1
+  expect_file_has "checksum still verified" "$INSTALL_OUT" "verified sha256" || failures=1
+  expect_file_has "verify-asset checks the downloaded asset" "$CALLS_LOG" "verify-asset: v0.13.0 zharness_" || failures=1
+  expect_file_has "release immutability queried for the tag" "$CALLS_LOG" "view-tag: v0.13.0" || failures=1
+  expect_file_lacks "no old-gh warning" "$INSTALL_ERR" "older than 2.76.0" || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  return "$failures"
+}
+
+scenario_s10_old_gh_warns_and_falls_back() { begin_scenario "s10"; expect_old_gh_fallback 2.46.0; }
+scenario_s11_gh_2_75_is_old() { begin_scenario "s11"; expect_old_gh_fallback 2.75.9; }
+scenario_s12_gh_2_9_is_old() { begin_scenario "s12"; expect_old_gh_fallback 2.9.0; }
+scenario_s13_unparseable_gh_version_is_old() { begin_scenario "s13"; expect_old_gh_fallback DEV; }
+scenario_s14_gh_2_76_verifies_attestation() { begin_scenario "s14"; expect_new_gh_verified 2.76.0; }
+scenario_s15_gh_2_100_verifies_attestation() { begin_scenario "s15"; expect_new_gh_verified 2.100.0; }
+scenario_s16_gh_3_verifies_attestation() { begin_scenario "s16"; expect_new_gh_verified 3.0.0; }
+
+scenario_s17_old_gh_required_attestation_refuses() {
+  local failures=0 exit_code=0
+  begin_scenario "s17"
+  ZHARNESS_REQUIRE_ATTESTATION=1 STUB_GH_VERSION=2.46.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "names the required gh version" "$INSTALL_ERR" "2.76.0" || failures=1
+  expect_file_has "names the opt-in flag" "$INSTALL_ERR" "ZHARNESS_REQUIRE_ATTESTATION" || failures=1
+  expect_eq "zero release download calls" 0 "$(count_downloads "$CALLS_LOG")" || failures=1
+  installed_binary_absent "nothing installed" || failures=1
+  return "$failures"
+}
+
+scenario_s18_new_gh_required_attestation_installs() {
+  begin_scenario "s18"
+  ZHARNESS_REQUIRE_ATTESTATION=1 expect_new_gh_verified 2.76.0
+}
+
+scenario_s19_verify_asset_failure_refuses() {
+  local failures=0 exit_code=0
+  begin_scenario "s19"
+  STUB_VERIFY_MODE=fail STUB_GH_VERSION=2.76.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed naming attestation" "$INSTALL_ERR" "attestation verification failed" || failures=1
+  installed_binary_absent "unattested archive was not installed" || failures=1
+  return "$failures"
+}
+
+scenario_s20_mutable_release_refuses() {
+  local failures=0 exit_code=0
+  begin_scenario "s20"
+  STUB_IMMUTABLE=false STUB_GH_VERSION=2.76.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed naming immutability" "$INSTALL_ERR" "is not immutable" || failures=1
+  installed_binary_absent "archive from a mutable release was not installed" || failures=1
+  return "$failures"
+}
+
+scenario_s21_new_gh_keeps_checksum_check() {
+  local failures=0 exit_code=0
+  begin_scenario "s21"
+  STUB_CHECKSUM_MODE=mismatch STUB_GH_VERSION=2.76.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "fails closed on checksum mismatch" "$INSTALL_ERR" "checksum mismatch" || failures=1
+  installed_binary_absent "mismatched archive was not installed" || failures=1
+  return "$failures"
+}
+
 invoke_install_with_path() {
   (
     export PATH="$1:$BIN_DIR:/usr/bin:/bin"
@@ -298,6 +403,18 @@ main() {
   run_scenario "S7 missing checksums -> fail closed before extraction" scenario_s7_missing_checksums_fails_before_install
   run_scenario "S8 checksum mismatch -> fail closed before extraction" scenario_s8_checksum_mismatch_fails_before_install
   run_scenario "S9 no checksum row for asset -> fail closed before extraction" scenario_s9_missing_asset_checksum_row_fails_before_install
+  run_scenario "S10 gh 2.46.0 -> warn, checksum-only install, no verify-asset" scenario_s10_old_gh_warns_and_falls_back
+  run_scenario "S11 gh 2.75.9 -> old path (needs 2.76.0 for isImmutable)" scenario_s11_gh_2_75_is_old
+  run_scenario "S12 gh 2.9.0 -> old path (numeric, not lexical, compare)" scenario_s12_gh_2_9_is_old
+  run_scenario "S13 unparseable gh version -> old path" scenario_s13_unparseable_gh_version_is_old
+  run_scenario "S14 gh 2.76.0 -> verify-asset and isImmutable required, install" scenario_s14_gh_2_76_verifies_attestation
+  run_scenario "S15 gh 2.100.0 -> attestation path (numeric compare)" scenario_s15_gh_2_100_verifies_attestation
+  run_scenario "S16 gh 3.0.0 -> attestation path" scenario_s16_gh_3_verifies_attestation
+  run_scenario "S17 gh 2.46.0 + ZHARNESS_REQUIRE_ATTESTATION=1 -> refuse before download" scenario_s17_old_gh_required_attestation_refuses
+  run_scenario "S18 gh 2.76.0 + ZHARNESS_REQUIRE_ATTESTATION=1 -> install" scenario_s18_new_gh_required_attestation_installs
+  run_scenario "S19 gh 2.76.0, verify-asset fails -> refuse before install" scenario_s19_verify_asset_failure_refuses
+  run_scenario "S20 gh 2.76.0, release not immutable -> refuse before install" scenario_s20_mutable_release_refuses
+  run_scenario "S21 gh 2.76.0, checksum mismatch -> still refused" scenario_s21_new_gh_keeps_checksum_check
   printf 'summary: %d passed, %d failed\n' "$PASSED" "$FAILED"
   [ "$FAILED" -eq 0 ]
 }
