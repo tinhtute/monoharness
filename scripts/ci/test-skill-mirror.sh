@@ -85,7 +85,7 @@ for name in $ondisk; do
 	if [ "$(printf '%s' "$e" | jq -r '.uri')" != "skill://$name/SKILL.md" ]; then echo "    uri mismatch: $name"; mismatch=1; fi
 	if [ "$(printf '%s' "$e" | jq -r '.frontmatter.description | type')" != string ]; then echo "    no description: $name"; mismatch=1; fi
 	man=$(printf '%s' "$e" | jq -r --arg p "skill://$name/" '.resources[] | (.uri | ltrimstr($p)) + "\t" + .digest + "\t" + (.size|tostring)' | sort)
-	files=$(cd "$root/$dir" && find . \( -name .DS_Store -o -name __pycache__ \) -prune -o \( -type f -o -type l \) -print | sed -E 's#^\./##' | sort)
+	files=$(cd "$root/$dir" && find . -mindepth 1 \( -name '.*' -o -name __pycache__ -o -name node_modules \) -prune -o \( -type f -o -type l \) -print | sed -E 's#^\./##' | sort)
 	if [ "$(printf '%s\n' "$man" | cut -f1)" != "$files" ]; then echo "    manifest != files: $name"; mismatch=1; fi
 	while IFS="$tab" read -r rel dig size; do
 		[ -n "$rel" ] || continue

@@ -32,6 +32,7 @@ for example `monoharness-skills:brainstorm`. To remove it, run
 - `skills/list` and `skills/get` return each skill's `uri`
   (`skill://<name>/SKILL.md`), its frontmatter parsed from YAML unchanged, and a
   complete manifest of its files with a `sha256:<hex>` digest and byte size.
+  Dotfiles, `__pycache__` and `node_modules` are left out.
 - `resources/list` lists every served file, and `resources/read` returns one file
   by `skill://<name>/<path>`: `text` when the bytes are UTF-8, `blob` otherwise.
 - A URI that escapes its skill directory (`..`, empty or absolute segments,

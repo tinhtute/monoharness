@@ -17,7 +17,8 @@ const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST = VERSIONS[0];
 const SERVER_INFO = { name: "monoharness-skills", version: "0.1.0" };
 const CACHE = { ttlMs: 60000, cacheScope: "public" };
-const SKIP = new Set([".DS_Store", "__pycache__", ".git", "node_modules"]);
+// Dotfiles (.DS_Store, .git, the validator's .validation-report.json) are never served.
+const SKIP = new Set(["__pycache__", "node_modules"]);
 const ROOT = realpathSync(join(import.meta.dir, "..", ".."));
 const CAPABILITIES = { resources: {}, extensions: { [EXT]: {} } };
 
@@ -34,7 +35,7 @@ const isInside = (child: string, parent: string) =>
 
 function walk(skillDir: string, dir: string, out: FileEntry[]) {
   for (const name of readdirSync(dir).sort()) {
-    if (SKIP.has(name)) continue;
+    if (name.startsWith(".") || SKIP.has(name)) continue;
     const abs = join(dir, name);
     const st = lstatSync(abs);
     let real = abs;
