@@ -1626,7 +1626,8 @@ pmc=$(mktemp -d) pmc_inst="$PWD/scripts/install-git-hooks.sh"
 		cd .. && git clone -q up w && cd w && git config user.email t@t && git config user.name t &&
 		git config commit.gpgsign false && git config core.hooksPath "$pmc/w/.git/hooks" &&
 		bash scripts/install-git-hooks.sh && printf '#!/bin/sh\nexit 0\n' > .git/hooks/commit-msg &&
-		git checkout -q feat && git checkout -q two && git checkout -q -b ffb origin/master~1 && git checkout -q feat
+		git checkout -q feat && git checkout -q two && git checkout -q -b ffb origin/master~1 &&
+		git branch trk feat && git branch -u origin/master trk && git checkout -q feat
 ) >/dev/null 2>&1 || bad "PMC fixture setup failed"
 [ -x "$pmc/w/.git/hooks/pre-merge-commit" ] &&
 	ok "PMC install creates the pre-merge-commit hook" ||
@@ -1649,6 +1650,12 @@ pmc_merge pull feat pull -q --no-rebase --no-edit origin master
 pmc_merged pull "PMC git pull is guarded and its merged-in judged entry stays old (FETCH_HEAD)"
 pmc_merge octo feat merge --no-edit origin/o1 origin/o2
 pmc_merged octo "PMC an octopus merge is guarded and its merged-in judged entry stays old"
+pmc_merge noff ffb merge --no-ff -m "chore: no-ff" origin/master
+pmc_merged noff "PMC a --no-ff merge of a fast-forwardable branch is guarded"
+pmc_merge bare trk merge --no-edit
+pmc_merged bare "PMC a bare git merge of the upstream is guarded"
+pmc_merge barepull trk pull -q --no-rebase --no-edit
+pmc_merged barepull "PMC a bare git pull is guarded"
 pmc_merge ff ffb merge -q --ff-only origin/master
 [ "$(cat "$pmc/ff.rc")" = 0 ] && [ "$(git -C "$pmc/w" rev-parse HEAD)" = "$(git -C "$pmc/w" rev-parse origin/master)" ] &&
 	ok "PMC a fast-forward makes no commit and runs no guard" ||

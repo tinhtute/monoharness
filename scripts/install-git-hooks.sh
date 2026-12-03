@@ -1274,9 +1274,10 @@ function create_pre_merge_commit_hook() {
 #     with `git merge --no-commit` and `git commit`, where MERGE_HEAD exists.
 # A fast-forward makes no commit and runs no hook.
 # Trust: the derived parents have the trust level of MERGE_HEAD. An agent can
-# set ZHARNESS_MERGE_PARENTS or write MERGE_HEAD, and both only widen this local
-# exemption; CI's hook-guard job, which guards the PR range from the
-# merge-base, stays the authority.
+# write MERGE_HEAD, or export ZHARNESS_MERGE_PARENTS, which the core honours at
+# any pre-commit run without a MERGE_HEAD, a plain `git commit` included. Both
+# only widen this local exemption; CI's hook-guard job, which guards the PR
+# range from the merge-base, stays the authority.
 
 ZHARNESS_HOOK_SOURCE="$(git rev-parse --show-toplevel)/scripts/install-git-hooks.sh"
 export ZHARNESS_HOOK_SOURCE
