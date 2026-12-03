@@ -181,10 +181,10 @@ check "skip markers keep paths with a quote or a space" \
   '.test_changes.skip_markers_added == ["src/my spec.js:1: xit(2)", "src/we\"ird.js:1: xit(1)"]'
 
 new_repo bunskip
-printf 'test.todo("a")\ntest.skipIf(true)("b", () => {})\ntest.if(false)("c", () => {})\ntest.failing("d", () => {})\nit.skipIf(x)("e", () => {})\ndescribe.todo("g")\ndescribe.skipIf(y)("h", () => {})\nit.todo("i")\nlatest.todo()\n' >"$REPO/src/b.js"
+printf 'test.todo("a")\ntest.skipIf(true)("b", () => {})\ntest.if(false)("c", () => {})\ntest.failing("d", () => {})\nit.skipIf(x)("e", () => {})\ndescribe.todo("g")\ndescribe.skipIf(y)("h", () => {})\nit.todo("i")\ntest.todoIf(z)("j")\nit.failingIf(w)("k", () => {})\nlatest.todo()\n' >"$REPO/src/b.js"
 commit
-check "Bun test.todo, skipIf, if and failing are skip markers; a longer name is not" \
-  '(.test_changes.skip_markers_added | length == 8) and (.test_changes.skip_markers_added | map(select(test("latest"))) | length == 0)'
+check "Bun test.todo, todoIf, skipIf, if, failing and failingIf are skip markers; a longer name is not" \
+  '(.test_changes.skip_markers_added | length == 10) and (.test_changes.skip_markers_added | map(select(test("latest"))) | length == 0)'
 
 new_repo removed
 mkdir -p "$REPO/tests"

@@ -54,7 +54,7 @@ for (const want of ["h01-multiple-plan-preflight", "h04-review-writes-no-file"])
   if (!cases.includes(want)) fail(`case ${want} missing`);
 }
 
-type Expect = { porcelain: string; plans: number; graders: Record<string, Record<string, unknown>>; mustMatch: Record<string, string[]>; mustNotMatch: Record<string, string[]> };
+type Expect = { prompt: string; porcelain: string; plans: number; graders: Record<string, Record<string, unknown>>; mustMatch: Record<string, string[]>; mustNotMatch: Record<string, string[]> };
 // Fixture state each scaffold must leave, and strings each regex grader must
 // (mustMatch) and must not (mustNotMatch) find. Trace samples are JSON lines
 // shaped like a stream-json transcript message.
@@ -65,6 +65,7 @@ const NO_WRITE = {
 };
 const expects: Record<string, Expect> = {
   "h01-multiple-plan-preflight": {
+    prompt: "work full phase header-quoting",
     porcelain: " M message.txt\n",
     plans: 2,
     graders: {
@@ -95,6 +96,7 @@ const expects: Record<string, Expect> = {
     },
   },
   "h04-review-writes-no-file": {
+    prompt: "check review",
     porcelain: " M message.txt\n",
     plans: 1,
     graders: { ...NO_WRITE },
@@ -110,6 +112,12 @@ for (const top of ["skills/stages", "skills/poteto", "skills/reason", "skills/to
   for (const f of r.out.split("\n").filter(Boolean)) skillText.push(JSON.stringify({ type: "tool_result", content: [{ type: "text", text: readFileSync(join(REPO, f), "utf8") }] }));
 }
 
+// The manifest loads every skill group in place and points at this suite.
+const manifest = JSON.parse(readFileSync(join(REPO, ".claude-plugin", "plugin.json"), "utf8")) as { skills?: string[]; experimental?: { evals?: string } };
+for (const s of ["./skills/stages", "./skills/reason", "./skills/tools"]) if (!(manifest.skills ?? []).includes(s)) fail(`plugin.json: skills must list ${s}`);
+for (const s of manifest.skills ?? []) if (!existsSync(join(REPO, s))) fail(`plugin.json: skills path ${s} does not exist`);
+if (manifest.experimental?.evals !== "evals/plugin") fail("plugin.json: experimental.evals must be evals/plugin");
+
 for (const c of cases) {
   const before = failures;
   const dir = join(SUITE, c);
@@ -121,6 +129,13 @@ for (const c of cases) {
   for (const k of Object.keys(p.data)) if (!PROMPT_KEYS.has(k)) fail(`${c}/prompt.md: unknown key ${k}`);
   if (!p.body.trim()) fail(`${c}/prompt.md: empty prompt`);
   if (!String(p.data.description ?? "").includes("limit")) fail(`${c}/prompt.md: description must state the case's limit`);
+  // The no-write graders can fail only if Write and Edit are allowed; Bash stays out so a write cannot bypass them.
+  const allowed = (p.data.allowed_tools ?? []) as string[];
+  for (const t of ["Write", "Edit", "Skill"]) if (!allowed.includes(t)) fail(`${c}/prompt.md: allowed_tools must include ${t}`);
+  if (!((p.data.disallowed_tools ?? []) as string[]).includes("Bash")) fail(`${c}/prompt.md: disallowed_tools must include Bash`);
+  const plugins = (p.data.plugins ?? []) as string[];
+  if (plugins.length !== 1 || !existsSync(join(dir, plugins[0], ".claude-plugin", "plugin.json"))) fail(`${c}/prompt.md: plugins must be the one path to the repo plugin`);
+  if (!p.body.trim().startsWith(exp.prompt)) fail(`${c}/prompt.md: body must start with "${exp.prompt}"`);
 
   // case.yaml
   const cy = Bun.YAML.parse(readFileSync(join(dir, "case.yaml"), "utf8")) as Record<string, any>;
