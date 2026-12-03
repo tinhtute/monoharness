@@ -246,6 +246,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
 - 2026-12-03T08:01:30Z — doc-guards — done — PR owner worker (sonnet) PASS (V9 partly: caveats in ADR 0020 only; skill-file homes held): PR #348, head 0b358cd, 21 files; risk-facts red 33/1 → green 34/0; verifier (opus) spawned
 - 2026-12-03T08:03:00Z — skill-frontmatter — done — PR owner worker (sonnet) PASS: PR #349, head 9ae96b1; validator red/green by hand; held: a test-guards.sh TRIP for the new fixtures (after issue-286) and a skills-ci step (ci-pins); verifier (opus) spawned
 - 2026-12-03T08:04:30Z — ci-pins — done — PR owner worker (sonnet) PASS for R14/R15: PR #347, head c98550e; Bun 1.4.5 everywhere, every uses: SHA-pinned, checkout v6.1.0, new action-pins job; pin checker red on master (~31 FAIL) → green; R13 waits on the owner's Actions setting; held: AGENTS.md gate line for action-pins, stale "CI pins 1.3.4" text; verifier (opus) spawned
+- 2026-12-03T08:06:00Z — adr-mcp-mirror — blocked — PR owner engineer (opus) BLOCKED (premise): MCP-served skills show only in an interactive logged-in session (not claude -p), so loading and same-name precedence need an owner-run session; proven without a model: a stdlib stdio server connects (claude mcp list ✔, protocol 2026-07-28), skills/list, skills/get and resources/read serve the canary reference, path traversal refused (-32602); probe kit and 4-step recipe in the session scratchpad mcp-mirror-probe/; no branch commit, no PR; T2 waits on the owner's probe
 
 ## Validation
 
