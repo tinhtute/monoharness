@@ -1,0 +1,11 @@
+{
+  "name": "zharness-mutation",
+  "private": true,
+  "type": "module",
+  "description": "Diff-scoped mutation gate for cli/src (scripts/ci/mutation-gate.sh). Own workspace: the Bun runner needs typescript below 7.",
+  "devDependencies": {
+    "@hughescr/stryker-bun-runner": "1.8.3",
+    "@stryker-mutator/core": "10.1.1",
+    "typescript": "6.0.3"
+  }
+}
