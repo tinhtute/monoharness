@@ -185,7 +185,7 @@ run python3 -I "$digest" --signals --since 2026-11-13T02:00:00Z "$tmp/untimed.js
 if [ "$out" = "signal: error tool=Bash result=untimed" ]; then ok "session-digest --since counts a record without a timestamp"; else bad "session-digest --since untimed output: $out"; fi
 # an empty session id fails instead of falling back to the newest log (#286)
 mkdir -p "$tmp/home/w"
-sd_slug=$(cd "$tmp/home/w" && pwd | sed 's/[^A-Za-z0-9]/-/g')
+sd_slug=$(cd "$tmp/home/w" && pwd -P | sed 's/[^A-Za-z0-9]/-/g')
 mkdir -p "$tmp/home/.claude/projects/$sd_slug" && cp "$tmp/signals.jsonl" "$tmp/home/.claude/projects/$sd_slug/s.jsonl"
 run bash -c "cd '$tmp/home/w' && HOME='$tmp/home' python3 -I '$digest' --signals"
 expect "session-digest no argument: newest log in the sandbox" 0
