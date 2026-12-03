@@ -16,14 +16,14 @@ check() {
     [ -f "$f" ] || { echo "FAIL missing $f"; rc=1; continue; }
     while IFS= read -r line; do
       case "$line" in *"uses: ./"*) continue ;; esac
-      if ! printf '%s\n' "$line" | grep -Eq 'uses: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}[ ,}]([^#]*[ ])?# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$|uses: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} +# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$'; then
+      if ! printf '%s\n' "$line" | grep -Eq '["'"'"']?uses["'"'"']?: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}[ ,}]([^#]*[ ])?# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$|["'"'"']?uses["'"'"']?: *[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} +# *v[0-9]+[0-9A-Za-z._-]*[[:space:]]*$'; then
         echo "FAIL unpinned: ${f#"$root"/}: ${line#"${line%%[![:space:]]*}"}"; rc=1; continue
       fi
       if printf '%s\n' "$line" | grep -Eq 'actions/checkout@'; then
         v=$(printf '%s\n' "$line" | sed -E 's/.*# *v([0-9]+).*/\1/')
         [ "$v" -ge 5 ] || { echo "FAIL checkout below node24 (v5+): ${f#"$root"/}"; rc=1; }
       fi
-    done < <(grep -E '^[^#]*(^|[[:space:]{,-])uses:' "$f" || true)
+    done < <(grep -E '^[^#]*(^|[[:space:]{,-])["'"'"']?uses["'"'"']?:' "$f" || true)
     case "$f" in *.yml|*.yaml)
       while IFS= read -r v; do bun+=("$v"); done < <(grep -E 'bun-version:' "$f" | sed -E 's/.*bun-version: *//; s/["'"'"']//g' || true)
       local n_setup n_ver
@@ -66,6 +66,13 @@ if [ "$#" -eq 0 ]; then
   T="node20 checkout";              reject "  - uses: actions/checkout@$s # v4.4.0" - github-actions
   T="bun-version 1.3.4";            reject "$good" 1.3.4 github-actions
   T="bun-version floating";         reject "$good" latest github-actions
+  T="quoted key unpinned";          reject '  - "uses": actions/checkout@v4' - github-actions
+  T="single-quoted key unpinned";   reject "  - 'uses': actions/checkout@v4" - github-actions
+  T="quoted key pinned";            accept "  - \"uses\": actions/checkout@$s # v5.0.0" - github-actions
+  T="two bun versions";             reject "$good
+  - uses: oven-sh/setup-bun@$s # v2.2.0
+    with:
+      bun-version: 1.4.6" 1.4.5 github-actions
   T="setup-bun without version";    reject "$good
   - uses: oven-sh/setup-bun@$s # v2.2.0" - github-actions
   T="dependabot lacks github-actions"; reject "$good" 1.4.5 bun
