@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted owner decision, 2026-12-02; implemented through the cutover PR. Recorded before implementation under the same owner-requested ADR-first exception as [0015](0015-skill-owned-procedures-and-safe-retirement.md), [0016](0016-lean-workflow-method-latitude.md), [0020](0020-orchestrate-and-autopilot.md), and [0021](0021-consumer-verification-generator.md).
+Accepted owner decision, 2026-12-02; implemented through the cutover PR. Decision 6 amended 2026-12-03 (owner, Q25 of post-cutover-hardening). Recorded before implementation under the same owner-requested ADR-first exception as [0015](0015-skill-owned-procedures-and-safe-retirement.md), [0016](0016-lean-workflow-method-latitude.md), [0020](0020-orchestrate-and-autopilot.md), and [0021](0021-consumer-verification-generator.md).
 
 ## Context
 
@@ -47,4 +47,4 @@ Costs and risks:
 
 ## Authority
 
-Owner approval on 2026-12-02 after reviewing the AI-DLC/monoharness adoption analysis: rewrite may follow AI-DLC or a standard framework; checksum verification stays in scope. Current boundaries and installer behavior: `README.md:5`-`:10`, `README.md:67`-`:82`, `cli/docs/CONTRACT.md:5`-`:36`, `docs/ARCHITECTURE.md:21`-`:30`, `docs/ARCHITECTURE.md:47`-`:63`, `scripts/install-zharness.sh:77`-`:86`. Ownership and recovery direction: [0008](0008-recorded-ownership-and-transactional-recovery.md), [0011](0011-update-without-three-way-merge.md), [0015](0015-skill-owned-procedures-and-safe-retirement.md).
+Decision 6 amended 2026-12-03 (owner, Q25 of post-cutover-hardening): reason and reopen condition recorded; `--bytecode` stays out of `cli/scripts/release.ts`. Owner approval on 2026-12-02 after reviewing the AI-DLC/monoharness adoption analysis: rewrite may follow AI-DLC or a standard framework; checksum verification stays in scope. Current boundaries and installer behavior: `README.md:5`-`:10`, `README.md:67`-`:82`, `cli/docs/CONTRACT.md:5`-`:36`, `docs/ARCHITECTURE.md:21`-`:30`, `docs/ARCHITECTURE.md:47`-`:63`, `scripts/install-zharness.sh:77`-`:86`. Ownership and recovery direction: [0008](0008-recorded-ownership-and-transactional-recovery.md), [0011](0011-update-without-three-way-merge.md), [0015](0015-skill-owned-procedures-and-safe-retirement.md).

@@ -18,5 +18,6 @@ test('package output is deterministic across independent temporary roots', () =>
 test('release build does not enable Bun bytecode (ADR 0023 decision 6)', () => {
   const source = readFileSync(join(root, 'scripts', 'release.ts'), 'utf8')
   expect(source).toContain("'--compile'")
-  expect(source).not.toMatch(/bytecode/i)
+  const enabled = /['"]--bytecode['"]|bytecode\s*:/.test(source)
+  expect(enabled, 'release.ts must not pass --bytecode (ADR 0023 decision 6)').toBe(false)
 })
