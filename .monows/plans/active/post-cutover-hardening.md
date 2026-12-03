@@ -267,6 +267,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
 - 2026-12-03T08:47:00Z — skill-frontmatter — decision — verifier re-judge APPROVE_WITH_REQUESTS at a4b0c71 (R17 met; quoted-string metadata rule is stricter than Q30's "as strings", accepted as repo-local lint and disclosed to the owner); 2 low requests sent back (inline-map/digit/dotted-key bypasses and quoted-value false rejects; held-fixture list in the PR body)
 - 2026-12-03T08:50:00Z — ci-pins — decision — verifier re-judge APPROVE_WITH_REQUESTS at a3f07dc (R14, R15 met; earlier requests fixed; crash path fails closed); last round sent back: bun-version uniqueness fixture, quoted "uses" key. upload-artifact node24 major carried as a follow-up
 - 2026-12-03T08:45:00Z — orchestrate — decision — owner timebox: wrap up the current wave within 15 minutes; verifiers report by 08:55Z, low/nit findings become follow-ups instead of further fix rounds
+- 2026-12-03T08:46:00Z — ci-pins — decision — owner timebox: the last delta (a3f07dc→132baec, test-action-pins.sh only, +9/−2) was checked by the coordinator instead of a third verifier round: action pins ok; disabling the uniqueness check at :35 → "two bun versions accepted"; pr-guards and test-weakening rc=0. The verifier's APPROVE_WITH_REQUESTS at a3f07dc stands with its requests resolved; R13 still the owner's setting; Land waits for the owner's hand merge of PR #347
 
 ## Validation
 
