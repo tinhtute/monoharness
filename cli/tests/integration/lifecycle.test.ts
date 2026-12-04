@@ -83,6 +83,21 @@ describe('install update uninstall lifecycle fixtures', () => {
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('keep/\n')
   })
 
+  test('uninstall preserves edited project identity after update', () => {
+    const root = fixtureRoot()
+    const config = configHome()
+    install(root, config)
+    writeFileSync(join(root, '.monows/PROJECT.md'), '# Edited identity\n\n## Scope\nkeep\n')
+
+    const update = run(['update', '--root', root], config)
+    expect(update.status).toBe(0)
+    expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep')
+
+    const uninstall = run(['uninstall', '--root', root], config)
+    expect(uninstall.status).toBe(0)
+    expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep')
+  })
+
   test('corrupt base manifest refuses update before touching managed files', () => {
     const root = fixtureRoot()
     const config = configHome()
