@@ -108,7 +108,7 @@ one question: fix `Next` now, in the mode named? Stop until the user answers.
 ## 6. Fix the approved finding
 
 Before writing any steering, review rule, doc, or skill text, read
-`docs/guides/prompt-engineering-principles.md` when the repo has it.
+the prompt-engineering principles guide when the repo has one.
 
 Pick the mode from the finding, not from preference:
 
@@ -142,7 +142,7 @@ authorizes that file separately.
 </example>
 
 <example id="2">
-### 3. [S3] Tool economy — full `docs/ARCHITECTURE.md` read four times
+### 3. [S3] Tool economy — full architecture doc read four times
 - evidence: digest "repeated identical calls: Read x4"
 - judgement: the agent needed one section, not a check
 - smallest fix: section pointer in `AGENTS.md` Layout and Pipeline

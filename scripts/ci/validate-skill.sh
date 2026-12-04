@@ -7,7 +7,7 @@
 # `metadata` as quoted strings, never top-level, and every metadata value is a
 # quoted string. Everything else is a warning.
 #
-# Structure follows docs/guides/prompt-engineering-principles.md: no required
+# Structure follows the prompt-engineering principles: no required
 # XML sections, boilerplate security block, or example quota. Those checks
 # pushed skills toward repeated, rule-heavy context; judgment and progressive
 # disclosure replace them.
