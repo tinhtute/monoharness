@@ -301,6 +301,33 @@ describe('legacy layout', () => {
     })
   }
 
+  test('check reports an unsettled recovery record beside legacy state as a conflict', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    legacyInstall(root, config)
+    mkdirSync(join(root, '.zhrn/recovery/r1'), { recursive: true })
+    writeFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), `${JSON.stringify({ transactionId: 'r1', rollback: 'failed', rollbackFailures: ['x: EACCES'] })}\n`)
+    const before = snapshot(root)
+    const check = run(['update', '--root', root, '--check'], config)
+    expect(check.status).toBe(1)
+    expect(check.stdout).toContain('conflict .zharness/ and .zhrn/ both exist')
+    expect(check.stdout).not.toContain('legacy   .zharness/')
+    expect(snapshot(root)).toEqual(before)
+  })
+
+  test('a failed recovery record without legacy state does not block update', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    expect(run(['install', '--root', root], config).status).toBe(0)
+    mkdirSync(join(root, '.zhrn/recovery/r1'), { recursive: true })
+    const record = `${JSON.stringify({ transactionId: 'r1', rollback: 'failed', rollbackFailures: ['x: EACCES'] })}\n`
+    writeFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), record)
+    const update = run(['update', '--root', root], config)
+    expect(update.stderr).toBe('')
+    expect(update.status).toBe(0)
+    expect(readFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), 'utf8')).toBe(record)
+  })
+
   test('a held .zhrn/mutation.lock beside legacy state names the lock and writes nothing', () => {
     const root = repo()
     const config = tempDir('zhrn-legacy-config-')
