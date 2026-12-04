@@ -11,8 +11,9 @@ Over the 23 completed plans under `.monows/plans/completed/` (61 phases):
 
 - 274 `## Log` entries and 74 `## Validation` entries survive compaction; each was one whole-file
   rewrite through `plan-step`, each followed by a read-back to prove the write.
-- Lower bound 493 whole-file writes and 10.6 MB rewritten to produce 622 KB of documents.
-  The bound is low because compaction deletes `start`/`done` entries at close.
+- Lower bound 348 whole-file writes and 7.7 MB rewritten to produce 622 KB of documents.
+  The bound is low because compaction deletes `start`/`done` entries at close. Method, per-plan
+  table and assumptions: `docs/research/2026-12-04-plan-write-amplification.md`.
 - Median plan 16.9 KB. A 209-byte state block carries the same machine-readable facts.
 - Closing a plan is a `git mv` from `active/` to `completed/`: a rename, hence a commit, hence a
   pull request on a protected branch.
@@ -193,7 +194,7 @@ AC3 A five-phase plan reaches `completed` with five `gate` calls plus one `compl
 AC4 State block ≤ 400 bytes for a plan with ten phases and ten validation entries.
 AC5 `plan-step guard` on a hand-edited verdict exits 1 without `bun` on PATH (awk path).
 AC6 T8 passes in a scratch clone.
-AC7 The benchmark script committed by the change prints writes and bytes per plan and reproduces a ≥5× drop in writes against the pre-change baseline.
+AC7 The benchmark script committed by the change prints writes and bytes per plan and reproduces a ≥4× drop in writes against the measured baseline in `docs/research/2026-12-04-plan-write-amplification.md`.
 AC8 No file is renamed when a plan closes: `git status --porcelain` shows a modification, no `R`.
 
 ## 13. Rollout

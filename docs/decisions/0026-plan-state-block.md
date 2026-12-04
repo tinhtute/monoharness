@@ -18,8 +18,9 @@ the write stuck. Closing a plan is a `git mv` from `.monows/plans/active/` to
 Measured over the 23 completed plans in `.monows/plans/completed/`, 61 phases:
 
 - 274 `## Log` entries and 74 `## Validation` entries survive compaction; each was one whole-file
-  rewrite. Lower bound 493 writes and 10.6 MB rewritten to produce 622 KB of documents. The
-  bound is low because compaction deletes `start` and `done` entries at close.
+  rewrite. Lower bound 348 writes and 7.7 MB rewritten to produce 622 KB of documents. The bound is
+  low because compaction deletes `start` and `done` entries at close. Method and per-plan table:
+  `docs/research/2026-12-04-plan-write-amplification.md`.
 - Median plan 16.9 KB; the machine-readable facts fit in a 209-byte block.
 - Duplicate paths for the same write: `skills/stages/work/scripts/plan-step.sh:1` (395 lines),
   `scripts/plan-turns.py:1` (464 lines), and a 236-line heading parser inside
@@ -69,8 +70,8 @@ Rejected:
 ## Consequences
 
 - A five-phase plan is five `gate` calls plus one `complete`: no write per task, no rewrite per
-  check. Measured projection over the same 23 plans: 84 writes and about 0.7 MB rewritten, a 5.9x
-  and 15x reduction.
+  check. Measured projection over the same 23 plans: 84 writes and about 0.4 MB rewritten, 4.1x fewer
+  writes and 19x fewer bytes.
 - Closing a plan no longer needs its own pull request, and plan-only commits can leave the full
   check set through `paths-ignore`.
 - Two clones reconcile a plan without a human, which is the case that currently breaks: one laptop
@@ -86,6 +87,8 @@ Rejected:
 
 - Measurement over `.monows/plans/completed/` at commit `811a0f0`: 23 plans, 61 phases, 274 Log
   entries, 74 Validation entries, 622,204 bytes of documents, 16,950-byte median, 209-byte block.
+- `docs/research/2026-12-04-plan-write-amplification.md` — the per-plan table, the script that
+  reproduces it, and the assumptions this record relies on.
 - `skills/stages/work/scripts/plan-step.ts:1`, `skills/stages/work/scripts/plan-step.sh:1`,
   `scripts/plan-turns.py:1`, `scripts/install-git-hooks.sh:1` — the write path and its duplicates.
 - `docs/decisions/0001-markdown-as-source-of-truth.md:1` — the deleted changeset layer and the
