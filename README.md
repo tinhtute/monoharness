@@ -153,6 +153,12 @@ zhrn --version
 brownfield report, and exits 0. Use `--root <dir>` when cwd is not the
 consumer repo.
 
+### Upgrading from a pre-0.41 install
+
+Install `zhrn` with `scripts/install-zhrn.sh`, then run `zhrn update` in each
+repository the pre-0.41 CLI installed; it moves the old state directory to
+`.zhrn/` in one transaction. See [ADR 0025](docs/decisions/0025-rename-zhrn.md).
+
 ## Maintain an installation
 
 ```bash
