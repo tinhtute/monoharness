@@ -4,7 +4,7 @@ Architecture decisions that are already made, already implemented, and expensive
 
 An ADR here is a record, not a proposal. It is written after the decision has landed in code, and it states what was decided, why, what was rejected, and what it costs. Nothing in this directory is a plan — plans live in `.monows/plans/`. ADRs are the absorb path for expensive-to-reverse decisions; a completed plan is a run log, not project knowledge.
 
-Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021 and 0023 before implementation. Their status distinguishes the accepted decision from pending implementation; phase execution remains in the plan.
+Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021, 0023 and 0026 before implementation. Their status distinguishes the accepted decision from pending implementation; phase execution remains in the plan.
 
 ## Index
 
@@ -35,6 +35,7 @@ Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021 and 0023 b
 | [0023](0023-typescript-bun-rewrite.md) | Rewrite `zhrn` in TypeScript/Bun without changing its installer boundary | Accepted; implemented in PR #340 |
 | [0024](0024-local-mcp-skill-mirror.md) | An optional local stdio MCP server mirrors the skills to Claude Code; skills.sh stays canonical | Proposed; accepted after the owner's interactive probe |
 | [0025](0025-rename-zhrn.md) | Rename the CLI to `zhrn`: hard cut with a migrating `update`, a temporary guard bridge, old releases keep their name | Accepted |
+| [0026](0026-plan-state-block.md) | Plan state is one typed block; `gate` and `complete` are the only writes, and closing a plan is a status field rather than a rename | Proposed; implementation contract in [`docs/specs/plan-state-block.md`](../specs/plan-state-block.md) |
 
 ## Writing a new one
 
