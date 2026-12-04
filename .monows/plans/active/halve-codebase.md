@@ -81,7 +81,7 @@ lane: high-risk
     - T2 root docs: delete `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`; cut README.md to install and usage; cut AGENTS.md of deleted paths (evals, docs, site narration, plan-turns, prompt-engineering guide) (owner: engineer, opus; writes the T2 surfaces only) — output: PR — check: `test -z "$(git ls-files CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md)" && ! git grep -nE 'action-pins|release-guard|hook-guard\.sh|mutation-gate|verify-doc-links|pr-guards|risk-verdict|test-weakening|plan-turns|rust-migration' -- .github AGENTS.md README.md && bash scripts/ci/test-reinstall-all.sh` — stop_if: README loses the install or usage commands
   - phase check: `bash scripts/ci/test-zhrn-ts.sh && bash scripts/ci/test-zhrn-ts-release.sh && bash scripts/ci/test-install-zhrn.sh && bash scripts/ci/test-reinstall-all.sh && bash scripts/ci/test-agent-models.sh && bash scripts/ci/validate-skills.sh && bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && python3 -I scripts/ci/test-panel-merge.py && bash scripts/ci/test-guards.sh`, the Exercise recipe, R9 and R11 acceptance as written, and master's link checker reports no finding beyond the two kept on purpose: `t=$(mktemp) && git show 5d1ee49:scripts/ci/verify-doc-links.sh > "$t" && mkdir -p docs && ! bash "$t" | grep -F ' -> ' | grep -vE '^(skills/tools/librarian/references/examples\.md|scripts/ci/fixtures/doc-links-bad\.md) '`
 - phase_slug: `release`
-  status: in-progress
+  status: done
   - goal: R13, R1 | depends_on: finish
   - surfaces: `cli/package.json` version, README.md version line, this plan file (deleted at close; a staged deletion of an active plan passes the pre-commit guards, rc 0 on 2cbcd92) | avoided: everything else
   - escalate_when: always before tagging: the owner approves the v0.42.0 cut
@@ -147,6 +147,7 @@ lane: high-risk
 - 2026-12-04T15:02:39Z — finish — decision — independent verifier (opus) REJECTED 7ab4fd8: rendering all 92 changed skills/agents files with marked showed 13C had removed the blank lines closing librarian's <context> and <instructions> HTML blocks, so its headings rendered as raw HTML text (fence-cmp.py compared only fenced code). Fixed in t1 85d5aaf; t2 6d72544 restores the Gate Commands sentence with the ladder repointed instead of reworded. Re-judged 0d96c83 (tree 041a3d6): APPROVED; marked render differs only in skills/stages/README.md (the line-7 edit); 20,324 lines. Release-phase notes from the judge: v0.42.0 notes tell docs/WORKFLOW.md-layout users to move docs/plans by hand (E3); the owner reviews technical-writing SKILL.md:28 "Keep a Changelog here"; the release skips ship.md step 7's CHANGELOG entry.
 - 2026-12-04T15:15:46Z — release — start — phase release started
 - 2026-12-04T15:16:16Z — release — decision — the owner approved the v0.42.0 cut in this session. The tag is cli/v0.42.0 (cli-release.yml triggers on cli/v*; R13's `gh release view v0.42.0` reads as that tag); the workflow publishes the notes "zhrn 0.42.0", so the E1–E4 notes are set with gh release edit after it runs. ship.md step 7's CHANGELOG entry is skipped (E4: no CHANGELOG.md); the owner is asked about technical-writing SKILL.md:28 "Keep a Changelog here". The notes tell docs/WORKFLOW.md-layout consumers to move docs/plans by hand (E3).
+- 2026-12-04T15:23:28Z — release/T1 — done — #394 merged as 0905c11 (cli/package.json and README.md:112 at 0.42.0); annotated tag cli/v0.42.0 on 0905c11; cli-release run 47363379451 green; https://github.com/tinhtute/monoharness/releases/tag/cli/v0.42.0 has checksums.txt + zhrn darwin_arm64/linux_amd64/linux_arm64; darwin checksum OK and `zhrn --version` = zhrn version 0.42.0; notes name E1–E4, E3 widened per the judge (docs/PROJECT.md, .harness/, the 0.41.0 route)
 
 ## Validation
 
@@ -217,9 +218,25 @@ lane: high-risk
   - judged_sha: 79e4f87b6035a38713198ace4a189488aca93ce7
   - proof_gaps: the verifier judged 0d96c83912b95024908991bc5afb4c89b05f9cb0, a scratch merge outside master; merge commit 79e4f87 (PR #392) has the identical tree (git diff 0d96c83 79e4f87 empty), so judged_sha names the base; `judge: independent` is testimony; the render check used marked 18, not a reference CommonMark renderer; proofs ran unbounded (no timeout on the judging machine); the package hash is the local Bun value, compared commit to commit; carried from the cuts gate, unfixed: cli/tests/unit/installer/legacy.test.ts spawns git without clearing GIT_*, so the cli suite is proved only with GIT_INDEX_FILE, GIT_DIR and GIT_WORK_TREE unset (owner decides on a fix PR)
 
+- 2026-12-04T15:23:28Z — phase `release` — verdict: APPROVE_WITH_REQUESTS — mode: gate
+  - `test "$(gh release view cli/v0.42.0 -R tinhtute/monoharness --json tagName,isDraft --jq '.tagName + " " + (.isDraft|tostring)')" = "cli/v0.42.0 false"` — rc 0
+  - `test "$(git cat-file -t cli/v0.42.0)" = tag && test "$(git rev-parse cli/v0.42.0^{commit})" = 0905c1186f12dec483b7d774ade0c14f27a56abb` — rc 0
+  - `grep -q '"version": "0.42.0"' cli/package.json && grep -q "Current release: v0.42.0" README.md` — rc 0
+  - `env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE bash scripts/ci/test-zhrn-ts.sh` — rc 0; run by the lead on this branch (tree = 0905c11 plus this plan and .monows/PROJECT.md)
+  - `test "$(git ls-files -z | xargs -0 cat | wc -l)" -le 20461` — rc 0; 20,387 lines on this branch including this plan, 20,145 projected once the plan is deleted (re-checked on master after merge)
+  - scope: on target — #394 changed only cli/package.json, README.md:112 and this plan; tag, release and notes made by the lead; notes edited once after the judge (E3)
+  - proof_classes: output, unit, integration
+  - requirements: R13 met (release cli/v0.42.0 published with 4 assets, checksum and --version verified; notes name E1–E4) | R1 met (20,370 on 0905c11 with the 225-line plan, 20,145 after deletion) | R2 met (#394 CI: all 9 required checks green; cli-ci push run on 0905c11 green)
+  - rollback_point: 79e4f87b6035a38713198ace4a189488aca93ce7 (release: gh release delete cli/v0.42.0 --cleanup-tag; previous release cli/v0.41.0)
+  - requests: Q1 E3 omitted docs/PROJECT.md and .harness/ moves; Q2 the 0.41.0 update route refuses when the base lacks docs/WORKFLOW.md or .monows/WORKFLOW.md exists — both applied to the release notes with gh release edit before this entry
+  - judge: independent
+  - judge_model: opus
+  - judged_sha: 0905c1186f12dec483b7d774ade0c14f27a56abb
+  - proof_gaps: `judge: independent` is testimony; the gh release proof needs network and gh auth; no linux tarball was smoke-run (macOS host); the E3 0.41.0 route was not probed in a repo whose base records docs/WORKFLOW.md (code reading only); carried, unfixed: cli/tests/unit/installer/legacy.test.ts spawns git without clearing GIT_* (owner decides on a fix PR)
+
 ## Current State and Next Action
 - active_phase: release
-- lifecycle_status: in-progress
+- lifecycle_status: done
 - blockers: none
 - open_items: none
-- exact_next_action: release: owner approves the v0.42.0 cut; notes name E1–E4 plus the judge's release notes in the finish Log; delete this plan, check R1, tag and publish
+- exact_next_action: none: plan complete; deleted in the same PR
