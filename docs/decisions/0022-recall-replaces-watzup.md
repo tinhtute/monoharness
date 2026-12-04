@@ -37,7 +37,7 @@ One skill answers "where did I leave off". Its cheap mode keeps the old cost for
 
 Costs:
 - `recall deep` reads data outside the repository. It sends topic terms to connected third-party services, and spends several subagent runs per call. The default reads only local transcripts and `gh`.
-- Consumer repositories keep a projected `WORKFLOW.md` that names `watzup` until a `zharness` release carries the new router (`cli/docs/embedded/WORKFLOW.md:20`).
+- Consumer repositories keep a projected `WORKFLOW.md` that names `watzup` until a `zhrn` release carries the new router (`cli/docs/embedded/WORKFLOW.md:20`).
 - Machines keep an installed `watzup` until `scripts/reinstall-all.sh` retires it (`RETIRED_SKILLS`).
 - `cli/src/installer/retirement.rs` keeps `watzup.md` in its fixed legacy-playbook inventory (ADR 0015). That entry names an old consumer playbook file, not the skill.
 

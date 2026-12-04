@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `install-zharness.sh` verifies the release attestation again, now that releases are immutable from cli/v0.40.1: the checksums.txt check stays, and with gh 2.76.0 or newer the installer also requires `gh release verify-asset` and an immutable release, refusing a mutable one, including an explicitly pinned tag up to v0.40.0. An older gh warns and falls back to the checksum unless `ZHARNESS_REQUIRE_ATTESTATION=1`. The installer fixtures pass on macOS, where `sha256sum` sits outside the PATH that S5 and S6 pin. (re-applies #350, reverted in #362)
+- `install-zhrn.sh` verifies the release attestation again, now that releases are immutable from cli/v0.40.1: the checksums.txt check stays, and with gh 2.76.0 or newer the installer also requires `gh release verify-asset` and an immutable release, refusing a mutable one, including an explicitly pinned tag up to v0.40.0. An older gh warns and falls back to the checksum unless `ZHRN_REQUIRE_ATTESTATION=1`. The installer fixtures pass on macOS, where `sha256sum` sits outside the PATH that S5 and S6 pin. (re-applies #350, reverted in #362)
 
 ## [v0.40.1] — 2026-12-03
 
@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- `install-zharness.sh` installs again with gh 2.76 or newer: the release attestation check from #350 refused every mutable release and is reverted until immutable releases are on (#362).
+- `install-zhrn.sh` installs again with gh 2.76 or newer: the release attestation check from #350 refused every mutable release and is reverted until immutable releases are on (#362).
 
 ## [v0.40.0] — 2026-12-03
 
@@ -31,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Action for consumers:** re-run `bash scripts/install-git-hooks.sh` (existing hooks are kept) to get the new `pre-merge-commit` hook and the Bun hollow-test guard in `pre-push`. A clean `git merge` or `git pull` now runs the plan guards with the merged parents, passed as arguments and never through the environment. The full MERGE exemption stays. A preset `GIT_REFLOG_ACTION` leaves no parents to derive, so the guard fails closed; use `git merge --no-commit`, then `git commit`. (#352)
 - **Action for skill authors:** SKILL.md frontmatter keeps `version` and `tags` under `metadata:`, as quoted strings; `validate-skill.sh` rejects a top-level `version` or `tags`, a non-string metadata value, a list, a quoted or spaced key, and an empty `metadata:` block. `argument-hint`, `model` and `allowed-tools` stay top-level. All 21 harness skills moved. (#349, #354)
-- `zharness uninstall` restores a preexisting `AGENTS.md` byte for byte and drops its backup and state in the same run; a differing original is kept with a warning on every run; empty `.zharness/` directories are pruned, never through a symlinked state directory. `zharness update` leaves an identical `WORKFLOW.md` untouched, `--force` says it rewrote unchanged bytes, and an update refuses a `WORKFLOW.md` behind any symlinked path component. A malformed or conflicting ownership ledger keeps the file, prints `malformed or conflicting ownership` and exits 0. (ee52088, 23b00f5, a284a41, #345)
+- `zhrn uninstall` restores a preexisting `AGENTS.md` byte for byte and drops its backup and state in the same run; a differing original is kept with a warning on every run; empty state directories are pruned, never through a symlinked state directory. `zhrn update` leaves an identical `WORKFLOW.md` untouched, `--force` says it rewrote unchanged bytes, and an update refuses a `WORKFLOW.md` behind any symlinked path component. A malformed or conflicting ownership ledger keeps the file, prints `malformed or conflicting ownership` and exits 0. (ee52088, 23b00f5, a284a41, #345)
 - CI pins every action by full SHA with its tag in a trailing comment and one Bun version (1.4.5) in every `setup-bun` step; `actions/upload-artifact` moves to v7.0.2 (node24). `scripts/ci/test-action-pins.sh` (job `action-pins`) enforces both. (#347, #353)
 - `risk-facts.sh` flags the Bun skip forms (`test.skip`, `describe.skip`, `todo` and the like) as test-skip markers. Documentation leftovers from the cutover are fixed, and ADRs 0015, 0018, 0020, 0021 and 0022 carry status notes for the removed Rust paths. (#348, #356)
 - ADR 0023 records why release builds skip Bun bytecode (readable, auditable source) and when to reopen it; a test fails if `cli/scripts/release.ts` passes `--bytecode`. (#346)
@@ -52,9 +52,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Implementation cutover:** `zharness` is now implemented in TypeScript and compiled by Bun. The public install / update / uninstall contract, managed-file layout, and safe migration behavior for Rust-written `.zharness/base/` state remain the compatibility boundary. ADR and implementation sequence: #330, #331, #332, #333, #334, #335, #336, #337, #338, #340.
+- **Implementation cutover:** `zhrn` is now implemented in TypeScript and compiled by Bun. The public install / update / uninstall contract, managed-file layout, and safe migration behavior for Rust-written `base/` state under the pre-0.41 state directory (see ADR 0025) remain the compatibility boundary. ADR and implementation sequence: #330, #331, #332, #333, #334, #335, #336, #337, #338, #340.
 - Release installation verifies the published checksum manifest before trusting a downloaded binary. (#339)
-- `zharness update` handles legacy `docs/WORKFLOW.md` layouts fail-closed: greenfield bootstrap instructions no longer send legacy repositories through a fresh install, unrecorded workflow bytes are never deleted, and recovery text tells the owner to move them aside rather than into the managed `.monows/WORKFLOW.md` path. (#342)
+- `zhrn update` handles legacy `docs/WORKFLOW.md` layouts fail-closed: greenfield bootstrap instructions no longer send legacy repositories through a fresh install, unrecorded workflow bytes are never deleted, and recovery text tells the owner to move them aside rather than into the managed `.monows/WORKFLOW.md` path. (#342)
 - Repository documentation is restructured into current architecture and guides, durable decisions, research, and point-in-time audits. The public site, CLI contract, project identity, and migration guidance now describe the TypeScript/Bun v0.39.x / `.monows/` shape instead of the removed Rust implementation. (#342)
 - `plan-step` gains a Bun TypeScript implementation for plan transitions. (#327)
 - **Size regression (known):** the Bun-compiled binary embeds the Bun runtime, so release assets grow about 100×. Published cli/v0.38.1 → cli/v0.39.0 sizes in bytes: linux_amd64 binary 828,112 → 103,788,241 (×125) and tarball 408,610 → 39,302,938; darwin_arm64 binary 588,224 → 59,934,416 (×102) and tarball 309,247 → 22,150,277; linux_arm64 tarball 387,047 → 37,862,360. The Rust size gate (stripped linux musl binary ≤ 1,850,000 bytes) was removed with the cutover; ADR 0023 accepts the cost.
@@ -83,10 +83,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `scripts/reinstall-all.sh --autostash`: stashes tracked edits before the pull, runs the install and the status table on the committed files, then restores the edits with their staged state; a pull that changed, renamed or deleted any of the same files keeps the stash, leaves the pulled tree untouched and exits 1. Only the top stash this script made is restored, so a leftover environment variable or the user's own stash is never popped; a first run from #304's copy still hands its stash over, and a stash is never popped onto a tree with tracked changes. Without the flag a dirty tree is still refused. Comes from `retro codify`: in 2 sessions a tracked local edit stopped the pull-and-reinstall (`cannot pull with rebase`, then a stash by hand around the script).
-- `scripts/reinstall-all.sh`: pulls `master`, trashes retired skills (`mono`, `mono-write`, only while their `SKILL.md` still carries the harness description), re-runs its pulled copy, reinstalls skills, agents, git hooks and `zharness`, then compares every tracked skill and agent file with its installed copy and prints one ✓/✗ table; `--verify` prints only the table. Fixtures: `bash scripts/ci/test-reinstall-all.sh`, run by the `install-script` CI job (#300). Comes from the first `retro codify` run: the same reinstall sequence was rebuilt by hand in 3 sessions.
+- `scripts/reinstall-all.sh`: pulls `master`, trashes retired skills (`mono`, `mono-write`, only while their `SKILL.md` still carries the harness description), re-runs its pulled copy, reinstalls skills, agents, git hooks and `zhrn`, then compares every tracked skill and agent file with its installed copy and prints one ✓/✗ table; `--verify` prints only the table. Fixtures: `bash scripts/ci/test-reinstall-all.sh`, run by the `install-script` CI job (#300). Comes from the first `retro codify` run: the same reinstall sequence was rebuilt by hand in 3 sessions.
 - `retro codify` (`skills/stages/retro/references/codify.md`): mines up to 15 recent sessions of the same project in 3 scout slices, counts the distinct sessions behind each pattern, and promotes it to a new skill, script or global rule only when it appears in 2 or more and nothing contradicts it; extending an existing artifact comes first. Findings gain a `recurrence` field and the `script` and `global rule` homes. Mining, confidence grades and draft rules adapt pstack's `automate-me`.
 - `how` skill (`skills/reason/how`), ported from pstack: explains how a subsystem works or where code belongs, with `file:line` citations. A narrow question is traced by the main agent; a complex one first sends 2–4 `scout`s, one per angle. The `investigation` playbook routes "how does X work" to it.
-- `cli/tests/exercise_recipe.rs` runs the AGENTS.md § Exercise recipe on the built `zharness` binary in a fresh `git init` repository with a scratch `XDG_CONFIG_HOME`. After `install` then `uninstall`, `git status --porcelain` is empty, no file is left outside `.git` (ignored ones included), and the repository is no longer registered. A second case runs `install` from a subdirectory and checks that the files land at the git toplevel. The unit tests had covered only the library on a plain tempdir.
+- `cli/tests/exercise_recipe.rs` runs the AGENTS.md § Exercise recipe on the built `zhrn` binary in a fresh `git init` repository with a scratch `XDG_CONFIG_HOME`. After `install` then `uninstall`, `git status --porcelain` is empty, no file is left outside `.git` (ignored ones included), and the repository is no longer registered. A second case runs `install` from a subdirectory and checks that the files land at the git toplevel. The unit tests had covered only the library on a plain tempdir.
 - `architect` agent (`agents/architect.md`, opus, read-only): given one hard-to-reverse trade-off and pointers to its evidence, it returns one sealed report with the alternatives, the strongest counterargument and the reversal conditions. `grill` and `brainstorm` dispatch it only for a trade-off marked `adr candidate`, before the plan lock. Install with `bash scripts/install-agents.sh`. (#283)
 - `retro` supervisor mode: a read-only pass after a wave or a merge, at most 3 findings. `session-digest.py --signals [--since <ISO time>]` prints only a session's failure signals (non-read-only exit 1s, denials, retries, PR numbers); the `swarm` Aggregate step and `orchestrate.md` run it. (#285)
 - `skills/poteto/scripts/pr-state.sh <pr>...`: one row per PR (state, head SHA, check rollup, updated time), read in parallel; `orchestrate.md` and `autopilot.md` use it. `recall.md`, `work-swarm.md` and `codify.md` each gain an optional "On Claude Code in Code Mode" note that batches shell work into one script; nothing changes when Code Mode is off. (#303, #306)
@@ -106,7 +106,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Each plan transition in `work`, `check` and `handoff` (start, task done, gate, close) is one call to `skills/stages/work/scripts/plan-step.sh`, with a one-turn hand-made fallback when the script is not found, and the brief template asks a writer to load its own phase block with one section-sliced call instead of receiving plan text.
-- **Breaking:** the `watzup` skill is replaced by `recall` (`skills/stages/recall`), adapted from pstack's `recall` (`e58dd04`, 0.15.44). `recall state` keeps watzup's read-only Git-and-plan recap, and `ship`, `retro` and `session-pickup` call it. `recall [topic]`, the default, has the main agent read the newest 3 Claude Code transcripts of this repo and the last 5 merged PRs, with no subagents and no MCP; `recall deep [topic]` mines the last 7 days through parallel subagents and sweeps GitHub and connected MCP sources. Both grep only user and assistant text, so injected skill lists no longer count as hits; every transcript or source finding stays `lead (unverified)` until Git or GitHub confirms it and is never written to the plan (ADR 0022, superseding ADR 0019 decision 2). The managed `WORKFLOW.md` names `recall`; consumer repos pick it up on the next `zharness update` after a release. `reinstall-all.sh` trashes the old `watzup` skill.
+- **Breaking:** the `watzup` skill is replaced by `recall` (`skills/stages/recall`), adapted from pstack's `recall` (`e58dd04`, 0.15.44). `recall state` keeps watzup's read-only Git-and-plan recap, and `ship`, `retro` and `session-pickup` call it. `recall [topic]`, the default, has the main agent read the newest 3 Claude Code transcripts of this repo and the last 5 merged PRs, with no subagents and no MCP; `recall deep [topic]` mines the last 7 days through parallel subagents and sweeps GitHub and connected MCP sources. Both grep only user and assistant text, so injected skill lists no longer count as hits; every transcript or source finding stays `lead (unverified)` until Git or GitHub confirms it and is never written to the plan (ADR 0022, superseding ADR 0019 decision 2). The managed `WORKFLOW.md` names `recall`; consumer repos pick it up on the next `zhrn update` after a release. `reinstall-all.sh` trashes the old `watzup` skill.
 - **Breaking:** the `mono-write` skill is renamed `technical-writing` (`skills/tools/technical-writing`); its rules and IDs are unchanged, and `research`, `ship` and `learn` call the new name. Trash `mono-write` from `~/.claude/skills/` and `~/.agents/skills/`, then reinstall this repo's skills.
 - Names follow pstack: the `fanout` playbook is now `swarm` (`skills/poteto/playbooks/swarm.md`), `work-fanout.md` is now `work-swarm.md`, and `worker` and `engineer` describe a "swarm wave". `install-agents.sh` still matches the old `lead` description to retire it.
 - `check-exercise.md`: readiness means usable, a read-only doctor runs before driving and after a failed drive, a dry-run is trusted only for what you saw it skip, and cleanup stops what the run started by handle and keeps the evidence.
@@ -126,7 +126,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Breaking:** the managed layout moves from `.harness/` to `.monows/` (`WORKFLOW.md`, `PROJECT.md`, `plans/`), matching the skills and the monows consumer layout. `zharness update` renames an existing `.harness/` tree, re-keys the manifest, ownership ledger and captured originals, and refuses before writing when both copies exist. The pre-commit guards, `baseline.sh` and CI watch `.monows/plans/`; APPEND-ONLY resolves a plan moved from `.harness/plans/` to its predecessor. Migrate: run `zharness update` in each managed repo and reinstall skills at the same time (`npx skills add …`); contributors to this repo re-run `bash scripts/install-git-hooks.sh --force`. (#268)
+- **Breaking:** the managed layout moves from `.harness/` to `.monows/` (`WORKFLOW.md`, `PROJECT.md`, `plans/`), matching the skills and the monows consumer layout. `zhrn update` renames an existing `.harness/` tree, re-keys the manifest, ownership ledger and captured originals, and refuses before writing when both copies exist. The pre-commit guards, `baseline.sh` and CI watch `.monows/plans/`; APPEND-ONLY resolves a plan moved from `.harness/plans/` to its predecessor. Migrate: run `zhrn update` in each managed repo and reinstall skills at the same time (`npx skills add …`); contributors to this repo re-run `bash scripts/install-git-hooks.sh --force`. (#268)
 
 ## [v0.36.1] — 2026-11-11
 
@@ -136,7 +136,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `install-zharness.sh` exits 2 when another zharness earlier on PATH (for example a mise shim of `~/.cargo/bin`) reports a different version; the new binary stays installed and the final `zharness update --check --all` is skipped. (#266)
+- `install-zhrn.sh` exits 2 when another zhrn earlier on PATH (for example a mise shim of `~/.cargo/bin`) reports a different version; the new binary stays installed and the final `zhrn update --check --all` is skipped. (#266)
 - `AGENTS.md`: repo-wide rename sweeps exclude `.harness/plans/completed/`. (#266)
 
 ## [v0.36.0] — 2026-11-11
@@ -282,7 +282,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   not `mono-mode`. Reinstall skills and remove any installed `mono-mode` copy.
 - The managed `WORKFLOW.md` names `check.md` § Lane Matrix as the only source
   of lane → required proof, final check mode, and judge independence. Run
-  `zharness update` to refresh it.
+  `zhrn update` to refresh it.
 - `check`: the Lane Matrix is authoritative; normal plans no longer auto-run
   `full`, and the normal-lane gate has no manual review. `work-full` gates
   `stop_if` and `escalate_when` fail-closed.
@@ -307,13 +307,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **BREAKING:** managed files move from `docs/` to `.harness/`:
   `.harness/WORKFLOW.md`, `.harness/PROJECT.md` and
-  `.harness/plans/{active,completed}/`. `zharness update` renames the old
+  `.harness/plans/{active,completed}/`. `zhrn update` renames the old
   paths in place, so plan bytes stay identical; it refuses when both the old
   and the new copy exist. Stage skills, the pre-commit plan guards and the
   AGENTS block name only the new paths. Upgrade in this order: install this
-  binary, run `zharness update`, reinstall the git hook
+  binary, run `zhrn update`, reinstall the git hook
   (`bash setup/install-git-hooks.sh --force`), then refresh skills.
-- `zharness update --check` reports a repository on the old layout as drift.
+- `zhrn update --check` reports a repository on the old layout as drift.
 - The pre-commit plan guards treat a plan moved from `docs/plans/` to
   `.harness/plans/` as the same plan, so committing the move re-runs only
   entries it adds.
@@ -337,11 +337,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `arena` reason skill: a design bakeoff that picks a base and grafts on the
   best parts of the other candidates.
 - `work-fanout.md` companion: separate writers, brief and verify handbacks,
-  integrate one branch at a time; pinned by a `zharness` contract.
+  integrate one branch at a time; pinned by a `zhrn` contract.
 
 ### Changed
 
-- Install warns when an older `zharness` shadows the new one on `PATH`.
+- Install warns when an older `zhrn` shadows the new one on `PATH`.
 
 ## [v0.29.0] — 2026-10-22
 
@@ -355,7 +355,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Skills regrouped into `router/`, `stages/`, `reason/`, `tools/`, `extras/`;
-  `zharness` reference contracts follow the new paths.
+  `zhrn` reference contracts follow the new paths.
 - Workflow: pstack principles inlined into stage skills; retro findings
   applied (ref contract gate, handoff plan slicing, brainstorm reads its named
   reference).
@@ -374,7 +374,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `zharness`: workflow playbooks move out of the binary into each owning
+- `zhrn`: workflow playbooks move out of the binary into each owning
   skill's `references/` (ADR 0015). `update` retires the recorded legacy
   playbook copies safely — edited or unknown files and recovery data are
   kept — and `uninstall` keeps consumer originals for retired paths.
@@ -535,11 +535,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   owned plan state, and gate steps 4 and 8–11; `check-review.md` holds the
   two review axes; "What the Guards Cannot Check" moves to
   `check-validation.md`. `brainstorm-grill.md` holds the Grill loop and
-  `brainstorm-lock.md` the Plan Skeleton and lock steps 4–10. `zharness
+  `brainstorm-lock.md` the Plan Skeleton and lock steps 4–10. `zhrn
   update` delivers the four new files as managed playbooks; every pinned
-  contract phrase moved byte for byte. Known gap: `zharness update`
+  contract phrase moved byte for byte. Known gap: `zhrn update`
   records no installer ownership for the four new files, so a later
-  `zharness uninstall` keeps them as provenance-unknown; delete them by
+  `zhrn uninstall` keeps them as provenance-unknown; delete them by
   hand if needed.
 
 - Workflow token slim, phase 3 (audit R8): `hunt` loads by mode. Steps 5–7
@@ -555,21 +555,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The CLI is rewritten from Go to Rust. The crate lives in `cli/`; the Go
   sources, `go.mod`, `go.sum`, and `.goreleaser.yaml` are gone. The three
   verbs, their flags, their exit codes, the bytes they write, and the
-  `.zharness/base/manifest.json` schema are unchanged — a manifest written by
+  `base/manifest.json` schema (under the pre-0.41 state directory) are unchanged — a manifest written by
   Go v0.23.1 is read, updated, and uninstalled without a forced reinstall.
   **Migration:** install the new binary the same way; nothing in a consumer
   repository changes. Building from source is now `cd cli && cargo build
-  --release` instead of `go build ./cmd/zharness`.
+  --release` instead of the Go build.
 - Help, usage, and error text now comes from clap, not cobra: `Available
   Commands:` and `Flags:` render as `Commands:` and `Options:`, and clap adds
   its own `-h, --help  Print help` line. Exit codes are unchanged — 0 for
   help and for a bare invocation, 1 for a usage error, not clap's default 2.
   **Migration:** anything parsing help text must be updated; anything
   checking exit codes needs no change.
-- Releases publish under the `cli/vX.Y.Z` tag itself, named `zharness X.Y.Z`,
-  instead of goreleaser's bare `vX.Y.Z` tag. The archives keep their
-  `zharness_{os}_{arch}.tar.gz` names and `checksums.txt` is still written.
-  **Migration:** `scripts/install-zharness.sh` already resolves the latest
+- Releases publish under the `cli/vX.Y.Z` tag itself, named after the binary
+  and version, instead of goreleaser's bare `vX.Y.Z` tag. The archives keep
+  their goreleaser names and `checksums.txt` is still written.
+  **Migration:** `scripts/install-zhrn.sh` already resolves the latest
   release by name, so it needs no change; a script that downloads by bare tag
   must switch to the `cli/v...` tag.
 - darwin/amd64 is no longer built. Apple discontinued x86_64 macOS and GitHub
@@ -594,7 +594,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Every live instruction that routed agents to write scratch or reports into
   `.kit/` now points at the correct home: per-machine cache to
-  `.zharness/cache/` (already gitignored for every consumer), durable plans
+  `cache/` under the state directory (already gitignored for every consumer), durable plans
   to `docs/plans/active/`, and durable evidence to `docs/audit/`,
   `docs/research/`, or `docs/templates/`. `TestNoLegacyKitPaths` guards
   against the path reappearing in `skills/`, `rules/`, `scripts/`, or docs.
@@ -605,11 +605,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `zharness update --check [--all]` reports drift from the running binary
+- `zhrn update --check [--all]` reports drift from the running binary
   without writing and exits 1 on drift; `--all` checks every repository in
-  `~/.config/zharness/repos`, which `install`/`update` register and `uninstall`
-  removes. `scripts/install-zharness.sh` runs it after an upgrade, and
-  `scripts/install-git-hooks.sh` replaces a stale zharness-owned pre-commit hook.
+  the per-user repository registry, which `install`/`update` register and `uninstall`
+  removes. `scripts/install-zhrn.sh` runs it after an upgrade, and
+  `scripts/install-git-hooks.sh` replaces a stale zhrn-owned pre-commit hook.
 - `update` migrates a single 9-section active plan to the 5-section format in
   place, `## Validation` bytes unchanged (ADR 0012). Any other heading set, or
   more than one active plan, is left alone with a `notice`.
@@ -635,12 +635,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - Three-way merge, `update --continue`/`--abort`, the update stash,
-  `.zharness/conflicts.json`, and `.zharness/base/upstream/` (deleted on the
+  the conflicts file, and `base/upstream/` under the state directory (deleted on the
   next `update`).
 - `intake_id`/`story_id` and the unused check/handoff/spec/plan templates.
 
-**Upgrade:** run `zharness update` in each consumer repository, or
-`zharness update --check --all` to list the ones that drift. Anyone scripting
+**Upgrade:** run `zhrn update` in each consumer repository, or
+`zhrn update --check --all` to list the ones that drift. Anyone scripting
 `update --continue`/`--abort` must drop it.
 
 ## [v0.22.1] — 2026-09-19
@@ -649,7 +649,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Repository guidance is consolidated into a single `AGENTS.md`; the root
   `CLAUDE.md` is deleted. `scripts/verify-doc-links.sh` now scans `AGENTS.md`
-  instead of `CLAUDE.md`. No `zharness` behavior change. Consumers that want
+  instead of `CLAUDE.md`. No `zhrn` behavior change. Consumers that want
   Claude Code to load `AGENTS.md` keep a thin `CLAUDE.md` containing `@AGENTS.md`.
 
 ## [v0.22.0] — 2026-09-17
@@ -657,20 +657,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - `WORKFLOW.md`: cite `docs/playbooks/*.md` and `docs/WORKFLOW.md` by section
-  and step number, never by line (`:NN`) — `zharness update` fresh-overwrites
+  and step number, never by line (`:NN`) — `zhrn update` fresh-overwrites
   these files, so line anchors drift silently and the doc-link guard never
-  validates the `:NN` suffix. Run `zharness update` in consumer repositories
+  validates the `:NN` suffix. Run `zhrn update` in consumer repositories
   to pick up the convention.
 
 ## [v0.21.0] — 2026-09-15
 
 ### Changed
 
-- Playbooks: `zharness install`/`update` now write 8 playbooks. Full-mode `work`
+- Playbooks: `zhrn install`/`update` now write 8 playbooks. Full-mode `work`
   execution moves to `playbooks/work-full.md`, and the Validation entry format
   moves to `playbooks/check-validation.md`. Each is loaded only by the mode that
   needs it, so bounded `work` reads 3142 bytes instead of 9813 and bounded or
-  review `check` reads 9718 instead of 15597. Run `zharness update` in consumer
+  review `check` reads 9718 instead of 15597. Run `zhrn update` in consumer
   repositories to pick up the split.
 - The 6 spine playbooks, `WORKFLOW.md`, and their `SKILL.md` triggers are
   trimmed per `git show 3bab3c0:docs/audit/playbook-token-audit.md` with no change in behavior.
@@ -698,7 +698,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Update the work skill to 1.4.1 and check skill to 1.7.0. Skills are installed
-  separately from the CLI; run `zharness update` in consumer repositories to refresh
+  separately from the CLI; run `zhrn update` in consumer repositories to refresh
   their managed playbooks after upgrading the binary.
 - Record the context-cost audit and ten routing smoke scenarios, including the
   corrected multiple-plan ambiguity. Runtime compaction and cost savings remain
@@ -715,16 +715,16 @@ ADR 0008 and ADR 0009.
 
 ### Added
 
-- `feat(installer)`: `.zharness/base/ownership.tsv` — a durable ledger fixing each
+- `feat(installer)`: `base/ownership.tsv` under the state directory — a durable ledger fixing each
   managed path's origin (`created_by_installer` / `preexisting`) on first decision
   and never revising it. All provenance is decided and persisted before the first
   managed byte is written, so an interrupted install cannot leave unattributed
   files behind. An installation predating the ledger is seeded from the manifest
   and `.orig` evidence the previous code already relied on.
-- `feat(guards)`: `zharness_guard_revspec` — one revision selector for all three
+- `feat(guards)`: `zhrn_guard_revspec` — one revision selector for all three
   events (`staged` / `push` / `pr`), replacing three ad-hoc call sites. It fails
   closed when no base revision resolves rather than silently guarding an empty
-  range. Companions `zharness_guard_plan_paths` and `zharness_guard_old_blob`.
+  range. Companions `zhrn_guard_plan_paths` and `zhrn_guard_old_blob`.
 - `docs`: `check.md` gains **What the Guards Cannot Check** — `judge: independent`
   is testimony rather than attestation, an unrecognized entry format is ignored
   rather than rejected, and a range guard only compares endpoints.
@@ -760,7 +760,7 @@ ADR 0008 and ADR 0009.
 
 ### Added
 
-- `feat(guards)`: New pre-commit/CI guard `zharness_guard_completed_plan_phases_done`
+- `feat(guards)`: New pre-commit/CI guard `zhrn_guard_completed_plan_phases_done`
   rejects a plan staged or pushed under `docs/plans/completed/` whose `Current
   State` declares `lifecycle_status: completed` while any phase in `## Phases
   and Verification` is not `status: done`.
@@ -771,7 +771,7 @@ ADR 0008 and ADR 0009.
 
 - `feat(installer)`: Identity template now defines explicit slots for `run from:`,
   `tests:`, `types:`, `lint:`, `build:`, and `format:` (accepting `n/a`). Deliberately
-  conflicts on `zharness update` for repositories using the legacy template to prompt
+  conflicts on `zhrn update` for repositories using the legacy template to prompt
   owner re-configuration.
 - `test(cli)`: Automated embedded-to-projected parity test `TestProjectionParity`
   under `cli/docs/embedded/parity_test.go` running in CI to enforce the byte-identical
@@ -789,7 +789,7 @@ ADR 0008 and ADR 0009.
   and Python (`pyproject.toml`/`uv.lock`/`poetry.lock`); co-located tests commit with the source they cover.
 - `playbooks`: Proof re-execution contract in `check.md` explicitly documents inherited
   exported environment variables; `watzup.md` resolves base branch dynamically;
-  `brainstorm.md` adds a `zharness install` absence branch for consumer checkouts.
+  `brainstorm.md` adds a `zhrn install` absence branch for consumer checkouts.
 
 ### Fixed
 
@@ -800,8 +800,8 @@ ADR 0008 and ADR 0009.
 
 ### Fixed
 
-- `zharness update`: a playbook or `docs/WORKFLOW.md` with no recorded
-  merge base — `.zharness/base/` lost, or predating base tracking — used to
+- `zhrn update`: a playbook or `docs/WORKFLOW.md` with no recorded
+  merge base — `base/` lost, or predating base tracking — used to
   stay stuck on stale content forever (R18 refused to invent an ancestor).
   These files are pure upstream mirrors, never a legitimate consumer
   customization surface, so `install`/`update` now fresh-overwrite them
@@ -812,7 +812,7 @@ ADR 0008 and ADR 0009.
 ### Changed
 
 - Hand-edits to a playbook or `WORKFLOW.md` are now silently discarded on
-  the next `zharness update`, with no conflict marker warning first — the
+  the next `zhrn update`, with no conflict marker warning first — the
   accepted cost of the fix above.
 
 ## [v0.16.3] — 2026-09-02
@@ -867,14 +867,14 @@ ADR 0008 and ADR 0009.
   declares `judge: same-session` is rejected. Full checks require an
   independent judge.
 - Source-repo skills `encode-invariant` and `improve-harness` (not part of
-  `zharness install`).
+  `zhrn install`).
 - `LICENSE` (MIT), `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   and `.github/dependabot.yml`.
 
 ### Changed
 
 - Consumer `README.md` and `AGENTS.md` rewritten around the three-verb
-  installer. Workflow diagrams no longer mention `zharness init` or a local
+  installer. Workflow diagrams no longer mention the `init` command or a local
   database.
 - Live contract and architecture describe the v0.16 protocol. The binary
   surface is unchanged from v0.15: `install` / `update` / `uninstall`.
@@ -895,7 +895,7 @@ ADR 0008 and ADR 0009.
   previously every real APPROVED entry was silently skipped by the guard.
 - Pre-commit guard: Validation entries without a leading timestamp are now
   visible to both fail-closed guards.
-- Installer: `.zharness/base/original/` naming is collision-free (with a
+- Installer: `base/original/` naming is collision-free (with a
   legacy fallback so v0.15.0-captured originals still restore), and diff3
   falls back to a conservative whole-side hunk above an 8M-cell LCS cap.
 - Non-spine `git`/`interview` skills no longer reference binary commands
@@ -923,7 +923,7 @@ ADR 0008 and ADR 0009.
 
 ### Changed
 
-- **BREAKING**: the entire `zharness` lifecycle command surface (init,
+- **BREAKING**: the entire `zhrn` lifecycle command surface (init,
   migrate, import, db rebuild/status, query views, intake, story, trace add,
   decision add, memory, run create, plan complete/abandon, resume, preflight,
   check record, handoff record, validate, audit) and SQLite are deleted from

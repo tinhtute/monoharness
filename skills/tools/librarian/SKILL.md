@@ -57,10 +57,10 @@ Goal: smallest useful evidence set with exact citations.
 Use `{baseDir}/scripts/gh-search.sh`: `search` for a known symbol (pass `--repo`/`--owner`), `tree`/`ls` when paths are unclear, `branch` when the ref is unknown. Each output line is a lead to confirm, not proof. Exit 1 on `tree`/`ls`/`fetch` → 404/403 or rate limit: report it, do not guess paths. Ad-hoc tree filters: `references/gh-patterns.md`.
 
 ### 3. Cache Files
-Cache only files you need to cite: `gh-search.sh fetch <repo> <file> [ref]` writes to `.zharness/cache/github/{owner}/{repo}/` and prints the path.
+Cache only files you need to cite: `gh-search.sh fetch <repo> <file> [ref]` writes to `.zhrn/cache/github/{owner}/{repo}/` and prints the path.
 
 ### 4. Read and Cite
-`gh-search.sh lines <repo> <file> <a> <b>` prints numbered lines. Cite as `.zharness/cache/github/owner/repo/path:lineStart-lineEnd`; keep snippets to 5-15 lines.
+`gh-search.sh lines <repo> <file> <a> <b>` prints numbered lines. Cite as `.zhrn/cache/github/owner/repo/path:lineStart-lineEnd`; keep snippets to 5-15 lines.
 
 ### 5. Write Findings
 Report findings inline per `references/output-format.md`; save to `docs/research/{topic}.md` only when a plan will cite them.
@@ -87,5 +87,5 @@ Load as needed from `{baseDir}/references/`:
 </references>
 
 <closing>
-After research: cite what was found (file:line), note what wasn't found and why, list cached files in `.zharness/cache/github/`, suggest next action (`brainstorm`, `git`, or narrower search).
+After research: cite what was found (file:line), note what wasn't found and why, list cached files in `.zhrn/cache/github/`, suggest next action (`brainstorm`, `git`, or narrower search).
 </closing>

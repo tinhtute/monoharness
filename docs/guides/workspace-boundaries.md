@@ -1,6 +1,6 @@
 # Workspace boundaries and nested instruction precedence
 
-What a "repository", a "workspace", and the zharness registry mean in this harness, and how coding-agent hosts resolve root versus nested `AGENTS.md` / `CLAUDE.md`. Host behavior below was checked against the hosts' official documentation on 2026-10-24; hosts change, so re-run the [manual test](#manual-test-procedure) after upgrading one.
+What a "repository", a "workspace", and the zhrn registry mean in this harness, and how coding-agent hosts resolve root versus nested `AGENTS.md` / `CLAUDE.md`. Host behavior below was checked against the hosts' official documentation on 2026-10-24; hosts change, so re-run the [manual test](#manual-test-procedure) after upgrading one.
 
 ## Terms
 
@@ -8,13 +8,13 @@ What a "repository", a "workspace", and the zharness registry mean in this harne
 |---|---|
 | Repository | One Git working tree with its own `AGENTS.md`, `.monows/WORKFLOW.md`, `.monows/PROJECT.md`, and `.monows/plans/`. The harness workflow (stages, plans, guards) runs inside exactly one repository. |
 | Workspace | Not a harness concept. The word is the host's or the user's (an IDE window, a monorepo, a folder holding several clones). The harness defines no workspace file, root, or state. |
-| Registry | A machine-wide list of repository roots that zharness has installed into. An inventory, nothing more. |
+| Registry | A machine-wide list of repository roots that zhrn has installed into. An inventory, nothing more. |
 
 ## Single repository versus registry inventory
 
-Single-repository workflow: every `zharness install`, `update`, `update --check`, and `uninstall` acts on one root (`--root`, default the Git toplevel of the current directory). Plans, `PROJECT.md`, and the managed `AGENTS.md` block live in that repository.
+Single-repository workflow: every `zhrn install`, `update`, `update --check`, and `uninstall` acts on one root (`--root`, default the Git toplevel of the current directory). Plans, `PROJECT.md`, and the managed `AGENTS.md` block live in that repository.
 
-Registry inventory: `install` and `update` append the repository's canonical absolute path to `$XDG_CONFIG_HOME/zharness/repos` (fallback `~/.config/zharness/repos`), one root per line; `uninstall` removes it (`cli/src/installer/registry.rs`). Registration is advisory: if the file cannot be written, the verb prints a warning and still succeeds. The only consumer is `zharness update --check --all` (`cli/src/installer/check.rs`), which loops over the listed roots and runs the same read-only drift check on each:
+Registry inventory: `install` and `update` append the repository's canonical absolute path to `$XDG_CONFIG_HOME/zhrn/repos` (fallback `~/.config/zhrn/repos`), one root per line; `uninstall` removes it (`cli/src/installer/registry.rs`). Registration is advisory: if the file cannot be written, the verb prints a warning and still succeeds. The only consumer is `zhrn update --check --all` (`cli/src/installer/check.rs`), which loops over the listed roots and runs the same read-only drift check on each:
 
 - `--all` requires `--check`; `update --all` alone fails with `--all requires --check`.
 - Each root prints `current`, `drift` (with the stale files), `missing` (path no longer a directory), or `error`.
@@ -25,7 +25,7 @@ What the registry is not:
 
 - Not task orchestration: no verb starts, schedules, or coordinates work in more than one repository.
 - Not shared memory or shared context: plans, `PROJECT.md`, and session notes are per repository and never read across repositories. The registry stores paths only.
-- Not a workspace definition: membership means "zharness was installed here on this machine", not "these repositories belong together".
+- Not a workspace definition: membership means "zhrn was installed here on this machine", not "these repositories belong together".
 
 A cross-repository orchestrator is out of scope until a separate, evidenced requirement justifies it.
 
@@ -85,14 +85,14 @@ Covers the behavior documented above using a throwaway directory and canary stri
 
    ```bash
    export XDG_CONFIG_HOME="$T/cfg"; mkdir -p "$T/a" "$T/b"
-   zharness install --root "$T/a" >/dev/null && zharness install --root "$T/b" >/dev/null
-   cat "$XDG_CONFIG_HOME/zharness/repos"        # two absolute roots, nothing else
-   zharness update --check --all; echo "rc=$?"  # current for both, rc=0
-   zharness update --all; echo "rc=$?"          # "--all requires --check", rc=1
+   zhrn install --root "$T/a" >/dev/null && zhrn install --root "$T/b" >/dev/null
+   cat "$XDG_CONFIG_HOME/zhrn/repos"        # two absolute roots, nothing else
+   zhrn update --check --all; echo "rc=$?"  # current for both, rc=0
+   zhrn update --all; echo "rc=$?"          # "--all requires --check", rc=1
    echo x >> "$T/b/.monows/WORKFLOW.md"
-   zharness update --check --all; echo "rc=$?"  # drift for b only, rc=1
+   zhrn update --check --all; echo "rc=$?"  # drift for b only, rc=1
    mv "$T/b" "$T/b2"
-   zharness update --check --all; echo "rc=$?"  # "missing: .../b", rc=0
+   zhrn update --check --all; echo "rc=$?"  # "missing: .../b", rc=0
    ```
 
    Expected: only drift is reported; no plan, memory, or task state from either repository appears in the other, and the registry file holds paths only.

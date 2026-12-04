@@ -8,7 +8,7 @@ Accepted. Restoration executed in phase `p1-doc-authority` of `git show 3bab3c0:
 
 Commit `655c6ac`, "Delete docs directory" (2026-08-16), removed all 26 files under `docs/` — 4,285 lines. It was authored through the GitHub web UI, which runs no local gate, so `scripts/verify-doc-links.sh` never saw it.
 
-The next `zharness init` regenerated exactly the 8 files present in the CLI's embedded doc set: `docs/WORKFLOW.md` and the 7 files under `docs/playbooks/`. The other 18 files, roughly 3,733 lines, had no embedded source and were not regenerated. The correspondence is exact, with no exception.
+The next run of the `init` command regenerated exactly the 8 files present in the CLI's embedded doc set: `docs/WORKFLOW.md` and the 7 files under `docs/playbooks/`. The other 18 files, roughly 3,733 lines, had no embedded source and were not regenerated. The correspondence is exact, with no exception.
 
 That is what made the loss invisible. The managed half of `docs/` reappeared on its own, so the directory looked healthy, while the authored half stayed gone. It surfaced only as 16 broken cross-references reported by the repository's own link gate — which meant the gate was red on every commit until this initiative.
 

@@ -29,7 +29,7 @@ claude-code add-dir /path/to/your/local/skill
   `agents/*.md` to `~/.claude/agents/`), and the CI gates under `scripts/ci/`.
 - `agents/` — the harness agents `scout`, `worker`, `engineer`, `verifier`, `architect`;
   `models.json` holds their model policy, checked by `scripts/ci/test-agent-models.sh`.
-- `cli/` — the TypeScript/Bun CLI (`zharness`) that backs the workflow harness.
+- `cli/` — the TypeScript/Bun CLI (`zhrn`) that backs the workflow harness.
 - `docs/` — repo-wide reference docs: current architecture and guides,
   decisions, research, and point-in-time audits.
 
@@ -46,7 +46,7 @@ skill, but you can run them directly:
 bash scripts/ci/verify-doc-links.sh
 
 # TypeScript/Bun CLI typecheck, tests, and deterministic package check.
-bash scripts/ci/test-zharness-ts.sh
+bash scripts/ci/test-zhrn-ts.sh
 ```
 
 ## Writing or editing a skill

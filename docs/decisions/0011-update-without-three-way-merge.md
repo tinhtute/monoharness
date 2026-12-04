@@ -15,7 +15,7 @@ The implementation citations below were repointed from the Go sources to the Rus
 
 After ADR 0007, three-way merge protected exactly two surfaces: `docs/PROJECT.md`
 and the `AGENTS.md` marked block. Keeping it cost a diff3 implementation, an
-upstream blob store under `.zharness/base/upstream/`, an update stash with its
+upstream blob store under `base/upstream/` in the pre-0.41 state directory (see ADR 0025), an update stash with its
 own on-disk format and recovery rules, a conflict file, and the
 `--continue`/`--abort` verbs — the largest share of `cli/src/installer/`.
 
@@ -23,7 +23,7 @@ Neither surface needs a merge:
 
 - `docs/PROJECT.md` is scaffolded once and then owned by the project. Upstream
   changes to its template are new questions, not edits to the project's answers.
-  They are surfaced as missing headings by `zharness update --check`.
+  They are surfaced as missing headings by `zhrn update --check`.
 - The `AGENTS.md` block is harness text between markers; the project's own prose
   lives outside them. A hand edit inside the block is the only case that needs
   protection, and detecting it needs a hash, not an ancestor.
@@ -44,8 +44,8 @@ Neither surface needs a merge:
 3. **All refusal checks run before the first write**, so a refused `update`
    leaves every file as it was. There is no stash to restore
    (`cli/src/installer/update.rs` precedes the first write at `update.go:109`).
-4. **Removed:** three-way merge, `.zharness/base/upstream/` (deleted on the next
-   `update`), the update stash, `.zharness/conflicts.json`, and
+4. **Removed:** three-way merge, `base/upstream/` (deleted on the next
+   `update`), the update stash, the conflicts file, and
    `--continue`/`--abort`.
 5. **The manifest's per-file sha256 replaces the blob store as the recorded base**
    for ADR 0008 uninstall and legacy seeding. Both only ever asked "are these bytes
@@ -59,7 +59,7 @@ Neither surface needs a merge:
 - A hand edit inside the AGENTS block stops `update` until the owner either moves
   the edit outside the markers or passes `--force`.
 - Downgrading to a pre-0011 binary after an `update` finds no upstream blobs. The
-  supported path is `zharness uninstall` with the new binary, then `install` with
+  supported path is `zhrn uninstall` with the new binary, then `install` with
   the old one; the ownership ledger keeps that uninstall safe.
 - A conflict list left by an interrupted pre-0011 update makes `update` refuse
   and `update --check` report drift until the owner resolves the markers and

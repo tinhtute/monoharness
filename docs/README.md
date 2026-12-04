@@ -23,7 +23,7 @@ Start here. Current architecture and operating guidance live under `docs/`; poin
 
 Three classes, and the class determines who is allowed to edit the file.
 
-- **managed** — shipped in the installer's embedded doc set (`cli/docs/embedded/`) and hash-tracked under `.zharness/base/` in consumer repositories. Edit the embedded source and cut a release. `.monows/WORKFLOW.md` is a pure mirror: the updater always overwrites it with upstream bytes. `.monows/PROJECT.md` is written only when absent and then belongs to the project.
+- **managed** — shipped in the installer's embedded doc set (`cli/docs/embedded/`) and hash-tracked under `.zhrn/base/` in consumer repositories. Edit the embedded source and cut a release. `.monows/WORKFLOW.md` is a pure mirror: the updater always overwrites it with upstream bytes. `.monows/PROJECT.md` is written only when absent and then belongs to the project.
 - **authored** — written by hand, never embedded, never regenerated. Semantic correctness belongs to the author and the review process.
 - **scaffold-once** — written by the installer only when absent, then owned by the consumer. The binary never refreshes, overwrites, or deletes one.
 
@@ -36,7 +36,7 @@ Three classes, and the class determines who is allowed to edit the file.
 | `docs/ARCHITECTURE.md` | authored | how the current system works |
 | `docs/decisions/` | authored | numbered ADRs, an index, and `templates/decision.md` |
 | `docs/guides/` | authored | current adoption, authoring, boundary, and invariant-encoding guidance |
-| `docs/audits/2026-12-02-zharness-ts-bun-acceptance.md` | authored | completed TypeScript/Bun acceptance matrix retained as migration evidence |
+| `docs/audits/2026-12-02-zhrn-ts-bun-acceptance.md` | authored | completed TypeScript/Bun acceptance matrix retained as migration evidence |
 | `docs/research/` | authored | external evidence and read-only investigations; not current architecture |
 | `docs/audits/` | authored | point-in-time internal audits; evidence records, not current architecture |
 
@@ -46,10 +46,10 @@ An existing path under `docs/` that is missing from this table is a defect in th
 
 | Path | What it is |
 |---|---|
-| `cli/` | TypeScript/Bun implementation of `zharness`; `cli/docs/embedded/` holds the managed doc set |
+| `cli/` | TypeScript/Bun implementation of `zhrn`; `cli/docs/embedded/` holds the managed doc set |
 | `skills/` | independently installable agent skills; each has its own `SKILL.md` |
 | `agents/` | harness agent definitions; `models.json` at the root is their model policy |
 | `evals/` | evaluation harnesses and labeled fixtures |
 | `scripts/` | installers, workflow helpers, and CI fixture gates |
 | `site/` | hand-authored public site; it must be updated explicitly when architecture or commands change |
-| `.zharness/` | per-machine installer bookkeeping and scratch; gitignored |
+| `.zhrn/` | per-machine installer bookkeeping and scratch; gitignored |

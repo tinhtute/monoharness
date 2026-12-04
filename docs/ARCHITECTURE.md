@@ -6,11 +6,11 @@ The current TypeScript/Bun three-verb architecture. Decisions that are expensive
 
 Committed markdown is the truth. The binary is a scaffolding tool, not a runtime.
 
-`zharness` owns exactly three verbs — install, update, uninstall — that manage a doc set inside a consumer git repository. The whole lifecycle (brainstorm → to-plan → work → check → handoff) runs from independently installed skill references, committed repository data, repo scripts, and a pre-commit hook, with the binary absent from PATH. Delete the binary and every derived artifact, and the same lifecycle still executes, provided the host still exposes the six workflow skills and their references.
+`zhrn` owns exactly three verbs — install, update, uninstall — that manage a doc set inside a consumer git repository. The whole lifecycle (brainstorm → to-plan → work → check → handoff) runs from independently installed skill references, committed repository data, repo scripts, and a pre-commit hook, with the binary absent from PATH. Delete the binary and every derived artifact, and the same lifecycle still executes, provided the host still exposes the six workflow skills and their references.
 
 ## The three verbs
 
-![zharness installs the doc set; skills are installed separately and read it](../site/assets/architecture.png)
+![zhrn installs the doc set; skills are installed separately and read it](../site/assets/architecture.png)
 
 ```
 cli/src/cli.ts                     one Bun/TypeScript binary entrypoint, three verbs
@@ -21,9 +21,9 @@ update                           refreshes WORKFLOW and the AGENTS block (hash-g
 uninstall                        removes proven managed copies, restores proven originals, and retains edited/unknown bytes and unresolved recovery
 ```
 
-The managed set is `.monows/WORKFLOW.md`, `.monows/PROJECT.md` (scaffolded once from the identity template), the marked `AGENTS.md` block, and the `.zharness/` ignore entries (`cli/src/installer/paths.ts`, `cli/src/installer/install.ts`). A fixed legacy inventory supports retirement and recovery without embedding the old procedures. The `AGENTS.md` block is handled surgically; consumer prose around it is untouched.
+The managed set is `.monows/WORKFLOW.md`, `.monows/PROJECT.md` (scaffolded once from the identity template), the marked `AGENTS.md` block, and the `.zhrn/` ignore entries (`cli/src/installer/paths.ts`, `cli/src/installer/install.ts`). A fixed legacy inventory supports retirement and recovery without embedding the old procedures. The `AGENTS.md` block is handled surgically; consumer prose around it is untouched.
 
-State lives in `.zharness/base/`: a `manifest.json` of `{path, sha256}` entries (the bytes zharness last wrote) and the ownership ledger `ownership.tsv`. Update refuses before any write when the on-disk AGENTS block no longer matches its recorded hash, printing the diff; `--force` replaces it (`cli/src/installer/update.ts`, ADR 0011). Uninstall deletes only wholly-created files, restores captured pre-install originals, and keeps anything locally modified with a warning.
+State lives in `.zhrn/base/`: a `manifest.json` of `{path, sha256}` entries (the bytes zhrn last wrote) and the ownership ledger `ownership.tsv`. Update refuses before any write when the on-disk AGENTS block no longer matches its recorded hash, printing the diff; `--force` replaces it (`cli/src/installer/update.ts`, ADR 0011). Uninstall deletes only wholly-created files, restores captured pre-install originals, and keeps anything locally modified with a warning.
 
 The installer is also the onboarding probe: `install` prints a deterministic, read-only brownfield report (active-plan count, present consumer inputs, foreign state files) and exits 0 without writing outside the managed set. `.monows/PROJECT.md` is the identity record; filling it is the single forced write step at brainstorm lock (`skills/stages/brainstorm/references/brainstorm-lock.md` step 6).
 
@@ -36,15 +36,15 @@ Fail-closed guarantees live in the pre-commit hook (`scripts/install-git-hooks.s
 3. **Independent judge (full)** — a newly added Validation entry that declares `mode: full` and `judge: same-session` is rejected, on every lane.
 4. **At most one active plan** — more than one non-empty file under `.monows/plans/active/` is rejected; zero is a valid idle state.
 
-`.github/workflows/cli-ci.yml` re-runs these checks on pushed commits, so bypassing local hooks gains nothing. CI runs the guard core from the base revision (`scripts/ci/hook-guard.sh`), so a commit cannot neuter its own guard; a range that edits the installer must pass both the base and the head guard. The hook reads staged bytes itself; there is no pass marker an authoring agent could forge. The secret scan and commit-message check run over each PR range too (`.github/workflows/pr-guards.yml`, `scripts/ci/pr-guards.sh`), and `docs/guides/consumer-ci-guards.md` is the CI template that gives a zharness consumer the same two checks.
+`.github/workflows/cli-ci.yml` re-runs these checks on pushed commits, so bypassing local hooks gains nothing. CI runs the guard core from the base revision (`scripts/ci/hook-guard.sh`), so a commit cannot neuter its own guard; a range that edits the installer must pass both the base and the head guard. The hook reads staged bytes itself; there is no pass marker an authoring agent could forge. The secret scan and commit-message check run over each PR range too (`.github/workflows/pr-guards.yml`, `scripts/ci/pr-guards.sh`), and `docs/guides/consumer-ci-guards.md` is the CI template that gives a zhrn consumer the same two checks.
 
 Handoff absorb is playbook protocol, not a hook: final close writes `absorb: none` or names an existing ADR/guard/memory. An unabsorbed class-of-failure stops before `git mv`.
 
-Tool allow/deny is the host runtime’s job, not zharness: READ files by default, RUN TESTS in a sandbox, WRITE inside the workspace, NETWORK scoped by task, DEPLOY and DELETE DATA behind approval. This binary only installs the doc set and the hook only gates Validation commits.
+Tool allow/deny is the host runtime’s job, not zhrn: READ files by default, RUN TESTS in a sandbox, WRITE inside the workspace, NETWORK scoped by task, DEPLOY and DELETE DATA behind approval. This binary only installs the doc set and the hook only gates Validation commits.
 
 ## Embedded doc set and projection
 
-The binary carries `AGENTS.md`, `WORKFLOW.md` and the PROJECT template from `cli/docs/embedded/`. Only `.monows/WORKFLOW.md` is a byte-identical projection checked by projection parity. The twelve procedures live in the six owning `skills/stages/<stage>/references/` directories and are installed independently; `zharness` neither embeds nor installs them. WORKFLOW resolves the selected skill through host metadata, companions from that installed skill and data from the consumer root. Missing dependencies stop execution rather than invoking retained old procedures.
+The binary carries `AGENTS.md`, `WORKFLOW.md` and the PROJECT template from `cli/docs/embedded/`. Only `.monows/WORKFLOW.md` is a byte-identical projection checked by projection parity. The twelve procedures live in the six owning `skills/stages/<stage>/references/` directories and are installed independently; `zhrn` neither embeds nor installs them. WORKFLOW resolves the selected skill through host metadata, companions from that installed skill and data from the consumer root. Missing dependencies stop execution rather than invoking retained old procedures.
 
 ## Markdown-only lifecycle state
 
@@ -57,7 +57,7 @@ The binary carries `AGENTS.md`, `WORKFLOW.md` and the PROJECT template from `cli
 | `docs/research/`, `docs/audits/` | evidence records; useful as citations, not descriptions of the current system |
 | `.monows/WORKFLOW.md` | projected; edit `cli/docs/embedded/WORKFLOW.md` instead |
 | `skills/stages/<stage>/references/` | authored procedure source; independently installed into the host |
-| `.zharness/` | installer bookkeeping (active base manifest, ownership ledger, original payloads and interrupted-restoration intent) and `cache/` per-machine scratch; gitignored |
+| `.zhrn/` | installer bookkeeping (active base manifest, ownership ledger, original payloads and interrupted-restoration intent) and `cache/` per-machine scratch; gitignored |
 
 Task execution status lives only in append-only `## Log`; task definitions carry no status fields. Bookkeeping is hand-appended — the binary writes no plan rows.
 

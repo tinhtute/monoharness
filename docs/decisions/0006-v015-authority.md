@@ -6,7 +6,7 @@ Accepted. 2026-08-30. Overlay on ADRs 0001–0003 and 0005, which remain histori
 
 ## Context
 
-v0.15 deleted the lifecycle CLI and SQLite from source (`docs/plans/completed/zharness-v015-slim.md`). The live map did not move with it. Playbooks still named a lifecycle ledger, DB-mirroring frontmatter, and ULID check ids. ADRs 0001, 0002, 0003, and 0005 still describe `harness.db`, `ResolveActivePlan`, `zharness memory`, and `zharness audit` as if they were the running system. Agents following those files reconstructed a control plane that no longer exists.
+v0.15 deleted the lifecycle CLI and SQLite from source (the v0.15 slim plan under `docs/plans/completed/`). The live map did not move with it. Playbooks still named a lifecycle ledger, DB-mirroring frontmatter, and ULID check ids. ADRs 0001, 0002, 0003, and 0005 still describe `harness.db`, `ResolveActivePlan`, the memory CLI, and the `audit` command as if they were the running system. Agents following those files reconstructed a control plane that no longer exists.
 
 The invariant “at most one active plan” had been encoded in `ResolveActivePlan` (`docs/decisions/0002-single-active-plan-resolver.md`). That function is gone. Leaving the rule in playbook prose only reopened consumer-adoption D1.
 
@@ -16,13 +16,13 @@ Current authority for how the harness works is `docs/ARCHITECTURE.md` plus `cli/
 
 ADRs 0001–0003 and 0005 stay as accepted historical records of the 0.14 dual-write / resolver / memory-CLI / audit-CLI decisions. They are not current runbooks. Do not rewrite their bodies; a rewritten record is a falsified record.
 
-The “at most one non-empty file under `docs/plans/active/`” invariant is dual-encoded again: playbook guidance, plus `zharness_guard_at_most_one_active_plan` in ZGUARD-CORE. It is not a lifecycle CLI.
+The “at most one non-empty file under `docs/plans/active/`” invariant is dual-encoded again: playbook guidance, plus `zhrn_guard_at_most_one_active_plan` in ZGUARD-CORE. It is not a lifecycle CLI.
 
-Rejected: resurrecting `harness.db`, `preflight`, `zharness validate`, or `ResolveActivePlan` to “make the old ADRs true again.”
+Rejected: resurrecting `harness.db`, `preflight`, the `validate` command, or `ResolveActivePlan` to “make the old ADRs true again.”
 
 ## Consequences
 
-- A new session that reads ARCHITECTURE + CONTRACT + playbooks cannot invent `zharness query` as a required step.
+- A new session that reads ARCHITECTURE + CONTRACT + playbooks cannot invent the `query` command as a required step.
 - Dated audits under `docs/audit/` that describe 0.14 remain evidence of residue, not instructions.
 - The cost is one more ADR to open before trusting 0001–0003/0005 as “how it works now.”
 

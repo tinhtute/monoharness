@@ -55,7 +55,7 @@ with `exact_next_action: work full phase main`. Each later section belongs to it
 ## Steps
 
 5. **Slug** — short and stable. The canonical active path is `.monows/plans/active/{slug}.md`; never a second file for the same work.
-6. **Project identity** — IF `.monows/PROJECT.md` is absent → copy `cli/docs/embedded/templates/project.identity.md` (consumer repo: `zharness install`). Answer every question; the lock never completes while a `<...>` remains.
+6. **Project identity** — IF `.monows/PROJECT.md` is absent → copy `cli/docs/embedded/templates/project.identity.md` (consumer repo: `zhrn install`). Answer every question; the lock never completes while a `<...>` remains.
 7. **Lock** — IF the active plan holds a `wayfinder` `## Map` whose every `Q` line is `decided` or `out-of-scope` and no `fog:` line remains → lock that file in place: keep `## Map` as the decision record, derive requirements from its decisions (`source: Q<n>`), and write the rest of the skeleton above (the lane's phase and `exact_next_action:`). Otherwise confirm no non-empty plan exists under `.monows/plans/active/`; IF one exists → stop and name it. Write the skeleton with the lane and `## Goal` filled.
 8. **Refine** — edit only `## Goal` (lane changes need approval); update `.monows/PROJECT.md` IF what the project is or how it is verified changed.
 9. **Self-review** — no `<...>` left; requirements numbered, falsifiable, each with `acceptance:` naming at least one backticked command before `| source:`; `success_signal:` checkable; Goal parts agree. The pre-commit PLAN-SHAPE guard rejects an active plan whose `## Goal` lacks `outcome:`, `success_signal:` or `authority:`, or whose `R<n>:` line has no backticked acceptance command.

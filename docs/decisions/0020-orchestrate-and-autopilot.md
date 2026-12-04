@@ -72,7 +72,7 @@ The costs:
 - **The retry text is pinned.** `cli/src/embedded.rs:405` pins "A second miss → log `blocked`". The plan Log records the owner's approval to replace that pin with the retry-by-cause wording at equal strength. `swarm.md` step 4 (`skills/poteto/playbooks/swarm.md:6`) is a second copy of the rule and changes with it.
 - **Nothing runs between sessions.** A `/loop` audit lives only as long as its session. Work an owner has not pushed is lost when the session ends. The program resumes only when the owner opens a session and runs `session-pickup`.
 - **The router grows to 17 playbooks** (13 at `5210571`, 15 after PR #252). Routing a request between a wave, a program and a PR queue is a new place to misroute.
-- **The `zharness` product boundary is unchanged.** The new playbooks are skill text. The binary installs no orchestration (`README.md:9`, `:131`; `:129` at `5210571`, before PR #252's README edit), and cross-repository orchestration stays out of scope (`docs/guides/workspace-boundaries.md:26`, `:30`).
+- **The `zhrn` product boundary is unchanged.** The new playbooks are skill text. The binary installs no orchestration (`README.md:9`, `:131`; `:129` at `5210571`, before PR #252's README edit), and cross-repository orchestration stays out of scope (`docs/guides/workspace-boundaries.md:26`, `:30`).
 - **These are adaptations, not copies.** A later upstream change is not picked up automatically.
 
 Recovery: every phase is docs-only, so reverting the phase commit undoes it. Reversing a decision here needs a new record that supersedes this one.

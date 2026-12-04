@@ -2,7 +2,7 @@
 
 Turn a git repository into a legible, agent-ready workspace.
 
-`zharness` installs a small repository protocol and a safe updater. The
+`zhrn` installs a small repository protocol and a safe updater. The
 repository remains the system of record: product documents, decisions, plans,
 code, tests, CI, and runtime evidence define the work.
 
@@ -14,10 +14,10 @@ Start with [`AGENTS.md`](AGENTS.md), then [`.monows/WORKFLOW.md`](.monows/WORKFL
 ## Give this to a coding agent
 
 Copy the block into the consumer repository chat when you want the agent to
-install, refresh, or work with zharness.
+install, refresh, or work with zhrn.
 
 ```text
-Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no .monows/WORKFLOW.md and no legacy docs/WORKFLOW.md, run zharness install. If legacy docs/WORKFLOW.md exists, do not run install: run zharness update when .zharness/base exists; otherwise stop and report the legacy layout for an owner decision. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Plans live only in .monows/plans/ — multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.
+Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zhrn is not on PATH or outdated, install/upgrade it with scripts/install-zhrn.sh. If this repo has no .monows/WORKFLOW.md and no legacy docs/WORKFLOW.md, run zhrn install. If legacy docs/WORKFLOW.md exists, do not run install: run zhrn update when .zhrn/base or the pre-0.41 .zharness/base exists; otherwise stop and report the legacy layout for an owner decision. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zhrn install reports drifted files, run zhrn update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Plans live only in .monows/plans/ — multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zhrn only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zhrn install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.
 ```
 
 ## What it solves
@@ -32,14 +32,14 @@ Coding agents often fail for ordinary engineering reasons:
 - an agent invents product policy when the request leaves a material choice
   open.
 
-zharness provides a compact entrypoint, a navigable repository map, durable
+zhrn provides a compact entrypoint, a navigable repository map, durable
 plans only when work needs them, and poteto playbooks that stay reduced for
 read-only and bounded work.
 
 ## Goals
 
 - **Skills and the harness are one goal.** This repository builds an agent
-  skill set for the SDLC alongside `zharness`, the protocol that keeps that
+  skill set for the SDLC alongside `zhrn`, the protocol that keeps that
   lifecycle legible and portable across coding agents.
 - **The repository stays the system of record.** Plans, decisions, and
   validation live in tracked markdown that a human can read and git can
@@ -66,7 +66,7 @@ read-only and bounded work.
 
 ## Non-goals
 
-- **Not a task database, tracker, or orchestrator.** zharness scaffolds and
+- **Not a task database, tracker, or orchestrator.** zhrn scaffolds and
   checks documents. It does not run the lifecycle, assign work, or drive an
   agent.
 - **No database.** Anything that must outlive the working copy belongs
@@ -113,7 +113,7 @@ A typo does not need a plan. A migration spanning sessions does: it gets one
 validation. When a request leaves a material product choice open, the agent
 stops before mutation and asks.
 
-![zharness installs the doc set; skills are installed separately and read it](site/assets/architecture.png)
+![zhrn installs the doc set; skills are installed separately and read it](site/assets/architecture.png)
 
 The architecture diagram's source is the tldraw.com board
 https://www.tldraw.com/f/kSlGDIpz4cDe1Fy2IOkds. The remaining diagram sources are
@@ -125,10 +125,10 @@ regenerate either, install the `tldraw-diagram` skill from
 
 The managed set is:
 
-- a compact `AGENTS.md` entrypoint (marked `ZHARNESS` block only);
+- a compact `AGENTS.md` entrypoint (marked `ZHRN` block only);
 - `.monows/WORKFLOW.md`, the stage router;
 - a `.monows/PROJECT.md` identity scaffold;
-- `.zharness/base/` for update tracking (a sha256 manifest and the ownership ledger).
+- `.zhrn/base/` for update tracking (a sha256 manifest and the ownership ledger).
 
 It does not write `CLAUDE.md`. It does not install application architecture,
 product policy, skills, git hooks, credentials, a database, schemas,
@@ -136,30 +136,36 @@ orchestration, or background processes.
 
 ## Install
 
-From a target repository, with `zharness` on PATH:
+From a target repository, with `zhrn` on PATH:
 
 ```bash
-zharness install
+zhrn install
 ```
 
 Get the binary once per machine (`gh` + `tar`; Linux amd64 or arm64, macOS arm64):
 
 ```bash
-bash scripts/install-zharness.sh
-zharness --version
+bash scripts/install-zhrn.sh
+zhrn --version
 ```
 
 `install` is idempotent. It records upstream hashes, prints a read-only
 brownfield report, and exits 0. Use `--root <dir>` when cwd is not the
 consumer repo.
 
+### Upgrading from a pre-0.41 install
+
+Install `zhrn` with `scripts/install-zhrn.sh`, then run `zhrn update` in each
+repository the pre-0.41 CLI installed; it moves the old state directory to
+`.zhrn/` in one transaction. See [ADR 0025](docs/decisions/0025-rename-zhrn.md).
+
 ## Maintain an installation
 
 ```bash
-zharness update
-zharness update --force
-zharness update --check [--all]
-zharness uninstall
+zhrn update
+zhrn update --force
+zhrn update --check [--all]
+zhrn uninstall
 ```
 
 `.monows/WORKFLOW.md` is a pure upstream mirror: update always overwrites it
@@ -168,10 +174,10 @@ and ownership. Matching installer-created copies are removed; matching copies
 with proven pre-install originals are restored. Edited or uncertain files and
 their recovery data are retained with notices. See the [migration guide](docs/guides/skill-procedure-migration.md). `.monows/PROJECT.md` is written only
 when absent; after that it belongs to the project. The marked `AGENTS.md` block
-is replaced between its markers; if it was edited since zharness last wrote it,
+is replaced between its markers; if it was edited since zhrn last wrote it,
 update prints the diff, writes nothing, and exits non-zero until you move the
 edit outside the markers or pass `--force` (rerunning `install` resets the block without asking). `--check` reports drift without
-writing (`--all`: every repository in `~/.config/zharness/repos`). A single active
+writing (`--all`: every repository in `~/.config/zhrn/repos`). A single active
 plan in the older 9-section format is migrated in place to the 5-section format
 with its `## Validation` bytes unchanged; any other heading set, or more than one
 active plan, is left alone with a `notice`. Uninstall
@@ -196,7 +202,7 @@ General-purpose skills outside the workflow (the full `write`, diagram, prompt,
 skill-authoring, CLI-design and monorepo skills) live in
 [monoclaudian](https://github.com/tinhtute/monoclaudian); install it for the full set.
 
-Skills are not part of `zharness install`. They live in this source repository,
+Skills are not part of `zhrn install`. They live in this source repository,
 the stable release of the skills; the former `orkit-tui` incubator is archived
 and no longer syncs here. Installing over SSH
 needs local SSH keys:
@@ -240,7 +246,7 @@ before reinstalling.
 For this repository, `bash scripts/reinstall-all.sh` does it in one step: it pulls
 `master`, trashes the retired skills, reinstalls the skills for Claude Code and Pi
 (`~/.claude/skills` and the `~/.agents/skills` root the other agents read), the harness
-agents, git hooks and `zharness`, and prints a ✓/✗ table comparing every installed file
+agents, git hooks and `zhrn`, and prints a ✓/✗ table comparing every installed file
 with the checkout. `--verify` prints only the table.
 
 ## Versions
@@ -255,7 +261,7 @@ See [`cli/docs/CONTRACT.md`](cli/docs/CONTRACT.md) and
 ## Development
 
 ```bash
-bash scripts/ci/test-zharness-ts.sh
+bash scripts/ci/test-zhrn-ts.sh
 bash scripts/ci/verify-doc-links.sh
 bash scripts/ci/test-guards.sh
 ```
@@ -263,7 +269,7 @@ bash scripts/ci/test-guards.sh
 This repository is the source of the binary and skills. Edit workflow procedures
 in `skills/stages/<stage>/references/`. Edit the managed router in
 `cli/docs/embedded/WORKFLOW.md`, then copy it to `.monows/WORKFLOW.md`. Machine-wide Claude Code bootstrap is `install.sh` in [monoclaudian](https://github.com/tinhtute/monoclaudian);
-that is not how a consumer app repo receives zharness.
+that is not how a consumer app repo receives zhrn.
 
 ## Contributing and security
 

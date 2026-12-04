@@ -1,6 +1,6 @@
 # Outdated techniques and value-adds (to Dec 2026)
 
-Read-only research, 2026-12-03, against `c6fb712` (master, zharness v0.39.0). It answers the map question in `.monows/plans/completed/post-cutover-hardening.md`: which techniques or concepts here are outdated, and which proposals would add the most value. It updates [2026-10-12-agent-sdlc-practice.md](2026-10-12-agent-sdlc-practice.md) and does not repeat it. Three read-only sweeps fed it: inside the repository, the coding-agent ecosystem, and delivery practice and peer projects. Anything a sweep could not confirm is marked UNVERIFIED.
+Read-only research, 2026-12-03, against `c6fb712` (master, CLI v0.39.0). It answers the map question in `.monows/plans/completed/post-cutover-hardening.md`: which techniques or concepts here are outdated, and which proposals would add the most value. It updates [2026-10-12-agent-sdlc-practice.md](2026-10-12-agent-sdlc-practice.md) and does not repeat it. Three read-only sweeps fed it: inside the repository, the coding-agent ecosystem, and delivery practice and peer projects. Anything a sweep could not confirm is marked UNVERIFIED.
 
 **Verdict:** the core design still holds. Proof re-execution, the deterministic risk facts that run before the judge, and the installer-only boundary are at or ahead of the peers checked (spec-kit, AI-DLC, superpowers, BMAD). Three kinds of staleness were found:
 - leftovers from the Rust cutover that still give wrong instructions;

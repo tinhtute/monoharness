@@ -8,7 +8,7 @@ Classify the request before mutation: read-only requests change nothing; change 
 
 ## Context
 
-Resolve the selected stage through the host's skill metadata. Read only its primary reference and the companions it routes to, relative to that installed skill. Resolve repository data paths from the consumer root. Install brainstorm, to-plan, work, check, handoff and recall independently before upgrade. If a required skill or reference is unavailable, report the missing dependency and stop; retained legacy procedures are not a fallback. `zharness` neither detects nor installs skills and plays no part in running a stage.
+Resolve the selected stage through the host's skill metadata. Read only its primary reference and the companions it routes to, relative to that installed skill. Resolve repository data paths from the consumer root. Install brainstorm, to-plan, work, check, handoff and recall independently before upgrade. If a required skill or reference is unavailable, report the missing dependency and stop; retained legacy procedures are not a fallback. `zhrn` neither detects nor installs skills and plays no part in running a stage.
 
 | Stage | Reference in the installed skill’s references/ directory |
 |---|---|

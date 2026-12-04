@@ -19,7 +19,7 @@ own path namespace, ad hoc.**
 - Both the hook and CI select `docs/plans/active/*.md` for the entry guard
   (`install-git-hooks.sh:328`, `cli-ci.yml:71`). A plan closing out — created
   directly under `completed/`, or `git mv`d there with its final proof changed —
-  reaches only `zharness_guard_completed_plan_phases_done`, which checks phase
+  reaches only `zhrn_guard_completed_plan_phases_done`, which checks phase
   consistency and never executes a proof or requires a judge. The evidence that
   justifies closing an initiative is the evidence least likely to be checked
   (F02).
@@ -33,7 +33,7 @@ reports success about a state nobody is shipping.
 
 ## Decision
 
-**1. `zharness_guard_revspec` is the single source of the revision under test.**
+**1. `zhrn_guard_revspec` is the single source of the revision under test.**
 A new function inside the `ZGUARD-CORE` block takes an event
 (`staged`, `push`, `pr`) and emits the base and head to diff:
 

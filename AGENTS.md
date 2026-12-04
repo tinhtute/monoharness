@@ -4,11 +4,11 @@ This file provides guidance to coding agents (Claude Code, Codex, etc.) working 
 
 ## Repository Overview
 
-This is the personal mono-harness repository for `therealtinhtute`: a `skills.sh`-compatible agent skill set for the SDLC, plus `zharness`, the TypeScript/Bun CLI/protocol that keeps that lifecycle legible and portable across coding agents. See README.md's Goals/Non-goals for the full scope.
+This is the personal mono-harness repository for `therealtinhtute`: a `skills.sh`-compatible agent skill set for the SDLC, plus `zhrn`, the TypeScript/Bun CLI/protocol that keeps that lifecycle legible and portable across coding agents. See README.md's Goals/Non-goals for the full scope.
 
 ## Layout and Pipeline
 
-Skills live in `skills/poteto/` and `skills/{stages,reason,tools}/<name>/`; the TypeScript/Bun `zharness` CLI in `cli/`; the harness agents (`scout`, `worker`, `engineer`, `verifier`, `architect`) in `agents/`, their model policy in `models.json`, installed by `bash scripts/install-agents.sh`; the on-demand plugin eval suite (paid; owner approves each run) in `evals/plugin/`, checked without a model call by `bun evals/plugin/check-suite.ts`; pull and reinstall everything on this machine (skills, agents, hooks, `zharness`) with `bash scripts/reinstall-all.sh`, which ends in a ✓/✗ table (`--verify` prints only the table); machine setup (global CLAUDE.md, rules, settings, mods, installer, statusline) lives in the separate repo https://github.com/tinhtute/monoclaudian; protocol, ADRs, and plans in `docs/`; workflow procedures in each owning skill's `references/`. The workflow chain and its stage contracts: `skills/stages/README.md`.
+Skills live in `skills/poteto/` and `skills/{stages,reason,tools}/<name>/`; the TypeScript/Bun `zhrn` CLI in `cli/`; the harness agents (`scout`, `worker`, `engineer`, `verifier`, `architect`) in `agents/`, their model policy in `models.json`, installed by `bash scripts/install-agents.sh`; the on-demand plugin eval suite (paid; owner approves each run) in `evals/plugin/`, checked without a model call by `bun evals/plugin/check-suite.ts`; pull and reinstall everything on this machine (skills, agents, hooks, `zhrn`) with `bash scripts/reinstall-all.sh`, which ends in a ✓/✗ table (`--verify` prints only the table); machine setup (global CLAUDE.md, rules, settings, mods, installer, statusline) lives in the separate repo https://github.com/tinhtute/monoclaudian; protocol, ADRs, and plans in `docs/`; workflow procedures in each owning skill's `references/`. The workflow chain and its stage contracts: `skills/stages/README.md`.
 
 Plans are committed markdown (`.monows/plans/active/{slug}.md`); pre-commit guards (`scripts/install-git-hooks.sh`) enforce proof re-execution, an independent judge on high-risk and `full` checks, and at most one active plan. Edit procedures in `skills/stages/<stage>/references/`. For the managed router, change `cli/docs/embedded/WORKFLOW.md` and copy the same bytes to `.monows/WORKFLOW.md`; `cd cli && bun test` checks this mirror. Editing a file under `skills/stages/*/references/` → run `cd cli && bun test`: the TypeScript test suite covers embedded document projection and companion files, which `validate-skill.sh` does not check. Repo-wide find/replace or rename sweeps exclude `.monows/plans/completed/`: the APPEND-ONLY guard keeps their Validation entries and Log blocked/decision entries immutable, so they stay as history.
 
@@ -21,10 +21,10 @@ assert enforcement the repository does not have.
 
 ```bash
 # [CI] TypeScript/Bun CLI: typecheck, tests, deterministic packaging — .github/workflows/cli-ci.yml, job `build-test`
-bash scripts/ci/test-zharness-ts.sh
+bash scripts/ci/test-zhrn-ts.sh
 
 # [CI] TypeScript/Bun release dry-run — .github/workflows/cli-ci.yml, job `typescript-bun-release`
-bash scripts/ci/test-zharness-ts-release.sh
+bash scripts/ci/test-zhrn-ts-release.sh
 
 # [CI] Agent model policy (agents/*.md vs models.json) — .github/workflows/cli-ci.yml, job `agent-models`
 bash scripts/ci/test-agent-models.sh
@@ -39,8 +39,8 @@ bash scripts/ci/test-mutation-gate.sh && bash scripts/ci/mutation-gate.sh origin
 # [CI] Release surfaces: README names the package version; on a release cut the CHANGELOG section cites every PR merged since the last tag, or .changelogignore exempts it with a reason — .github/workflows/cli-ci.yml, job `release-guard`
 bash scripts/ci/test-release-guard.sh && bash scripts/ci/release-guard.sh
 
-# [CI] zharness installer and reinstall-all script fixtures — .github/workflows/cli-ci.yml, job `install-script`
-bash scripts/ci/test-install-zharness.sh && bash scripts/ci/test-reinstall-all.sh
+# [CI] zhrn installer and reinstall-all script fixtures — .github/workflows/cli-ci.yml, job `install-script`
+bash scripts/ci/test-install-zhrn.sh && bash scripts/ci/test-reinstall-all.sh
 
 # [CI] Guard fixture tests for the pre-commit hook's ZGUARD-CORE block — .github/workflows/cli-ci.yml, job `hook-guard`
 bash scripts/ci/test-guards.sh
@@ -78,10 +78,10 @@ Run one Bun test file: `cd cli && bun test tests/unit/installer/install.test.ts`
 
 ## Exercise
 
-The recipe `skills/stages/check/references/check-exercise.md` starts from. Run `zharness` against a throwaway repository, never this one:
+The recipe `skills/stages/check/references/check-exercise.md` starts from. Run `zhrn` against a throwaway repository, never this one:
 
 ```bash
-cd cli && bun build src/cli.ts --outfile dist/zharness-dev --target bun >/dev/null && BIN=$PWD/dist/zharness-dev
+cd cli && bun build src/cli.ts --outfile dist/zhrn-dev --target bun >/dev/null && BIN=$PWD/dist/zhrn-dev
 export XDG_CONFIG_HOME=$(mktemp -d)   # keep the real repo registry untouched
 T=$(mktemp -d) && cd "$T" && git init -q
 "$BIN" install     # expect rc=0; .monows/WORKFLOW.md, .monows/PROJECT.md, AGENTS.md, .gitignore created

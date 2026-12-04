@@ -8,4 +8,4 @@ Start from the requested outcome; the repository is the system of record. Read `
 - Before adding an externally observable policy, find its repository authority; IF materially different choices remain open → stop before edits (a configurable default is not authority).
 - Claim completion only with executable or observable evidence.
 
-`zharness` only installs, updates, and uninstalls. There is no task database. There is no parallel control-plane state.
+`zhrn` only installs, updates, and uninstalls. There is no task database. There is no parallel control-plane state.

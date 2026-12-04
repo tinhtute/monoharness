@@ -26,16 +26,16 @@ jq -r '.tree[] | select(.type=="blob") | .path' tree.json | sed 's/.*\.//' | sor
 Use local tools on cached files:
 ```bash
 # Search with ripgrep (line numbers)
-rg -n '<pattern>' ".zharness/cache/github/$REPO"
+rg -n '<pattern>' ".zhrn/cache/github/$REPO"
 
 # Search with grep (line numbers)
-grep -rn '<pattern>' ".zharness/cache/github/$REPO"
+grep -rn '<pattern>' ".zhrn/cache/github/$REPO"
 
 # Find files
-find ".zharness/cache/github/$REPO" -name "*.ts"
+find ".zhrn/cache/github/$REPO" -name "*.ts"
 
 # Count lines
-wc -l ".zharness/cache/github/$REPO/$FILE"
+wc -l ".zhrn/cache/github/$REPO/$FILE"
 ```
 
 Examples:
@@ -43,13 +43,13 @@ Examples:
 REPO='cli/cli'
 
 # Find all occurrences of "NewCmd"
-rg -n "NewCmd" ".zharness/cache/github/$REPO"
+rg -n "NewCmd" ".zhrn/cache/github/$REPO"
 
 # Find TypeScript files
-find ".zharness/cache/github/$REPO" -name "*.ts"
+find ".zhrn/cache/github/$REPO" -name "*.ts"
 
 # Search for imports
-rg -n "^import.*from" ".zharness/cache/github/$REPO"
+rg -n "^import.*from" ".zhrn/cache/github/$REPO"
 ```
 
 ## Error Handling
@@ -79,7 +79,7 @@ fi
 
 ## Cache Management
 
-The cache persists across sessions with no automatic cleanup; the user clears it with `trash .zharness/cache/github/` (or a single repo).
+The cache persists across sessions with no automatic cleanup; the user clears it with `trash .zhrn/cache/github/` (or a single repo).
 
 ## Scope Limits
 

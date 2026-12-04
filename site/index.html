@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>mono-harness — Architectural Minimalism for AI Agents</title>
-<meta name="description" content="Committed markdown is truth. The TypeScript/Bun zharness binary manages the doc set with 3 verbs (install, update, uninstall). Zero opaque databases, zero background daemons." />
+<meta name="description" content="Committed markdown is truth. The TypeScript/Bun zhrn binary manages the doc set with 3 verbs (install, update, uninstall). Zero opaque databases, zero background daemons." />
 <meta name="theme-color" content="#F6F5F0" />
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -32,7 +32,7 @@
       <a href="docs/workflow.html">Workflow</a>
       <a href="docs/contributing.html">Contribute</a>
       <a href="https://github.com/tinhtute/monoharness" target="_blank" rel="noopener">GitHub ↗</a>
-      <a class="nav-cta" href="docs/installation.html">zharness install</a>
+      <a class="nav-cta" href="docs/installation.html">zhrn install</a>
     </div>
   </div>
 </nav>
@@ -65,7 +65,7 @@
         <div class="term fade-up" style="animation-delay:0.6s" id="install">
           <div class="term-bar">
             <span><span class="dot"></span><span>mono-harness workbench</span></span>
-            <button class="copy-btn" id="copy-btn" data-cmd="zharness install" aria-label="copy install command" style="border-left:none;padding-left:0">COPY</button>
+            <button class="copy-btn" id="copy-btn" data-cmd="zhrn install" aria-label="copy install command" style="border-left:none;padding-left:0">COPY</button>
           </div>
           <div class="term-body" id="term-body"></div>
         </div>
@@ -159,7 +159,7 @@
         <span class="path-num">ii.</span>
         <span class="path-en">Three CLI Verbs</span>
         <div class="path-name">Scaffolding, not a resident runtime</div>
-        <p class="path-desc">The <code>zharness</code> TypeScript/Bun binary owns exactly <code>install</code>, <code>update</code>, and <code>uninstall</code>. Zero resident background daemons, zero network sockets, and zero runtime bloat.</p>
+        <p class="path-desc">The <code>zhrn</code> TypeScript/Bun binary owns exactly <code>install</code>, <code>update</code>, and <code>uninstall</code>. Zero resident background daemons, zero network sockets, and zero runtime bloat.</p>
       </div>
       <div class="path-col">
         <span class="path-num">iii.</span>
@@ -238,9 +238,9 @@
     <h2 class="reveal">One Bun-compiled binary.<br />One inspectable control plane<i>.</i></h2>
 
     <div class="cmd-list reveal">
-      <div class="cmd-row"><div class="c">zharness <span class="blue">install</span></div><div class="d">Scaffold the managed documentation set into the current repository</div></div>
-      <div class="cmd-row"><div class="c">zharness <span class="blue">update</span></div><div class="d">Refresh .monows/WORKFLOW.md and retire legacy playbook copies; replace the AGENTS.md block (refusing if it was edited); never overwrite .monows/PROJECT.md or plans</div></div>
-      <div class="cmd-row"><div class="c">zharness <span class="blue">uninstall</span></div><div class="d">Cleanly remove the managed doc set and restore clean repository state</div></div>
+      <div class="cmd-row"><div class="c">zhrn <span class="blue">install</span></div><div class="d">Scaffold the managed documentation set into the current repository</div></div>
+      <div class="cmd-row"><div class="c">zhrn <span class="blue">update</span></div><div class="d">Refresh .monows/WORKFLOW.md and retire legacy playbook copies; replace the AGENTS.md block (refusing if it was edited); never overwrite .monows/PROJECT.md or plans</div></div>
+      <div class="cmd-row"><div class="c">zhrn <span class="blue">uninstall</span></div><div class="d">Cleanly remove the managed doc set and restore clean repository state</div></div>
       <div class="cmd-row"><div class="c">npx skills add <span class="blue">tinhtute/monoharness</span></div><div class="d">Mount all 17 mono-harness skills into your current AI agent workspace</div></div>
       <div class="cmd-row"><div class="c">bash <span class="blue">scripts/install-agents.sh</span></div><div class="d">Install the lead, worker, and verifier harness agents from a monoharness clone</div></div>
       <div class="cmd-row"><div class="c">bash <span class="blue">~/monoclaudian/install.sh</span></div><div class="d">Run the global Claude Code bootstrap from a <code>git clone https://github.com/tinhtute/monoclaudian ~/monoclaudian</code> (CLAUDE.md, rules, settings, statusline, skills)</div></div>
@@ -261,8 +261,8 @@
     <div class="reveal">
       <div class="install-cmd">
         <span class="prompt">$</span>
-        <span>zharness install</span>
-        <button class="copy-btn" data-copy data-cmd="zharness install" aria-label="copy install command">COPY</button>
+        <span>zhrn install</span>
+        <button class="copy-btn" data-copy data-cmd="zhrn install" aria-label="copy install command">COPY</button>
       </div>
     </div>
     <div class="final-links reveal">

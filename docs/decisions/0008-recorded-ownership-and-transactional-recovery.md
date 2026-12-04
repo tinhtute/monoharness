@@ -28,8 +28,8 @@ a byte by looking at what is on disk at the moment it asks:
   record as proof of exclusive ownership and deletes the whole file, discarding
   any prose the consumer added after installation (F01).
 - `Uninstall` (`uninstall.go:29-30`) passes the full managed-line list to
-  `dropLines` with no record of which lines it actually appended, so a
-  `/.zharness/` rule the consumer wrote themselves is stripped (F07).
+  `dropLines` with no record of which lines it actually appended, so an
+  ignore rule for the state directory that the consumer wrote themselves is stripped (F07).
 
 Each is the same mistake: presence on disk is treated as evidence of provenance.
 It is not. Provenance is a fact about the past, and the past is only knowable if
@@ -47,7 +47,7 @@ Both defects sit directly under the README goal *Safe to adopt and to leave*.
 
 ## Decision
 
-**1. A durable ownership ledger at `.zharness/base/ownership.tsv`.**
+**1. A durable ownership ledger at `base/ownership.tsv` under the pre-0.41 state directory (see ADR 0025).**
 
 Rows are `kind<TAB>key<TAB>origin`, where `kind` is `file` or `gitignore`, `key`
 is a repo-relative path or a literal ignore line, and `origin` is one of
@@ -96,7 +96,7 @@ deleted, and the ambiguity is reported.
 
 ## Consequences
 
-- Uninstall after a lost or absent `.zharness/base/` now leaves managed files in
+- Uninstall after a lost or absent `base/` now leaves managed files in
   place instead of removing them. That is a deliberate downgrade from tidy to
   safe.
 - `update --abort` can now fail. A damaged stash returns a non-zero error and
@@ -108,8 +108,8 @@ deleted, and the ambiguity is reported.
 - A v1 stash left behind by an interrupted pre-0008 update will not delete files
   on restore, but also cannot faithfully restore an absent one. It reports the
   ambiguity rather than resolving it in either direction.
-- `ownership.tsv` lives under `.zharness/base/`, which `saveBase` does not clear
-  (it clears `.zharness/base/upstream/` only), so the ledger survives every
+- `ownership.tsv` lives under `base/`, which `saveBase` does not clear
+  (it clears `base/upstream/` only), so the ledger survives every
   install and update.
 - No new command, verb, or flag. The entity delta of this decision is one
   internal bookkeeping file and one stash column.

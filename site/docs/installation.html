@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Installation — mono-harness</title>
-  <meta name="description" content="Install mono-harness: full Claude Code bootstrap, skills only via skills.sh, or the zharness workflow binary.">
+  <meta name="description" content="Install mono-harness: full Claude Code bootstrap, skills only via skills.sh, or the zhrn workflow binary.">
   <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,7 +30,7 @@
         <a href="workflow.html">Workflow</a>
         <a href="contributing.html">Contribute</a>
         <a href="https://github.com/tinhtute/monoharness" target="_blank" rel="noopener">GitHub ↗</a>
-        <a class="nav-cta" href="installation.html">zharness install</a>
+        <a class="nav-cta" href="installation.html">zhrn install</a>
       </div>
     </div>
   </nav>
@@ -40,7 +40,7 @@
       <header class="page-head reveal">
         <p class="kicker">docs · installation</p>
         <h1>Installation &amp; Setup<i>.</i></h1>
-        <p class="lede">Three installation pathways: complete agent workbench bootstrap, standalone skill installation via skills.sh, or the zharness binary.</p>
+        <p class="lede">Three installation pathways: complete agent workbench bootstrap, standalone skill installation via skills.sh, or the zhrn binary.</p>
       </header>
 
       <div class="prose reveal">
@@ -50,7 +50,7 @@
           <li><strong>Node.js 18+</strong> — Required for skill discovery and global CLI execution.</li>
           <li><strong>jq</strong> — Required for terminal statusline processing.</li>
           <li><strong>Git</strong> — Version control for repository tracking and hooks.</li>
-          <li><strong>Bun</strong> (Optional) — Required only if compiling the <code>zharness</code> binary from source.</li>
+          <li><strong>Bun</strong> (Optional) — Required only if compiling the <code>zhrn</code> binary from source.</li>
           <li><strong>SSH Access</strong> — Valid key configured for <code>git@github.com:tinhtute/monoharness.git</code>.</li>
         </ul>
         <p>After installation, review <code>~/.claude/settings.json</code> and ensure <code>ANTHROPIC_AUTH_TOKEN</code> or relevant provider tokens are set in your shell environment.</p>
@@ -58,7 +58,7 @@
 
       <div class="prose reveal">
         <h2>Give this to a coding agent<i>.</i></h2>
-        <p>Copy the block below into the consumer repository chat when you want the agent to install, refresh, or work with <code>zharness</code> on its own.</p>
+        <p>Copy the block below into the consumer repository chat when you want the agent to install, refresh, or work with <code>zhrn</code> on its own.</p>
       </div>
 
       <div class="terminal-block reveal">
@@ -67,9 +67,9 @@
             <span class="terminal-dot"></span>
           </div>
           <span class="terminal-title">prompt — bootstrap this repository</span>
-          <button class="copy-btn" data-copy data-cmd="Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no .monows/WORKFLOW.md and no legacy docs/WORKFLOW.md, run zharness install. If legacy docs/WORKFLOW.md exists, do not run install: run zharness update when .zharness/base exists; otherwise stop and report the legacy layout for an owner decision. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.">COPY</button>
+          <button class="copy-btn" data-copy data-cmd="Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zhrn is not on PATH or outdated, install/upgrade it with scripts/install-zhrn.sh. If this repo has no .monows/WORKFLOW.md and no legacy docs/WORKFLOW.md, run zhrn install. If legacy docs/WORKFLOW.md exists, do not run install: run zhrn update when .zhrn/base or the pre-0.41 .zharness/base exists; otherwise stop and report the legacy layout for an owner decision. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zhrn install reports drifted files, run zhrn update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zhrn only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zhrn install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.">COPY</button>
         </div>
-        <pre style="white-space: pre-wrap; overflow-x: visible;"><code>Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zharness is not on PATH or outdated, install/upgrade it with scripts/install-zharness.sh. If this repo has no .monows/WORKFLOW.md and no legacy docs/WORKFLOW.md, run zharness install. If legacy docs/WORKFLOW.md exists, do not run install: run zharness update when .zharness/base exists; otherwise stop and report the legacy layout for an owner decision. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zharness install reports drifted files, run zharness update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zharness only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zharness install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.</code></pre>
+        <pre style="white-space: pre-wrap; overflow-x: visible;"><code>Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zhrn is not on PATH or outdated, install/upgrade it with scripts/install-zhrn.sh. If this repo has no .monows/WORKFLOW.md and no legacy docs/WORKFLOW.md, run zhrn install. If legacy docs/WORKFLOW.md exists, do not run install: run zhrn update when .zhrn/base or the pre-0.41 .zharness/base exists; otherwise stop and report the legacy layout for an owner decision. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If the repo is initialized or zhrn install reports drifted files, run zhrn update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zhrn only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zhrn install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.</code></pre>
       </div>
 
       <div class="prose reveal">
@@ -120,8 +120,8 @@
       </div>
 
       <div class="prose reveal">
-        <h2>Option C: zharness binary installation<i>.</i></h2>
-        <p>The <code>zharness</code> CLI manages the workflow router, identity documents, and base hashes in target projects.</p>
+        <h2>Option C: zhrn binary installation<i>.</i></h2>
+        <p>The <code>zhrn</code> CLI manages the workflow router, identity documents, and base hashes in target projects.</p>
       </div>
 
       <div class="card-grid reveal">
@@ -131,11 +131,11 @@
             <span class="badge">Prebuilt</span>
           </div>
           <p style="font-size:14px; color:var(--ink-soft); margin-bottom:16px;">
-            Download and install the prebuilt binary directly to <code>~/.local/bin/zharness</code> (Linux amd64 / arm64, macOS arm64).
+            Download and install the prebuilt binary directly to <code>~/.local/bin/zhrn</code> (Linux amd64 / arm64, macOS arm64).
           </p>
           <div class="terminal-block" style="margin:0;">
-            <pre><code><span class="tok-prm">$</span><span class="tok-cmd">bash</span> <span class="tok-path">scripts/install-zharness.sh</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">--version</span></code></pre>
+            <pre><code><span class="tok-prm">$</span><span class="tok-cmd">bash</span> <span class="tok-path">scripts/install-zhrn.sh</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">--version</span></code></pre>
           </div>
         </div>
 
@@ -150,9 +150,9 @@
           <div class="terminal-block" style="margin:0;">
             <pre><code><span class="tok-prm">$</span><span class="tok-cmd">cd</span> cli
 <span class="tok-prm">$</span><span class="tok-cmd">bun</span> install
-<span class="tok-prm">$</span><span class="tok-cmd">bun</span> build src/cli.ts --compile --outfile dist/zharness --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define 'process.env.ZHARNESS_VERSION="0.0.0-dev"'
-<span class="tok-prm">$</span><span class="tok-cmd">install</span> -m 755 dist/zharness ~/.local/bin/zharness
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">--version</span></code></pre>
+<span class="tok-prm">$</span><span class="tok-cmd">bun</span> build src/cli.ts --compile --outfile dist/zhrn --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define 'process.env.ZHRN_VERSION="0.0.0-dev"'
+<span class="tok-prm">$</span><span class="tok-cmd">install</span> -m 755 dist/zhrn ~/.local/bin/zhrn
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">--version</span></code></pre>
           </div>
         </div>
       </div>
@@ -169,7 +169,7 @@
         <div class="spec-row">
           <div class="spec-idx">01</div>
           <div class="spec-scene">Scaffold Docs</div>
-          <div class="spec-cell"><code>zharness install</code></div>
+          <div class="spec-cell"><code>zhrn install</code></div>
           <div class="spec-cell">Creates <code>.monows/WORKFLOW.md</code> and <code>.monows/PROJECT.md</code>, adds <code>AGENTS.md</code> block.</div>
         </div>
         <div class="spec-row">
@@ -191,16 +191,16 @@
             <span class="terminal-dot"></span>
           </div>
           <span class="terminal-title">bash — installation verification</span>
-          <button class="copy-btn" data-copy data-cmd="zharness --version">COPY</button>
+          <button class="copy-btn" data-copy data-cmd="zhrn --version">COPY</button>
         </div>
         <pre><code><span class="tok-cmt"># 1. Verify CLI installation</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">--version</span>
-<span class="tok-out">zharness version 0.24.0</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">--version</span>
+<span class="tok-out">zhrn version 0.41.0</span>
 
 <span class="tok-cmt"># 2. Verify CLI commands</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">install</span> <span class="tok-kw">--help</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">update</span> <span class="tok-kw">--help</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">uninstall</span> <span class="tok-kw">--help</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">install</span> <span class="tok-kw">--help</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">update</span> <span class="tok-kw">--help</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">uninstall</span> <span class="tok-kw">--help</span>
 
 <span class="tok-cmt"># 3. Test pre-commit hook enforcement</span>
 <span class="tok-prm">$</span><span class="tok-cmd">bash</span> <span class="tok-path">scripts/install-git-hooks.sh</span>

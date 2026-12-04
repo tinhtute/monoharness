@@ -11,7 +11,7 @@ docs/research/cli-config-patterns.md  # illustrative example in librarian/refere
 # rewriting them). Each names a doc pruned in the historical-docs cleanup; the
 # pinned-commit form `git show 3bab3c0:<path>` resolves it.
 docs/audit/consumer-adoption-audit.md            # cited in ADR 0002 Context (D1 evidence); pruned in the historical-docs cleanup — resolve via `git show 3bab3c0:docs/audit/consumer-adoption-audit.md`
-docs/plans/completed/zharness-v015-slim.md       # cited in ADR 0006 Context (the v0.15 deletion record); pruned in the historical-docs cleanup — resolve via `git show 3bab3c0:docs/plans/completed/zharness-v015-slim.md`
+docs/plans/completed/zharness-v015-slim.md       # cited by the `git show` lines in ADRs 0006 and 0007 (the v0.15 deletion record); pruned in the historical-docs cleanup — resolve via `git show 3bab3c0:docs/plans/completed/zharness-v015-slim.md`
 docs/audit/2026-09-07-integrity-review.md        # cited in ADR 0008 Context (the F-findings source); pruned in the historical-docs cleanup — resolve via `git show 3bab3c0:docs/audit/2026-09-07-integrity-review.md`
 docs/plans/completed/macos-guard-portability.md  # cited in ADR 0009 Consequences; pruned in the historical-docs cleanup — resolve via `git show 3bab3c0:docs/plans/completed/macos-guard-portability.md`
 docs/audit/sdlc-gap-analysis.md                  # quoted inside ADR 0010 Context (a claimignore phrase); pruned in the historical-docs cleanup — resolve via `git show 3bab3c0:docs/audit/sdlc-gap-analysis.md`

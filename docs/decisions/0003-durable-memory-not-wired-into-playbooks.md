@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by [0006](0006-v015-authority.md) — historical record, not a current runbook. The `zharness memory` CLI surface and the `memories` index it describes were deleted in v0.15; `docs/memory/` remains an authored markdown surface with no index. Accepted and recorded as NG3 of the `durable-memory` initiative, left standing after `retrieval-router` shipped ranking on top of it (`git show 3bab3c0:docs/plans/completed/durable-memory.md`, `git show 3bab3c0:docs/plans/completed/retrieval-router.md`).
+Superseded by [0006](0006-v015-authority.md) — historical record, not a current runbook. The memory CLI surface and the `memories` index it describes were deleted in v0.15; `docs/memory/` remains an authored markdown surface with no index. Accepted and recorded as NG3 of the `durable-memory` initiative, left standing after `retrieval-router` shipped ranking on top of it (`git show 3bab3c0:docs/plans/completed/durable-memory.md`, `git show 3bab3c0:docs/plans/completed/retrieval-router.md`).
 
 ## Context
 
@@ -20,7 +20,7 @@ Wiring it in is cheap to do later and expensive to undo. Leaving it out is the r
 
 ## Consequences
 
-- `zharness memory` works fully and is invoked only when an agent or owner decides a fact is worth keeping. It is a tool, not a ceremony.
+- The memory CLI works fully and is invoked only when an agent or owner decides a fact is worth keeping. It is a tool, not a ceremony.
 - The memory store may stay near-empty on repos where nobody chooses to write to it. That is an accepted outcome, not a defect: an empty store costs nothing, while a store filled by an automatic handoff step costs a read on every future session.
 - Any future initiative that does wire memory into the playbooks must justify the recurring cost, not just the feature.
 - The separate `~/.claude` personal auto-memory is untouched and unrelated (NG4). The two systems are not merged and are not intended to be.

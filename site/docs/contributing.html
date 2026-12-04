@@ -30,7 +30,7 @@
         <a href="workflow.html">Workflow</a>
         <a href="contributing.html" class="active">Contribute</a>
         <a href="https://github.com/tinhtute/monoharness" target="_blank" rel="noopener">GitHub ↗</a>
-        <a class="nav-cta" href="installation.html">zharness install</a>
+        <a class="nav-cta" href="installation.html">zhrn install</a>
       </div>
     </div>
   </nav>
@@ -94,7 +94,7 @@
 
       <div class="prose reveal">
         <h2>CLI Development &amp; Testing<i>.</i></h2>
-        <p>The <code>zharness</code> CLI is a TypeScript/Bun package in <code>cli/</code>. CI (<code>.github/workflows/cli-ci.yml</code>) typechecks the package, runs the Bun test suite, checks deterministic packaging, and performs release dry-runs for the supported targets. The tests cover install/update/uninstall transactions, ownership recovery, embedded document projection, and compatibility with Rust-written state.</p>
+        <p>The <code>zhrn</code> CLI is a TypeScript/Bun package in <code>cli/</code>. CI (<code>.github/workflows/cli-ci.yml</code>) typechecks the package, runs the Bun test suite, checks deterministic packaging, and performs release dry-runs for the supported targets. The tests cover install/update/uninstall transactions, ownership recovery, embedded document projection, and compatibility with Rust-written state.</p>
       </div>
 
       <div class="terminal-block reveal">
@@ -103,10 +103,10 @@
             <span class="terminal-dot"></span>
           </div>
           <span class="terminal-title">bash — build and test cli</span>
-          <button class="copy-btn" data-copy data-cmd="bash scripts/ci/test-zharness-ts.sh">COPY</button>
+          <button class="copy-btn" data-copy data-cmd="bash scripts/ci/test-zhrn-ts.sh">COPY</button>
         </div>
         <pre><code><span class="tok-cmt"># Typecheck, test, and check deterministic packaging</span>
-<span class="tok-prm">$</span><span class="tok-cmd">bash</span> <span class="tok-path">scripts/ci/test-zharness-ts.sh</span>
+<span class="tok-prm">$</span><span class="tok-cmd">bash</span> <span class="tok-path">scripts/ci/test-zhrn-ts.sh</span>
 
 <span class="tok-cmt"># Run one Bun test file</span>
 <span class="tok-prm">$</span><span class="tok-cmd">cd</span> cli
@@ -165,7 +165,7 @@
         <h2>Pull Request Checklist<i>.</i></h2>
         <p>Before opening a pull request on GitHub, verify:</p>
         <ul>
-          <li>Run targeted checks for changed components (skills validator, <code>bash scripts/ci/test-zharness-ts.sh</code>, <code>scripts/ci/test-guards.sh</code>, or doc link checker).</li>
+          <li>Run targeted checks for changed components (skills validator, <code>bash scripts/ci/test-zhrn-ts.sh</code>, <code>scripts/ci/test-guards.sh</code>, or doc link checker).</li>
           <li>Ensure all commit messages adhere to Conventional Commits format (e.g. <code>feat(cli): ...</code>, <code>fix(skills): ...</code>, <code>docs(site): ...</code>).</li>
           <li>Never commit API keys, personal auth tokens, or private settings files.</li>
         </ul>
