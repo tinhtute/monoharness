@@ -146,5 +146,5 @@ lane: high-risk
 - active_phase: release
 - lifecycle_status: in-progress
 - blockers: none
-- open_items: PR #370 (bridge removal + residue requests) needs owner-reviewed; owner confirms the Log assumptions (version, NG3, history wording, auto-trash, registry-wide update); .zhrn/cache/ unignored here until release T2
-- exact_next_action: merge PR A (chore/zhrn-docs) and PR #370, then start release
+- open_items: the release PR needs owner-reviewed and a merge; the owner approves tag cli/v0.41.0; owner confirms the Log assumptions (version, NG3, history wording, auto-trash, registry-wide update); .zhrn/cache/ unignored here until release T2
+- exact_next_action: merge the release PR (chore/release-0.41.0), then push tag cli/v0.41.0 once the owner approves it, before any other PR merges (release-guard)
