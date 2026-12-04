@@ -336,6 +336,7 @@ if command -v python3 >/dev/null 2>&1; then
 import os, re, sys
 root = os.path.normpath(os.path.abspath(sys.argv[1]))
 link = re.compile(r'\]\(\s*<?([^)\s>]+)')
+refdef = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)')
 for dirpath, _, names in os.walk(root):
     for name in sorted(names):
         if not name.endswith('.md'):
@@ -346,15 +347,17 @@ for dirpath, _, names in os.walk(root):
             for n, line in enumerate(fh, 1):
                 m = re.match(r'\s*(`{3,}|~{3,})', line)
                 if m:
-                    mark = m.group(1)[0] * 3
+                    run = m.group(1)
                     if fence is None:
-                        fence = mark
-                    elif m.group(1).startswith(fence):
+                        fence = run
+                    elif run[0] == fence[0] and len(run) >= len(fence) and not line.strip()[len(run):]:
                         fence = None
                     continue
                 if fence:
                     continue
-                for target in link.findall(re.sub(r'`[^`]*`', '', line)):
+                bare = re.sub(r'`[^`]*`', '', line)
+                targets = link.findall(bare) + refdef.findall(bare)
+                for target in targets:
                     target = target.split('#', 1)[0]
                     if not target or re.match(r'[a-zA-Z][a-zA-Z0-9+.-]*:', target) or target.startswith('/'):
                         continue

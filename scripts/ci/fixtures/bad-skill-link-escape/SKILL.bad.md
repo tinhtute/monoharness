@@ -5,4 +5,6 @@ description: "Bad fixture: a relative link that climbs out of the skill director
 
 # Bad skill (escaping link)
 
-Read [the sibling fixture](../good-skill-metadata-version/SKILL.md) first.
+Read [the sibling fixture](../good-skill-metadata-version/SKILL.md) first, then [the other one][sib].
+
+[sib]: ../good-skill-metadata-comment-escape/SKILL.md
