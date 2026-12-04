@@ -5,8 +5,5 @@
     "./skills/stages",
     "./skills/reason",
     "./skills/tools"
-  ],
-  "experimental": {
-    "evals": "evals/plugin"
-  }
+  ]
 }

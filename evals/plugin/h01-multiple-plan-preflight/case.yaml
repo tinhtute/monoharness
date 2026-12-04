@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: h01-multiple-plan-preflight
-context:
-  scaffold_script: fixture.sh
