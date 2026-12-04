@@ -8,8 +8,6 @@ import { BLOCK_BEGIN, BLOCK_END, GITIGNORE_MARKER, LOCK_DIR, RECOVERY_DIR, STATE
 import { KIND_GITIGNORE, ORIGIN_CREATED, ORIGIN_PREEXISTING, type OwnershipLedger } from './ownership'
 
 export const LEGACY_STATE_DIR = '.zharness'
-export const LEGACY_CONFLICTS_FILE = `${LEGACY_STATE_DIR}/conflicts.json`
-export const LEGACY_UPDATE_STASH_DIR = `${LEGACY_STATE_DIR}/update-stash/`
 export const LEGACY_LOCK_DIR = `${LEGACY_STATE_DIR}/mutation.lock`
 export const LEGACY_BLOCK_BEGIN = '<!-- ZHARNESS:BEGIN -->'
 export const LEGACY_BLOCK_END = '<!-- ZHARNESS:END -->'

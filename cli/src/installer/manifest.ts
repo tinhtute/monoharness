@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { MANIFEST_FILE, MANIFEST_VERSION_KEY } from './paths'
 import { LEGACY_MANIFEST_VERSION_KEY, statePath } from './legacy'
 

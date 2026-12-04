@@ -4,11 +4,10 @@ import { executeTransaction, type Operation } from '../transaction/plan'
 import { applyAgentsBlock, canonicalAgentsBlock, agentsBlockOf, ensureLines, gitignoreWants } from '../projection/documents'
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
 import { sha256 } from '../projection/merge-policies'
-import { LayoutMigrationError, planLegacyLayout } from './layout'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import { loadOwnershipWithLegacySeed } from './ownership'
 import { AGENTS_TARGET, GITIGNORE_TARGET, MANIFEST_FILE, OWNERSHIP_FILE, PROJECT_TARGET, TOOL_NAME, WORKFLOW_TARGET } from './paths'
-import { assertMigratable, LEGACY_CONFLICTS_FILE, LEGACY_UPDATE_STASH_DIR, LegacyStateError, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations } from './legacy'
+import { assertMigratable, LegacyStateError, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations } from './legacy'
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { register } from './registry'
 
@@ -67,12 +66,6 @@ function isSymlink(root: string, path: string): boolean {
 export function updateProject(inputRoot: string, version = '0.0.0-dev', force = false): UpdateResult {
   const root = resolve(inputRoot)
   let output = ''
-  if (existsSync(join(root, LEGACY_CONFLICTS_FILE))) {
-    output += `refused    a pre-0011 update stopped with unresolved conflicts (${LEGACY_CONFLICTS_FILE})\n\n`
-    output += `Resolve the conflict markers in the files it lists, delete ${LEGACY_CONFLICTS_FILE} and ${LEGACY_UPDATE_STASH_DIR}, then rerun. Nothing was written.\n`
-    throw new UpdateError(`unresolved pre-0011 update conflicts in ${LEGACY_CONFLICTS_FILE}`, output)
-  }
-
   try {
     assertMigratable(root)
   } catch (error) {
@@ -118,18 +111,8 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   const currentBase = loadBaseManifest(root)
   const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
   const gitignoreMigrated = migrateGitignore(gitignoreCurrentText, ledger)
-  let layout: ReturnType<typeof planLegacyLayout>
-  try {
-    layout = planLegacyLayout(root, currentBase.files, ledger)
-  } catch (error) {
-    if (error instanceof LayoutMigrationError) {
-      output += `refused    layout move: ${error.message}. Nothing was written.\n`
-      throw new UpdateError(error.message, output)
-    }
-    throw error
-  }
-  const retirement = planRetirement(root, layout.baseFiles, layout.ledger)
-  const operations: Operation[] = [...layout.operations, ...retirement.operations]
+  const retirement = planRetirement(root, currentBase.files, ledger)
+  const operations: Operation[] = [...retirement.operations]
   const files = new Map(retirement.baseFiles)
   const planned: Array<[string, string]> = []
 
@@ -144,8 +127,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   }
   files.set(WORKFLOW_TARGET, sha256(bytes(embeddedWorkflow)))
 
-  const projectMoved = layout.moves.some(([, newPath]) => newPath === PROJECT_TARGET)
-  if (!existsSync(join(root, PROJECT_TARGET)) && !projectMoved) {
+  if (!existsSync(join(root, PROJECT_TARGET))) {
     operations.push({ type: 'write', path: PROJECT_TARGET, content: embeddedProjectTemplate, expectAbsent: true })
     files.set(PROJECT_TARGET, sha256(bytes(embeddedProjectTemplate)))
     planned.push([PROJECT_TARGET, 'installed'])
@@ -173,7 +155,6 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
 
   const result = executeTransaction(root, relocateOperations(root, operations))
   pruneLegacyState(root)
-  output += layout.output
   output += retirement.output
   planned.sort(([left], [right]) => left.localeCompare(right))
   for (const [path, note] of planned) output += `${note.padEnd(14)} ${path}\n`

@@ -39,5 +39,3 @@ export const routes = [
     visibility: 'public',
   },
 ] as const satisfies readonly RouteMetadata[]
-
-export type RouteName = (typeof routes)[number]['name']

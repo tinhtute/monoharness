@@ -35,15 +35,6 @@ function install(root: string, config: string) {
   expect(result.stderr).toBe('')
 }
 
-function replaceManifestPath(root: string, oldPath: string, newPath: string): void {
-  const manifestPath = join(root, '.zhrn/base/manifest.json')
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
-  const entry = manifest.files.find((candidate) => candidate.path === oldPath)
-  expect(entry).toBeDefined()
-  entry!.path = newPath
-  writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
-}
-
 describe('install update uninstall lifecycle fixtures', () => {
   test('empty repository round-trip leaves the git worktree clean', () => {
     const root = fixtureRoot()
@@ -90,27 +81,6 @@ describe('install update uninstall lifecycle fixtures', () => {
 
     expect(readFileSync(join(root, '.monows/WORKFLOW.md'), 'utf8')).toBe('my workflow\n')
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('keep/\n')
-  })
-
-  test('legacy dot-harness layout migrates and uninstall preserves edited project identity', () => {
-    const root = fixtureRoot()
-    const config = configHome()
-    install(root, config)
-    mkdirSync(join(root, '.harness'), { recursive: true })
-    writeFileSync(join(root, '.monows/PROJECT.md'), '# Legacy identity\n\n## Scope\nkeep\n')
-    spawnSync('mv', [join(root, '.monows/PROJECT.md'), join(root, '.harness/PROJECT.md')])
-    spawnSync('mv', [join(root, '.monows/WORKFLOW.md'), join(root, '.harness/WORKFLOW.md')])
-    replaceManifestPath(root, '.monows/WORKFLOW.md', '.harness/WORKFLOW.md')
-    spawnSync('rm', ['-rf', join(root, '.monows')])
-
-    const update = run(['update', '--root', root], config)
-    expect(update.status).toBe(0)
-    expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep')
-    expect(existsSync(join(root, '.harness/PROJECT.md'))).toBe(false)
-
-    const uninstall = run(['uninstall', '--root', root], config)
-    expect(uninstall.status).toBe(0)
-    expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep')
   })
 
   test('corrupt base manifest refuses update before touching managed files', () => {
