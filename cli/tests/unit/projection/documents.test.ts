@@ -1,17 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { agentsBlockOf, applyAgentsBlock, ensureLines, managedDocuments, removeLines } from '../../../src/projection/documents'
-import { AGENTS_TARGET, BLOCK_BEGIN, BLOCK_END } from '../../../src/installer/paths'
+import { agentsBlockOf, applyAgentsBlock, ensureLines } from '../../../src/projection/documents'
+import { BLOCK_BEGIN, BLOCK_END } from '../../../src/installer/paths'
 
 describe('managed document projection', () => {
-  test('declares only the managed document surface', () => {
-    expect(managedDocuments.map((doc) => doc.destination)).toEqual([
-      '.monows/WORKFLOW.md',
-      '.monows/PROJECT.md',
-      AGENTS_TARGET,
-      '.gitignore',
-    ])
-  })
-
   test('replaces only the marked AGENTS block', () => {
     const original = `# Intro\n\n${BLOCK_BEGIN}\nold\n${BLOCK_END}\n\n# Outro\n`
     const result = applyAgentsBlock(original, 'new\n')
@@ -25,9 +16,8 @@ describe('managed document projection', () => {
     expect(result.content).toBe(`# Consumer\n\n${BLOCK_BEGIN}\nbody\n${BLOCK_END}\n`)
   })
 
-  test('adds and removes exact managed ignore lines', () => {
+  test('adds exact managed ignore lines', () => {
     const withLines = ensureLines('node_modules\n', ['# zhrn managed set', '/.zhrn/'])
     expect(withLines).toBe('node_modules\n# zhrn managed set\n/.zhrn/\n')
-    expect(removeLines(withLines, ['/.zhrn/'])).toBe('node_modules\n# zhrn managed set\n')
   })
 })

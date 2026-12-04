@@ -3,9 +3,8 @@ import { join, resolve } from 'node:path'
 import { agentsBlockOf, canonicalAgentsBlock, normalizeBlockTail } from '../projection/documents'
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
 import { AGENTS_TARGET, PROJECT_TARGET, STATE_DIR, TOOL_NAME, WORKFLOW_TARGET } from './paths'
-import { bothStateDirs, LEGACY_CONFLICTS_FILE, LEGACY_STATE_DIR, legacyStateOnly } from './legacy'
+import { bothStateDirs, LEGACY_STATE_DIR, legacyStateOnly } from './legacy'
 import { registered } from './registry'
-import { LEGACY_MOVES } from './layout'
 
 export const ERR_DRIFT = `managed docs drift from this ${TOOL_NAME} binary`
 
@@ -27,9 +26,6 @@ function headings(bytesValue: Uint8Array): string[] {
 export function checkProject(inputRoot: string): string[] {
   const root = resolve(inputRoot)
   const drift: string[] = []
-  if (existsSync(join(root, LEGACY_CONFLICTS_FILE))) {
-    drift.push(`conflict ${LEGACY_CONFLICTS_FILE} (unresolved pre-0011 update)`)
-  }
   if (bothStateDirs(root)) {
     drift.push(`conflict ${LEGACY_STATE_DIR}/ and ${STATE_DIR}/ both exist`)
   } else if (legacyStateOnly(root)) {
@@ -60,11 +56,6 @@ export function checkProject(inputRoot: string): string[] {
     const have = new Set(headings(readFileSync(projectPath)))
     for (const heading of headings(bytes(embeddedProjectTemplate))) {
       if (!have.has(heading)) drift.push(`heading  ${PROJECT_TARGET} lacks "${heading}"`)
-    }
-  }
-  for (const [oldPath, newPath] of LEGACY_MOVES) {
-    if (existsSync(join(root, oldPath)) && existsSync(join(root, newPath))) {
-      drift.push(`conflict ${oldPath} and ${newPath} both exist`)
     }
   }
   return drift

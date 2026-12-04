@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
@@ -41,15 +41,6 @@ function addManifestEntry(root: string, path: string, hash: string): void {
   const manifestPath = join(root, '.zhrn/base/manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
   manifest.files.push({ path, sha256: hash })
-  writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
-}
-
-function replaceManifestPath(root: string, oldPath: string, newPath: string): void {
-  const manifestPath = join(root, '.zhrn/base/manifest.json')
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
-  const entry = manifest.files.find((candidate) => candidate.path === oldPath)
-  expect(entry).toBeDefined()
-  entry!.path = newPath
   writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
 }
 
@@ -233,57 +224,16 @@ describe('update and check', () => {
   })
 
 
-  test('legacy docs layout moves project identity and plans before update', () => {
+  test('a symlinked .gitignore refuses update and leaves its target unwritten', () => {
     const root = fixtureRoot()
     install(root)
-    writeFileSync(join(root, '.monows/PROJECT.md'), '# Legacy identity\n\n## Scope\nkeep me\n')
-    mkdirSync(join(root, 'docs'), { recursive: true })
-    renameSync(join(root, '.monows/WORKFLOW.md'), join(root, 'docs/WORKFLOW.md'))
-    replaceManifestPath(root, '.monows/WORKFLOW.md', 'docs/WORKFLOW.md')
-    renameSync(join(root, '.monows/PROJECT.md'), join(root, 'docs/PROJECT.md'))
-    mkdirSync(join(root, 'docs/plans/active'), { recursive: true })
-    writeFileSync(join(root, 'docs/plans/active/legacy.md'), '# legacy plan\n')
-    rmSync(join(root, '.monows'), { recursive: true, force: true })
-    const update = run(['update', '--root', root])
-    expect(update.status).toBe(0)
-    expect(update.stdout).toContain('docs/PROJECT.md -> .monows/PROJECT.md')
-    expect(readFileSync(join(root, '.monows/PROJECT.md'), 'utf8')).toContain('keep me')
-    expect(readFileSync(join(root, '.monows/plans/active/legacy.md'), 'utf8')).toBe('# legacy plan\n')
-    expect(existsSync(join(root, 'docs/WORKFLOW.md'))).toBe(false)
-    expect(existsSync(join(root, 'docs/PROJECT.md'))).toBe(false)
-    expect(existsSync(join(root, 'docs/plans'))).toBe(false)
-  })
-
-  test('legacy workflow without a recorded base refuses before writing', () => {
-    const root = fixtureRoot()
-    install(root)
-    mkdirSync(join(root, 'docs'), { recursive: true })
-    renameSync(join(root, '.monows/WORKFLOW.md'), join(root, 'docs/WORKFLOW.md'))
-    writeFileSync(join(root, 'docs/WORKFLOW.md'), 'consumer legacy workflow\n')
-    rmSync(join(root, '.monows'), { recursive: true, force: true })
-    const update = run(['update', '--root', root])
-    expect(update.status).toBe(1)
-    expect(update.stdout).toContain('docs/WORKFLOW.md has no recorded base; move it aside outside .monows/WORKFLOW.md or remove it after review')
-    expect(update.stdout).toContain('Nothing was written')
-    expect(readFileSync(join(root, 'docs/WORKFLOW.md'), 'utf8')).toBe('consumer legacy workflow\n')
-    expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(false)
-  })
-
-
-  test('a refused refresh leaves legacy layout moves unwritten', () => {
-    const root = fixtureRoot()
-    install(root)
-    mkdirSync(join(root, 'docs'), { recursive: true })
-    renameSync(join(root, '.monows/PROJECT.md'), join(root, 'docs/PROJECT.md'))
-    rmSync(join(root, '.monows'), { recursive: true, force: true })
     const outside = join(fixtureRoot(), 'outside-gitignore')
     writeFileSync(outside, 'consumer/\n')
     unlinkSync(join(root, '.gitignore'))
     symlinkSync(outside, join(root, '.gitignore'))
     const update = run(['update', '--root', root])
     expect(update.status).toBe(1)
-    expect(existsSync(join(root, 'docs/PROJECT.md'))).toBe(true)
-    expect(existsSync(join(root, '.monows/PROJECT.md'))).toBe(false)
+    expect(readFileSync(outside, 'utf8')).toBe('consumer/\n')
   })
 
   test('check --all reads the registry without mutating it', () => {
