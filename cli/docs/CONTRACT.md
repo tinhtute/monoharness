@@ -92,8 +92,8 @@ files are not a fallback for missing skills.
 
 The previous derived database was an index whose only consumer — the CLI
 lifecycle surface deleted above — is gone. What it was, why it was removed,
-and where consumers should pin: see the v0.15 section of the root
-`CHANGELOG.md`, the archive of record for this removal.
+and where consumers should pin: see the v0.15 section of
+`git show cli/v0.41.0:CHANGELOG.md`, the archive of record for this removal.
 
 ## Skill-owned procedure migration
 
@@ -115,8 +115,8 @@ verbs, their flags, their exit codes, the bytes they write and the
 `base/manifest.json` schema are unchanged — a manifest written by
 Go v0.23.1 was read, updated and uninstalled by the Rust binary without a
 forced reinstall; the current TypeScript/Bun implementation keeps that
-Rust-era state compatibility. See the v0.24 section of the root `CHANGELOG.md`.
+Rust-era state compatibility. See the v0.24 section of `git show cli/v0.41.0:CHANGELOG.md`.
 
 v0.15 is a breaking release. Consumers should pin the last 0.14.x release to
-keep the previous lifecycle binary working; see the v0.15 section of the root
-`CHANGELOG.md`.
+keep the previous lifecycle binary working; see the v0.15 section of
+`git show cli/v0.41.0:CHANGELOG.md`.
