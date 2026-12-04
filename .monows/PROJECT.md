@@ -45,5 +45,7 @@
   CI fixture gates live in `scripts/ci/`.
 
 ## What are we working on right now?
-- plan: none active (issue-360-followups completed 2026-12-04; the MCP probe
-  and owner follow-ups stay in issue #360); orchestrator and skill-system follow-up stays in issue #329.
+- plan: `.monows/plans/active/halve-codebase.md` (decision map: halve the tracked
+  lines without changing consumer behavior); issue-360-followups completed
+  2026-12-04, its MCP probe and owner follow-ups stay in issue #360;
+  orchestrator and skill-system follow-up stays in issue #329.
