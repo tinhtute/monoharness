@@ -21,6 +21,7 @@ discipline. Never speculate beyond observed tool output.
 ## Scope
 Does NOT handle: Local codebase research (use Explore agent or grep), git operations (use git
 skill), model failover, subagent spawning, workspace isolation in /tmp
+
 ## When to Use
 - Evidence from external GitHub code without cloning: symbol definitions, patterns, API usage examples
 
@@ -31,6 +32,7 @@ skill), model failover, subagent spawning, workspace isolation in /tmp
 
 <instructions>
 ## Pre-flight Check
+
 Before any GitHub search:
 Run `{baseDir}/scripts/gh-search.sh preflight`. Exit 1 prints the constraint (gh missing or unauthenticated): stop and report it. `ok remaining=N/M` with a low N → narrow the search before spending calls.
 ## Core Strategy
