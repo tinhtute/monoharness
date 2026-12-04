@@ -58,7 +58,7 @@ lane: high-risk
     - T1 delete the R5 files and `scripts/plan-turns.py`; drop their jobs, steps and path triggers, plus the triggers of files later phases delete (`CHANGELOG.md`, `.changelogignore`, `docs/guides/consumer-ci-guards.md`, `evals/risk-judge/**` and skills-ci lines 88–89); the hook-guard job keeps only `test-guards.sh`; cut the risk-1 sections of `test-guards.sh` and `test-risk-facts.sh:300-337`; rewrite AGENTS.md Gate Commands without the deleted gates, and § Unattended Shipping to `Auto-merge: low-risk` advisory (judged in-session per `check-risk.md`, no CI gate) with the override and enforcement lines of the deleted gates removed (owner: engineer, opus; writes the surfaces above only) — output: one PR, owner applies `owner-reviewed` and `allow-test-weakening` — check: `bash scripts/ci/test-zhrn-ts.sh && bash scripts/ci/test-zhrn-ts-release.sh && bash scripts/ci/test-install-zhrn.sh && bash scripts/ci/test-reinstall-all.sh && bash scripts/ci/test-agent-models.sh && bash scripts/ci/validate-skills.sh && bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && python3 -I scripts/ci/test-panel-merge.py && bash scripts/ci/test-guards.sh && ! git grep -nE 'action-pins|release-guard|hook-guard\.sh|mutation-gate|verify-doc-links|pr-guards|risk-verdict|test-weakening|plan-turns|rust-migration' -- .github AGENTS.md && test -z "$(git ls-files scripts/ci/test-action-pins.sh scripts/ci/release-guard.sh scripts/ci/test-release-guard.sh .changelogignore scripts/ci/hook-guard.sh scripts/ci/mutation-gate.sh scripts/ci/test-mutation-gate.sh scripts/ci/fixtures/mutation-gate cli/mutation scripts/ci/verify-doc-links.sh .claimignore .github/workflows/docs-ci.yml scripts/ci/pr-guards.sh scripts/ci/test-pr-guards.sh .github/workflows/pr-guards.yml scripts/ci/risk-verdict.sh scripts/ci/test-risk-verdict.sh .github/workflows/risk-verdict.yml scripts/ci/test-weakening.sh .github/workflows/test-weakening.yml scripts/ci/test-plan-turns.sh scripts/ci/fixtures/plan-turns scripts/ci/test-rust-migration.sh)" && test -f scripts/ci/test-guards.sh && test -f scripts/install-git-hooks.sh && test -f scripts/ci/validate-skill.sh` — stop_if: escalate_when
   - phase check: `bash scripts/ci/test-zhrn-ts.sh && bash scripts/ci/test-zhrn-ts-release.sh && bash scripts/ci/test-install-zhrn.sh && bash scripts/ci/test-reinstall-all.sh && bash scripts/ci/test-agent-models.sh && bash scripts/ci/validate-skills.sh && bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && python3 -I scripts/ci/test-panel-merge.py && bash scripts/ci/test-guards.sh`, the Exercise recipe, and after the owner's ruleset edits the R6 `gh api` command lists none of the deleted contexts
 - phase_slug: `cuts`
-  status: in-progress
+  status: done
   - goal: R4, R7, R8, R9 (except README.md and AGENTS.md), R11 (except root docs), R12, R3, R2 | depends_on: gates
   - surfaces: one worktree and one PR per task, write sets disjoint | avoided: `.github/workflows/*` except `pages.yml`, AGENTS.md, README.md, the 13C edits
   - escalate_when: a task needs a file another task owns; a cut changes the package hash outside `cli/src`; R2 fails twice on one cause
@@ -129,6 +129,7 @@ lane: high-risk
 - 2026-12-04T10:03:35Z — cuts/T5 — done — T5 remove legacy layout migration, conflicts.json refusal and Q4 test-only code — engineer (opus), branch chore/halve-cuts-t5, commit 93be87904bab22a0b76893a5a966a6ad5a9c9c89. 14 files, +18 −414; scope cli/src and cli/tests only; tsc --noUnusedLocals rc 0; bun test 124→113 (the 11 removed tests exercise only deleted legacy code or removed exports); package hash 822041ff…→03f29be8… by design; master's rust-migration fixture rc 0 before and after. Re-brief: routes.ts Reading B (drop the five metadata fields only tests read). Verifier S2 (non-blocking): update.test.ts:227 symlinked .gitignore refusal keeps rc 1 and the link target unchanged, its legacy-move assertions went with the layout code. Combined tree 619b64e (scratch: origin/master 908f3be + no-ff merges of T1–T6) passes R2 (10 commands rc=0: 113 bun tests, skill-scripts 242, guards 221) and the Exercise recipe (install rc=0, uninstall rc=0, porcelain empty); 22,074 lines (master 38,191). Independent verifier (opus, judged 619b64e): APPROVED, no blocking finding. stop_if: not matched.
 - 2026-12-04T10:03:35Z — cuts/T6 — done — T6 delete tools/skill-mirror, plan-step.ts and its suite — worker (sonnet), branch chore/halve-cuts-t6, commit c488e542d40be2bde35f5d5692905dd5558fb3ba. 8 files, +8 −1416; scope clean; R3 unchanged; skill-scripts 264→242, each removed plan-step.ts assertion has a plan-step.sh counterpart (verifier check 4). Combined tree 619b64e (scratch: origin/master 908f3be + no-ff merges of T1–T6) passes R2 (10 commands rc=0: 113 bun tests, skill-scripts 242, guards 221) and the Exercise recipe (install rc=0, uninstall rc=0, porcelain empty); 22,074 lines (master 38,191). Independent verifier (opus, judged 619b64e): APPROVED, no blocking finding. No behavior change (deletion): no red-first test. stop_if: not matched.
 - 2026-12-04T10:09:30Z — cuts — decision — PRs opened, one per task: T1 #382, T2 #383, T3 #384, T4 #385, T5 #386, T6 #387, plan record #388; every head equals its accepted SHA and all nine required checks pass on each. Verifier report (first line APPROVED, closing APPROVE_WITH_REQUESTS for the skills-ci.yml:4 Log entry, already at 09:43:18Z) kept in the session scratch with the combined worktree at 619b64e; at gate time judged_sha names the master merge whose tree equals 619b64e outside the plan file. R1 margin: 22,074 at 619b64e; the finish phase's four whole-file deletes remove 1,116, so the README/AGENTS.md trims and 13C must remove at least 497 more.
+- 2026-12-04T14:18:28Z — cuts — decision — #382–#388 merged into master 69e4c83 (merge commits, task order, CI green on push); the owner disabled GitHub Pages, cleared the repo homepage and removed the harness.tinhtute.me DNS record (verified: `gh api repos/tinhtute/monoharness/pages` 404, homepageUrl empty, `dig` empty). #341 (typescript 7.0.2) left open: checks predate #381, mergeable UNKNOWN.
 
 ## Validation
 
@@ -147,9 +148,32 @@ lane: high-risk
   - judged_sha: 908f3be0f61ab44763c7ccd3a3fec518b857bc1c
   - proof_gaps: the verifier (session a9cd0a84a46d1524d) judged 972b9463816add733bb7cf3d2deb389c964a2a19; merge commit 908f3be (PR #381) has the identical tree (`git diff 972b946 908f3be` empty), so judged_sha names the base; `judge: independent` is testimony; actionlint not installed (workflow YAML checked by PyYAML parse only)
 
+- 2026-12-04T14:18:16Z — phase `cuts` — verdict: APPROVED — mode: gate
+  - `env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE bash scripts/ci/test-zhrn-ts.sh` — rc 0; 113 tests, package hash 27c58975… deterministic
+  - `bash scripts/ci/test-zhrn-ts-release.sh` — rc 0
+  - `bash scripts/ci/test-install-zhrn.sh` — rc 0
+  - `bash scripts/ci/test-reinstall-all.sh` — rc 0
+  - `bash scripts/ci/test-skill-scripts.sh` — rc 0; 242 passed
+  - `bash scripts/ci/validate-skills.sh` — rc 0
+  - `bash scripts/ci/test-guards.sh` — rc 0; guards 223 passed
+  - `cd cli && bun install --frozen-lockfile && bunx tsc --noEmit --noUnusedLocals` — rc 0
+  - `test "$(git ls-files .monows/plans/completed .monows/plans/parked)" = ".monows/plans/completed/README.md"` — rc 0
+  - `test "$(git ls-files site | wc -l)" -eq 2 && test -f site/assets/architecture.png && test -f site/assets/workflow.png && ! test -e .github/workflows/pages.yml` — rc 0
+  - `test -z "$(git ls-files evals)" && ! grep -q experimental .claude-plugin/plugin.json` — rc 0
+  - `test -z "$(git ls-files docs tools scripts/ci/test-skill-mirror.sh skills/stages/work/scripts/plan-step.ts scripts/plan-turns.py)" && ! git grep -nE "[.]harness/|conflicts[.]json" -- cli/src` — rc 0
+  - scope: on target — #382–#387 merged in task order onto 908f3be with no conflict, heads equal the accepted SHAs in the cuts Log; #388 recorded the wave
+  - proof_classes: output, unit, integration
+  - requirements: R2 met (the 12 proofs above, plus the Exercise recipe on 69e4c83: install rc 0, uninstall rc 0, porcelain empty) | R3 met (package hash at each first-parent merge 908f3be..69e4c83 changes only at c75fcbb, the T5 cli/src merge) | R4 met | R7 met | R8 met | R9 partial (→ finish: README.md, AGENTS.md, CHANGELOG.md, CONTRIBUTING.md still cite docs/) | R11 partial (→ finish: root docs) | R12 met | R1 partial (→ release: 22,106 lines on 69e4c83)
+  - rollback_point: 908f3be0f61ab44763c7ccd3a3fec518b857bc1c
+  - requests: none
+  - judge: independent
+  - judge_model: opus
+  - judged_sha: 69e4c83f3bd7d54b28d5e15dfe5d1819e5cf9998
+  - proof_gaps: `judge: independent` is testimony (this session authored none of T1–T6 and judged the merged master); no timeout/gtimeout on the judging machine, proofs ran unbounded; the package hash is the local Bun 1.4.1 value, compared only commit to commit; the cli suite runs only through test-zhrn-ts.sh with the GIT_* variables unset: inside the pre-commit hook `cd cli && bun test` inherits GIT_INDEX_FILE, 3 cli/tests/unit/installer/legacy.test.ts cases fail on git exit 128 (113/113 outside the hook) and one of those runs wrote core.bare=true into the host repository config (restored by hand); finding for finish: legacy.test.ts spawns git without clearing GIT_*
+
 ## Current State and Next Action
 - active_phase: cuts
-- lifecycle_status: in-progress
+- lifecycle_status: done
 - blockers: none
-- open_items: owner after T4 merges: disable Pages, the homepage link and the harness.tinhtute.me DNS
-- exact_next_action: owner reviews and merges #382–#388 (then disables Pages, the homepage link and the DNS after #385); then gate cuts against the merged master and close it
+- open_items: none
+- exact_next_action: work full phase finish
