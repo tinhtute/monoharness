@@ -1,11 +1,26 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { REGISTRY_DIR } from './paths'
+import { LEGACY_REGISTRY_DIR } from './legacy'
+
+function configHome(): string {
+  const home = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config')
+  if (!home) throw new Error('cannot determine the home directory')
+  return home
+}
 
 export function registryPath(): string {
-  const configHome = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config')
-  if (!configHome) throw new Error('cannot determine the home directory')
-  return join(configHome, 'zharness', 'repos')
+  return join(configHome(), REGISTRY_DIR, 'repos')
+}
+
+export function legacyRegistryPath(): string {
+  return join(configHome(), LEGACY_REGISTRY_DIR, 'repos')
+}
+
+function readRows(path: string): string[] {
+  if (!existsSync(path)) return []
+  return readFileSync(path, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean)
 }
 
 export function canonicalRoot(root: string): string {
@@ -23,11 +38,22 @@ function writeAtomic(path: string, content: string): void {
   renameSync(temporary, path)
 }
 
+// Read-only: a legacy registry that has not been moved yet still counts.
 export function registered(): string[] {
-  const path = registryPath()
-  if (!existsSync(path)) return []
-  const rows = readFileSync(path, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean)
-  return [...new Set(rows)]
+  return [...new Set([...readRows(registryPath()), ...readRows(legacyRegistryPath())])]
+}
+
+/** Folds the pre-rename registry into the current one; runs before any registry write. */
+export function moveLegacyRegistry(): void {
+  const legacy = legacyRegistryPath()
+  if (!existsSync(legacy)) return
+  writeRegistry(registered())
+  unlinkSync(legacy)
+  try {
+    rmdirSync(dirname(legacy))
+  } catch {
+    // Other files live there; leave the directory.
+  }
 }
 
 function writeRegistry(roots: readonly string[]): void {
@@ -36,6 +62,7 @@ function writeRegistry(roots: readonly string[]): void {
 
 export function register(root: string): string | undefined {
   try {
+    moveLegacyRegistry()
     const canonical = canonicalRoot(root)
     const roots = registered()
     if (!roots.includes(canonical)) writeRegistry([...roots, canonical])
@@ -47,6 +74,7 @@ export function register(root: string): string | undefined {
 
 export function unregister(root: string): string | undefined {
   try {
+    moveLegacyRegistry()
     const canonical = canonicalRoot(root)
     const roots = registered()
     const kept = roots.filter((candidate) => candidate !== canonical)

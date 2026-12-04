@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fixture tests for scripts/reinstall-all.sh: a throwaway repo, stub npx/trash/zharness
+# Fixture tests for scripts/reinstall-all.sh: a throwaway repo, stub npx/trash/zhrn
 # on PATH, and stub install-*.sh scripts. No network, no real ~/.claude.
 set -euo pipefail
 
@@ -14,6 +14,16 @@ cleanup() { if command -v trash >/dev/null 2>&1; then trash "$ROOT" 2>/dev/null 
 trap cleanup EXIT
 PASSED=0
 FAILED=0
+# The host PATH minus every directory holding a zharness or zhrn: the script under test
+# trashes a retired zharness it finds, and a host binary must never be the one it finds.
+SAFE_PATH=""
+IFS=: read -r -a host_dirs <<<"$PATH"
+for d in "${host_dirs[@]}"; do
+  [ -n "$d" ] || continue
+  [ -x "$d/zharness" ] || [ -x "$d/zhrn" ] || SAFE_PATH="${SAFE_PATH:+$SAFE_PATH:}$d"
+done
+export STUB_ROOT="$ROOT" STUB_ROOT_REAL; STUB_ROOT_REAL="$(cd "$ROOT" && pwd -P)"
+EXTRA_PATH=""
 
 check() { # check <name> <expected rc> <actual rc> <output> [pattern that must appear]...
   local name="$1" want="$2" got="$3" out="$4"; shift 4
@@ -55,11 +65,12 @@ done
 EOF
 cat >"$ROOT/bin/trash" <<'EOF'
 #!/usr/bin/env bash
+case "$1" in "$STUB_ROOT"/* | "$STUB_ROOT_REAL"/*) ;; *) echo "stub trash: refusing $1 outside the fixture root" >&2; exit 1 ;; esac
 mkdir -p "$STUB_TRASH" && mv "$1" "$STUB_TRASH/$(basename "$1").$RANDOM"
 EOF
-cat >"$ROOT/bin/zharness" <<'EOF'
+cat >"$ROOT/bin/zhrn" <<'EOF'
 #!/usr/bin/env bash
-echo "zharness version 9.9.9"
+echo "zhrn version 9.9.9"
 EOF
 chmod +x "$ROOT/bin/"*
 
@@ -76,7 +87,7 @@ EOF
   cat >"$REPO/scripts/install-git-hooks.sh" <<'EOF'
 h="$(git rev-parse --path-format=absolute --git-path hooks)" && mkdir -p "$h" && echo '# ZGUARD-CORE-BEGIN' >"$h/pre-commit"
 EOF
-  echo 'true' >"$REPO/scripts/install-zharness.sh"
+  echo 'true' >"$REPO/scripts/install-zhrn.sh"
   git -C "$REPO" init -q -b master
   git -C "$REPO" add -A
   git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm init
@@ -86,7 +97,7 @@ EOF
   : >"$STUB_LOG"
 }
 
-run() { set +e; OUT="$(PATH="$ROOT/bin:$PATH" bash "$REPO/scripts/reinstall-all.sh" "$@" 2>&1)"; RC=$?; set -e; }
+run() { set +e; OUT="$(PATH="$ROOT/bin:${EXTRA_PATH:+$EXTRA_PATH:}$SAFE_PATH" bash "$REPO/scripts/reinstall-all.sh" "$@" 2>&1)"; RC=$?; set -e; }
 
 retired_skill() { # retired_skill <dir> <description>
   mkdir -p "$1" && printf -- '---\nname: %s\ndescription: "%s"\n---\n' "$(basename "$1")" "$2" >"$1/SKILL.md"
@@ -98,7 +109,7 @@ retired_skill "$CLAUDE_DIR/skills/mono-write" "Polish a research or learn draft 
 retired_skill "$AGENTS_SKILLS_DIR/mono-write" "Polish a research or learn draft (EN/VI)"
 retired_skill "$CLAUDE_DIR/skills/mono" "The user's own skill that happens to be called mono"
 run --no-pull
-check "install: all rows ok" 0 "$RC" "$OUT" "✓ skill   foo" "✓ agent   bar" "✓ hook    pre-commit" "✓ cli     zharness version 9.9.9"
+check "install: all rows ok" 0 "$RC" "$OUT" "✓ skill   foo" "✓ agent   bar" "✓ hook    pre-commit" "✓ cli     zhrn version 9.9.9"
 both=1; grep -qF -- "-a claude-code pi" "$STUB_LOG" && both=0
 check "install: skills added for claude-code and pi" 0 "$both" ""
 trashed=1
@@ -287,6 +298,37 @@ kept=1; [ -n "$(git -C "$REPO" stash list)" ] && ! grep -q kept "$REPO/agents/ba
 check "handoff onto a dirty tree: stash kept, not popped" 0 "$kept" ""
 run --no-pull --autostash-ref=deadbeef
 check "bad --autostash-ref: named" 2 "$RC" "$OUT" "--autostash-ref=deadbeef is not the top stash"
+
+# 15. The retired zharness binary (renamed to zhrn in 0.41.0) is trashed before zhrn
+#     installs; a foreign zharness whose --version says something else is kept, and
+#     --verify trashes nothing.
+new_repo
+old_bin="$REPO.old-bin" foreign_bin="$REPO.foreign-bin"
+mkdir -p "$old_bin" "$foreign_bin"
+printf '#!/usr/bin/env bash\necho "zharness version 0.40.1"\n' >"$old_bin/zharness"
+printf '#!/usr/bin/env bash\necho "zharness 2.0 (another tool)"\n' >"$foreign_bin/zharness"
+chmod +x "$old_bin/zharness" "$foreign_bin/zharness"
+EXTRA_PATH="$foreign_bin:$old_bin" run --verify
+kept=1; [ -x "$old_bin/zharness" ] && [ -x "$foreign_bin/zharness" ] && ! grep -qF "retired binary" <<<"$OUT" && kept=0
+check "retired binary: --verify trashes nothing" 0 "$kept" ""
+EXTRA_PATH="$foreign_bin:$old_bin" run --no-pull
+check "retired binary: install ok" 0 "$RC" "$OUT" "✓ retired binary trashed: $old_bin/zharness" "✓ zhrn" "✓ cli     zhrn version 9.9.9"
+gone=1; [ ! -e "$old_bin/zharness" ] && [ "$(compgen -G "$STUB_TRASH/zharness.*" | wc -l | tr -d " ")" = 1 ] && gone=0
+check "retired binary: ours trashed" 0 "$gone" ""
+kept=1; [ -x "$foreign_bin/zharness" ] && ! grep -qF "trashed: $foreign_bin" <<<"$OUT" && kept=0
+check "retired binary: a foreign zharness is kept" 0 "$kept" ""
+
+# 16. A failed zhrn install keeps the retired zharness on PATH, reports it in the table,
+#     and the run fails.
+new_repo
+echo 'exit 1' >"$REPO/scripts/install-zhrn.sh"
+git -C "$REPO" -c user.name=t -c user.email=t@t commit -qam "zhrn install fails"
+old_bin="$REPO.old-bin" && mkdir -p "$old_bin"
+printf '#!/usr/bin/env bash\necho "zharness version 0.40.1"\n' >"$old_bin/zharness" && chmod +x "$old_bin/zharness"
+EXTRA_PATH="$old_bin" run --no-pull
+check "failed zhrn install: run fails, retired binary reported kept" 1 "$RC" "$OUT" "✗ zhrn failed" "✗ retired $old_bin/zharness  kept: zhrn install failed"
+kept=1; [ -x "$old_bin/zharness" ] && ! grep -qF "retired binary trashed" <<<"$OUT" && kept=0
+check "failed zhrn install: retired zharness still on PATH" 0 "$kept" ""
 
 echo "passed=$PASSED failed=$FAILED"
 [ "$FAILED" = 0 ]

@@ -9,7 +9,7 @@ import { removeTempDirs, tempDir } from '../../helpers/tmp'
 afterAll(removeTempDirs)
 
 function root(): string {
-  return tempDir('zharness-ownership-test-')
+  return tempDir('zhrn-ownership-test-')
 }
 
 function sha(content: string): string {
@@ -27,11 +27,11 @@ describe('ownership ledger', () => {
   test('preserves malformed rows while updating parsed rows', () => {
     const ledger = OwnershipLedger.parse(`opaque row\nfile\ta.md\tpreexisting\n`)
     ledger.set(KIND_FILE, 'a.md', ORIGIN_CREATED)
-    ledger.set(KIND_GITIGNORE, '/.zharness/', ORIGIN_CREATED)
+    ledger.set(KIND_GITIGNORE, '/.zhrn/', ORIGIN_CREATED)
     const serialized = ledger.serialize()
     expect(serialized).toContain('opaque row\n')
     expect(serialized).toContain('file\ta.md\tcreated_by_installer\n')
-    expect(serialized).toContain('gitignore\t/.zharness/\tcreated_by_installer\n')
+    expect(serialized).toContain('gitignore\t/.zhrn/\tcreated_by_installer\n')
   })
 
   test('uses collision-free safe path encoding', () => {
@@ -53,7 +53,7 @@ describe('ownership ledger', () => {
 
   test('does not seed legacy rows when a ledger already exists', () => {
     const repo = root()
-    mkdirSync(join(repo, '.zharness', 'base'), { recursive: true })
+    mkdirSync(join(repo, '.zhrn', 'base'), { recursive: true })
     writeFileSync(join(repo, OWNERSHIP_FILE), '')
     writeFileSync(join(repo, 'AGENTS.md'), 'consumer')
     const ledger = loadOwnershipWithLegacySeed(repo, [], new Map([['x', 'y']]))

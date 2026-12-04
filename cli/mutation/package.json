@@ -1,5 +1,5 @@
 {
-  "name": "zharness-mutation",
+  "name": "zhrn-mutation",
   "private": true,
   "type": "module",
   "description": "Diff-scoped mutation gate for cli/src (scripts/ci/mutation-gate.sh). Own workspace: the Bun runner needs typescript below 7.",

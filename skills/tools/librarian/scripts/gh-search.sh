@@ -2,7 +2,7 @@
 # Known-good gh calls for GitHub code research. Run from the consumer repo root.
 # Exit: 0 ok, 1 gh call failed (missing, unauthenticated, 404/403, rate limit), 2 usage error.
 set -euo pipefail
-CACHE=.zharness/cache/github
+CACHE=.zhrn/cache/github
 
 usage() {
   cat >&2 <<'U'

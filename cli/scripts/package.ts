@@ -47,18 +47,18 @@ function hashTree(path: string): string {
 const check = process.argv.includes('--check')
 
 if (!check) {
-  const outfile = join(root, 'dist', 'zharness.js')
+  const outfile = join(root, 'dist', 'zhrn.js')
   rmSync(join(root, 'dist'), { recursive: true, force: true })
   build(outfile)
   console.log(outfile)
   process.exit(0)
 }
 
-const first = mkdtempSync(join(tmpdir(), 'zharness-ts-package-a-'))
-const second = mkdtempSync(join(tmpdir(), 'zharness-ts-package-b-'))
+const first = mkdtempSync(join(tmpdir(), 'zhrn-ts-package-a-'))
+const second = mkdtempSync(join(tmpdir(), 'zhrn-ts-package-b-'))
 try {
-  build(join(first, 'zharness.js'))
-  build(join(second, 'zharness.js'))
+  build(join(first, 'zhrn.js'))
+  build(join(second, 'zhrn.js'))
   const firstHash = hashTree(first)
   const secondHash = hashTree(second)
   if (firstHash !== secondHash) {

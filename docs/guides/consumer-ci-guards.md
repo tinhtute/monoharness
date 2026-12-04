@@ -1,6 +1,6 @@
-# CI guards for zharness consumers
+# CI guards for zhrn consumers
 
-`zharness install` writes no git hooks, so the secret scan and the commit-message check this repository runs locally (`scripts/install-git-hooks.sh`) do nothing in a consumer repository until that repository adds them. This guide is the CI template that closes the gap. It enforces the same two checks over a pull request's range, taken from the same source, so a local-hook bypass gains nothing.
+`zhrn install` writes no git hooks, so the secret scan and the commit-message check this repository runs locally (`scripts/install-git-hooks.sh`) do nothing in a consumer repository until that repository adds them. This guide is the CI template that closes the gap. It enforces the same two checks over a pull request's range, taken from the same source, so a local-hook bypass gains nothing.
 
 | Check | What rejects | Source |
 |---|---|---|
@@ -11,14 +11,14 @@ The scan runs over the net diff of the PR range and over each non-merge commit, 
 
 ## How it works
 
-`scripts/ci/pr-guards.sh <base> <head>` reads both guards out of the installer at runtime; it holds no guard logic of its own. In this repository the installer comes from the merge-base revision, so a PR cannot neuter its own guard. A consumer has no installer, so the template downloads `scripts/ci/pr-guards.sh` and `scripts/install-git-hooks.sh` from this repository at a pinned commit and points `ZHARNESS_GUARD_SRC` at the second. Because both files come from the pin rather than from the consumer's PR, the PR cannot rewrite them.
+`scripts/ci/pr-guards.sh <base> <head>` reads both guards out of the installer at runtime; it holds no guard logic of its own. In this repository the installer comes from the merge-base revision, so a PR cannot neuter its own guard. A consumer has no installer, so the template downloads `scripts/ci/pr-guards.sh` and `scripts/install-git-hooks.sh` from this repository at a pinned commit and points `ZHRN_GUARD_SRC` at the second. Because both files come from the pin rather than from the consumer's PR, the PR cannot rewrite them.
 
 ## Template
 
-Save as `.github/workflows/zharness-guards.yml` in the consumer repository. Replace `MONOHARNESS_REF` with a full 40-character commit SHA of `tinhtute/monoharness` at or after the commit that added `scripts/ci/pr-guards.sh`; a branch or tag name moves, a SHA does not. Review the two files at that SHA before pinning it, and re-pin on purpose when you want newer guards. The template pins each `uses:` by full commit SHA with the tag in a trailing comment, on the same rule this repository enforces with `scripts/ci/test-action-pins.sh`; let Dependabot's `github-actions` ecosystem move the pins.
+Save as `.github/workflows/zhrn-guards.yml` in the consumer repository. Replace `MONOHARNESS_REF` with a full 40-character commit SHA of `tinhtute/monoharness` at or after the commit that renamed the guard variable to `ZHRN_GUARD_SRC` (an older `scripts/ci/pr-guards.sh` does not read it and fails closed); a branch or tag name moves, a SHA does not. Review the two files at that SHA before pinning it, and re-pin on purpose when you want newer guards. The template pins each `uses:` by full commit SHA with the tag in a trailing comment, on the same rule this repository enforces with `scripts/ci/test-action-pins.sh`; let Dependabot's `github-actions` ecosystem move the pins.
 
 ```yaml
-name: zharness-guards
+name: zhrn-guards
 
 on:
   pull_request:
@@ -39,7 +39,7 @@ jobs:
 
       - name: Fetch the pinned guard scripts
         run: |
-          d="$RUNNER_TEMP/zharness-guards"
+          d="$RUNNER_TEMP/zhrn-guards"
           mkdir -p "$d"
           raw="https://raw.githubusercontent.com/tinhtute/monoharness/$MONOHARNESS_REF"
           curl -fsSL -o "$d/pr-guards.sh" "$raw/scripts/ci/pr-guards.sh"
@@ -47,10 +47,10 @@ jobs:
 
       - name: Secret scan and commit-msg check over the PR range
         env:
-          ZHARNESS_GUARD_SRC: ${{ runner.temp }}/zharness-guards/install-git-hooks.sh
+          ZHRN_GUARD_SRC: ${{ runner.temp }}/zhrn-guards/install-git-hooks.sh
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash "$RUNNER_TEMP/zharness-guards/pr-guards.sh" "$BASE_SHA" "$HEAD_SHA"
+        run: bash "$RUNNER_TEMP/zhrn-guards/pr-guards.sh" "$BASE_SHA" "$HEAD_SHA"
 ```
 
 Then mark the `guards` job as a required status check in the repository's branch protection. A check that is not required only reports.
@@ -60,11 +60,11 @@ Then mark the `guards` job as a required status check in the repository's branch
 From a clone of the consumer repository, with the two files fetched as above:
 
 ```bash
-ZHARNESS_GUARD_SRC=/path/to/install-git-hooks.sh bash /path/to/pr-guards.sh origin/main HEAD
+ZHRN_GUARD_SRC=/path/to/install-git-hooks.sh bash /path/to/pr-guards.sh origin/main HEAD
 ```
 
 Exit 0 is clean; exit 1 means a guard rejected the range or could not run (it fails closed, for example on a shallow checkout); exit 2 is a usage error.
 
 ## Verification
 
-`scripts/ci/test-pr-guards.sh` runs the script against temp repositories (clean range, an AWS-shaped key, a key added then removed, a bad commit message, a stale base, a PR that guts its own installer, the consumer flow with `ZHARNESS_GUARD_SRC`) and checks that this template still names the files and variables the script requires.
+`scripts/ci/test-pr-guards.sh` runs the script against temp repositories (clean range, an AWS-shaped key, a key added then removed, a bad commit message, a stale base, a PR that guts its own installer, the consumer flow with `ZHRN_GUARD_SRC`) and checks that this template still names the files and variables the script requires.

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MANIFEST_FILE } from './paths'
+import { MANIFEST_FILE, MANIFEST_VERSION_KEY } from './paths'
+import { LEGACY_MANIFEST_VERSION_KEY, statePath } from './legacy'
 
 export interface ManifestEntry {
   readonly path: string
@@ -8,13 +9,14 @@ export interface ManifestEntry {
 }
 
 export interface BaseManifest {
-  readonly zharnessVersion: string
+  readonly zhrnVersion: string
   readonly installedAt: string
   readonly files: ReadonlyMap<string, string>
 }
 
 interface RawManifest {
-  zharness_version?: unknown
+  [MANIFEST_VERSION_KEY]?: unknown
+  [LEGACY_MANIFEST_VERSION_KEY]?: unknown
   installed_at?: unknown
   files?: unknown
 }
@@ -33,8 +35,9 @@ export function parseBaseManifest(bytes: Uint8Array): BaseManifest {
   } catch (error) {
     throw new ManifestError(`parse ${MANIFEST_FILE}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  if (typeof raw.zharness_version !== 'string' || typeof raw.installed_at !== 'string' || !Array.isArray(raw.files)) {
-    throw new ManifestError(`parse ${MANIFEST_FILE}: expected zharness_version, installed_at and files`)
+  const version = raw[MANIFEST_VERSION_KEY] ?? raw[LEGACY_MANIFEST_VERSION_KEY]
+  if (typeof version !== 'string' || typeof raw.installed_at !== 'string' || !Array.isArray(raw.files)) {
+    throw new ManifestError(`parse ${MANIFEST_FILE}: expected ${MANIFEST_VERSION_KEY}, installed_at and files`)
   }
   const files = new Map<string, string>()
   for (const entry of raw.files) {
@@ -45,16 +48,16 @@ export function parseBaseManifest(bytes: Uint8Array): BaseManifest {
     }
     files.set(candidate.path, candidate.sha256)
   }
-  return { zharnessVersion: raw.zharness_version, installedAt: raw.installed_at, files }
+  return { zhrnVersion: version, installedAt: raw.installed_at, files }
 }
 
 export function loadBaseManifest(root: string): BaseManifest {
   let bytes: Uint8Array
   try {
-    bytes = readFileSync(join(root, MANIFEST_FILE))
+    bytes = readFileSync(statePath(root, MANIFEST_FILE))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { zharnessVersion: '', installedAt: '', files: new Map() }
+      return { zhrnVersion: '', installedAt: '', files: new Map() }
     }
     throw error
   }
@@ -63,5 +66,5 @@ export function loadBaseManifest(root: string): BaseManifest {
 
 export function serializeBaseManifest(version: string, installedAt: string, files: ReadonlyMap<string, string>): string {
   const entries: ManifestEntry[] = [...files.keys()].sort().map((path) => ({ path, sha256: files.get(path) ?? '' }))
-  return `${JSON.stringify({ zharness_version: version, installed_at: installedAt, files: entries })}\n`
+  return `${JSON.stringify({ [MANIFEST_VERSION_KEY]: version, installed_at: installedAt, files: entries })}\n`
 }

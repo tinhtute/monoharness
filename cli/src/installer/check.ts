@@ -2,11 +2,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { agentsBlockOf, canonicalAgentsBlock, normalizeBlockTail } from '../projection/documents'
 import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
-import { AGENTS_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from './paths'
+import { AGENTS_TARGET, PROJECT_TARGET, STATE_DIR, TOOL_NAME, WORKFLOW_TARGET } from './paths'
+import { bothStateDirs, LEGACY_CONFLICTS_FILE, LEGACY_STATE_DIR, legacyStateOnly } from './legacy'
 import { registered } from './registry'
 import { LEGACY_MOVES } from './layout'
 
-export const ERR_DRIFT = 'managed docs drift from this zharness binary'
+export const ERR_DRIFT = `managed docs drift from this ${TOOL_NAME} binary`
 
 function bytes(content: string): Uint8Array {
   return new TextEncoder().encode(content)
@@ -26,8 +27,13 @@ function headings(bytesValue: Uint8Array): string[] {
 export function checkProject(inputRoot: string): string[] {
   const root = resolve(inputRoot)
   const drift: string[] = []
-  if (existsSync(join(root, '.zharness/conflicts.json'))) {
-    drift.push('conflict .zharness/conflicts.json (unresolved pre-0011 update)')
+  if (existsSync(join(root, LEGACY_CONFLICTS_FILE))) {
+    drift.push(`conflict ${LEGACY_CONFLICTS_FILE} (unresolved pre-0011 update)`)
+  }
+  if (bothStateDirs(root)) {
+    drift.push(`conflict ${LEGACY_STATE_DIR}/ and ${STATE_DIR}/ both exist`)
+  } else if (legacyStateOnly(root)) {
+    drift.push(`legacy   ${LEGACY_STATE_DIR}/ (pre-rename layout; run \`${TOOL_NAME} update\` to migrate)`)
   }
 
   const workflowPath = join(root, WORKFLOW_TARGET)
@@ -95,6 +101,6 @@ export function runCheck(root: string, all: boolean): CheckRunResult {
       output += `error    ${candidate}: ${error instanceof Error ? error.message : String(error)}\n`
     }
   }
-  if (drifted > 0) output += `${drifted} repository(ies) drifted — run \`zharness update\` in each.\n`
+  if (drifted > 0) output += `${drifted} repository(ies) drifted — run \`${TOOL_NAME} update\` in each.\n`
   return { output, drifted, failed }
 }

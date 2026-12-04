@@ -12,11 +12,11 @@ const repoRoot = resolve(import.meta.dir, '..', '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
 
 function fixtureRoot(): string {
-  return tempDir('zharness-ts-update-test-')
+  return tempDir('zhrn-ts-update-test-')
 }
 
 function configHome(): string {
-  return tempDir('zharness-ts-config-')
+  return tempDir('zhrn-ts-config-')
 }
 
 function run(args: string[], config = configHome()) {
@@ -38,14 +38,14 @@ function sha(content: string): string {
 }
 
 function addManifestEntry(root: string, path: string, hash: string): void {
-  const manifestPath = join(root, '.zharness/base/manifest.json')
+  const manifestPath = join(root, '.zhrn/base/manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
   manifest.files.push({ path, sha256: hash })
   writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`)
 }
 
 function replaceManifestPath(root: string, oldPath: string, newPath: string): void {
-  const manifestPath = join(root, '.zharness/base/manifest.json')
+  const manifestPath = join(root, '.zhrn/base/manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
   const entry = manifest.files.find((candidate) => candidate.path === oldPath)
   expect(entry).toBeDefined()
@@ -166,7 +166,7 @@ describe('update and check', () => {
     writeFileSync(join(root, '.gitignore'), 'node_modules\n')
     const update = run(['update', '--root', root])
     expect(update.status).toBe(0)
-    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toContain('/.zharness/')
+    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toContain('/.zhrn/')
   })
 
   test('retires a proven created legacy procedure', () => {
@@ -175,7 +175,7 @@ describe('update and check', () => {
     mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
     writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
     addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
-    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    const ownershipPath = join(root, '.zhrn/base/ownership.tsv')
     writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tcreated_by_installer\n`)
     const update = run(['update', '--root', root])
     expect(update.status).toBe(0)
@@ -191,7 +191,7 @@ describe('update and check', () => {
     mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
     writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
     addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
-    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    const ownershipPath = join(root, '.zhrn/base/ownership.tsv')
     writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tpreexisting\nfile\tdocs/playbooks/check.md\tcreated_by_installer\n`)
     const update = run(['update', '--root', root])
     expect(update.status).toBe(0)
@@ -206,7 +206,7 @@ describe('update and check', () => {
     mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
     writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
     addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
-    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    const ownershipPath = join(root, '.zhrn/base/ownership.tsv')
     writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tpreexisting\n`)
     const names = originalFileNames('docs/playbooks/check.md')
     mkdirSync(join(root, ORIGINAL_DIR), { recursive: true })
@@ -290,11 +290,11 @@ describe('update and check', () => {
     const root = fixtureRoot()
     const config = configHome()
     install(root, config)
-    const before = readFileSync(join(config, 'zharness/repos'), 'utf8')
+    const before = readFileSync(join(config, 'zhrn/repos'), 'utf8')
     const result = run(['update', '--check', '--all'], config)
     expect(result.status).toBe(0)
     expect(result.stdout).toContain(`current  ${root}`)
-    expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(before)
+    expect(readFileSync(join(config, 'zhrn/repos'), 'utf8')).toBe(before)
   })
 
 
@@ -302,7 +302,7 @@ describe('update and check', () => {
     mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
     writeFileSync(join(root, 'docs/playbooks/check.md'), content)
     addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
-    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    const ownershipPath = join(root, '.zhrn/base/ownership.tsv')
     writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}${rows}`)
     return ownershipPath
   }
@@ -332,7 +332,7 @@ describe('update and check', () => {
     install(root)
     mkdirSync(join(root, 'docs/playbooks'), { recursive: true })
     writeFileSync(join(root, 'docs/playbooks/check.md'), 'legacy\n')
-    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    const ownershipPath = join(root, '.zhrn/base/ownership.tsv')
     writeFileSync(ownershipPath, Buffer.from([0x66, 0x69, 0x6c, 0x65, 0x09, 0xff, 0x0a]))
     writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
     const ledgerBefore = readFileSync(ownershipPath)
@@ -369,7 +369,7 @@ describe('update and check', () => {
     mkdirSync(join(root, 'docs'), { recursive: true })
     symlinkSync(outside, join(root, 'docs/playbooks'))
     addManifestEntry(root, 'docs/playbooks/check.md', sha('legacy\n'))
-    const ownershipPath = join(root, '.zharness/base/ownership.tsv')
+    const ownershipPath = join(root, '.zhrn/base/ownership.tsv')
     writeFileSync(ownershipPath, `${readFileSync(ownershipPath, 'utf8')}file\tdocs/playbooks/check.md\tcreated_by_installer\n`)
     const update = run(['update', '--root', root])
     expect(update.status).toBe(0)

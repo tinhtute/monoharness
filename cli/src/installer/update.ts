@@ -7,7 +7,8 @@ import { sha256 } from '../projection/merge-policies'
 import { LayoutMigrationError, planLegacyLayout } from './layout'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import { loadOwnershipWithLegacySeed } from './ownership'
-import { AGENTS_TARGET, GITIGNORE_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from './paths'
+import { AGENTS_TARGET, GITIGNORE_TARGET, MANIFEST_FILE, OWNERSHIP_FILE, PROJECT_TARGET, TOOL_NAME, WORKFLOW_TARGET } from './paths'
+import { assertMigratable, LEGACY_CONFLICTS_FILE, LEGACY_UPDATE_STASH_DIR, LegacyStateError, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations } from './legacy'
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { register } from './registry'
 
@@ -66,10 +67,20 @@ function isSymlink(root: string, path: string): boolean {
 export function updateProject(inputRoot: string, version = '0.0.0-dev', force = false): UpdateResult {
   const root = resolve(inputRoot)
   let output = ''
-  if (existsSync(join(root, '.zharness/conflicts.json'))) {
-    output += 'refused    a pre-0011 update stopped with unresolved conflicts (.zharness/conflicts.json)\n\n'
-    output += 'Resolve the conflict markers in the files it lists, delete .zharness/conflicts.json and .zharness/update-stash/, then rerun. Nothing was written.\n'
-    throw new UpdateError('unresolved pre-0011 update conflicts in .zharness/conflicts.json', output)
+  if (existsSync(join(root, LEGACY_CONFLICTS_FILE))) {
+    output += `refused    a pre-0011 update stopped with unresolved conflicts (${LEGACY_CONFLICTS_FILE})\n\n`
+    output += `Resolve the conflict markers in the files it lists, delete ${LEGACY_CONFLICTS_FILE} and ${LEGACY_UPDATE_STASH_DIR}, then rerun. Nothing was written.\n`
+    throw new UpdateError(`unresolved pre-0011 update conflicts in ${LEGACY_CONFLICTS_FILE}`, output)
+  }
+
+  try {
+    assertMigratable(root)
+  } catch (error) {
+    if (error instanceof LegacyStateError) {
+      output += `refused    ${error.message}.\n`
+      throw new UpdateError(error.message, output)
+    }
+    throw error
   }
 
   const previous = loadBaseManifest(root)
@@ -83,17 +94,20 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
     try {
       return utf8Decoder.decode(content)
     } catch {
-      output += `refused    ${path}: file is not valid UTF-8; zharness will not rewrite it lossily. Convert it to UTF-8 or move zharness-managed text out, then rerun. Nothing was written.\n`
+      output += `refused    ${path}: file is not valid UTF-8; ${TOOL_NAME} will not rewrite it lossily. Convert it to UTF-8 or move ${TOOL_NAME}-managed text out, then rerun. Nothing was written.\n`
       throw new UpdateError(`${path} is not valid UTF-8`, output)
     }
   }
   const agentsCurrentBytes = readIfExists(root, AGENTS_TARGET)
-  const agentsCurrentText = agentsCurrentBytes === undefined ? undefined : decodeManaged(AGENTS_TARGET, agentsCurrentBytes)
+  const agentsRawText = agentsCurrentBytes === undefined ? undefined : decodeManaged(AGENTS_TARGET, agentsCurrentBytes)
+  const agentsMigrated = agentsRawText === undefined ? undefined : migrateAgentsText(agentsRawText)
+  const agentsCurrentText = agentsMigrated?.text
   const currentBlock = agentsCurrentText === undefined ? undefined : agentsBlockOf(agentsCurrentText)?.replaceAll('\r\n', '\n')
+  const recordedBlock = agentsMigrated?.legacyBlock?.replaceAll('\r\n', '\n') ?? currentBlock
   const recordedAgentsHash = previous.files.get(AGENTS_TARGET)
-  if (!force && currentBlock !== undefined && recordedAgentsHash !== undefined && currentBlock !== wantedBlock && sha256(bytes(currentBlock)) !== recordedAgentsHash) {
-    output += `refused    ${AGENTS_TARGET}: the marked block was edited since zharness last wrote it\n\n`
-    output += simpleDiff(`${AGENTS_TARGET} (on disk)`, `${AGENTS_TARGET} (this zharness)`, currentBlock, wantedBlock)
+  if (!force && currentBlock !== undefined && recordedBlock !== undefined && recordedAgentsHash !== undefined && currentBlock !== wantedBlock && sha256(bytes(recordedBlock)) !== recordedAgentsHash) {
+    output += `refused    ${AGENTS_TARGET}: the marked block was edited since ${TOOL_NAME} last wrote it\n\n`
+    output += simpleDiff(`${AGENTS_TARGET} (on disk)`, `${AGENTS_TARGET} (this ${TOOL_NAME})`, currentBlock, wantedBlock)
     output += '\nMove local text outside the markers, or rerun with --force to replace the block. Nothing was written.\n'
     throw new UpdateError(`${AGENTS_TARGET} block edited by hand; rerun with --force to replace it`, output)
   }
@@ -103,6 +117,7 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
 
   const currentBase = loadBaseManifest(root)
   const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
+  const gitignoreMigrated = migrateGitignore(gitignoreCurrentText, ledger)
   let layout: ReturnType<typeof planLegacyLayout>
   try {
     layout = planLegacyLayout(root, currentBase.files, ledger)
@@ -138,26 +153,26 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
 
   if (agentsCurrentText !== undefined) {
     const applied = applyAgentsBlock(agentsCurrentText, embeddedAgentsBody)
-    if (applied.changed) {
+    if (applied.content !== agentsRawText) {
       operations.push(stateWriteFromBytes(AGENTS_TARGET, applied.content, agentsCurrentBytes as Uint8Array))
-      planned.push([AGENTS_TARGET, currentBlock === undefined ? 'block appended' : 'block refreshed'])
+      planned.push([AGENTS_TARGET, currentBlock === undefined ? 'block appended' : agentsMigrated?.legacyBlock === undefined ? 'block refreshed' : 'block renamed'])
     }
     files.set(AGENTS_TARGET, sha256(bytes(wantedBlock)))
   }
 
-  if (gitignoreCurrentText !== undefined) {
-    const now = decodeManaged(GITIGNORE_TARGET, readFileSync(join(root, GITIGNORE_TARGET)))
-    const next = ensureLines(now, gitignoreWants)
-    if (next !== now) {
+  if (gitignoreCurrentText !== undefined && gitignoreMigrated !== undefined) {
+    const next = ensureLines(gitignoreMigrated, gitignoreWants)
+    if (next !== gitignoreCurrentText) {
       operations.push(stateWriteFromBytes(GITIGNORE_TARGET, next, gitignoreBytes as Uint8Array))
       planned.push([GITIGNORE_TARGET, '+ ignore entries re-asserted'])
     }
   }
 
-  operations.push(stateWrite('.zharness/base/ownership.tsv', retirement.ledger.serialize(), root))
-  operations.push(stateWrite('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), root))
+  operations.push(stateWrite(OWNERSHIP_FILE, retirement.ledger.serialize(), root))
+  operations.push(stateWrite(MANIFEST_FILE, serializeBaseManifest(version, new Date().toISOString(), files), root))
 
-  const result = executeTransaction(root, operations)
+  const result = executeTransaction(root, relocateOperations(root, operations))
+  pruneLegacyState(root)
   output += layout.output
   output += retirement.output
   planned.sort(([left], [right]) => left.localeCompare(right))

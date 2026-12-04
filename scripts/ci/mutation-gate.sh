@@ -22,7 +22,7 @@
 #
 # Sandbox: Stryker and every test it runs get HOME, XDG_CONFIG_HOME and TMPDIR pointed at fresh
 # throwaway directories, and Stryker's own sandbox lives under that TMPDIR, so a mutant of the
-# registry path cannot write into the real ~/.config/zharness (plan Q8).
+# registry path cannot write into the real ~/.config/zhrn (plan Q8).
 #
 # Stub for fixtures (scripts/ci/test-mutation-gate.sh): MUTATION_GATE_STRYKER names an executable
 # run in place of Stryker, with the same arguments (run <config> --mutate <ranges>), the same

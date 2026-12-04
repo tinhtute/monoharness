@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "zharness-mutation",
+      "name": "zhrn-mutation",
       "devDependencies": {
         "@hughescr/stryker-bun-runner": "1.8.3",
         "@stryker-mutator/core": "10.1.1",

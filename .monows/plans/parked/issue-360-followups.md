@@ -105,6 +105,7 @@ lane: high-risk
 - 2026-12-03T15:48:38Z — attestation/T5 — done — post-merge live install from master: rc 0, "verified release attestation for zharness_darwin_arm64.tar.gz (immutable release cli/v0.40.1)"
 - 2026-12-03T15:49:45Z — attestation — decision — gate requests 1 and 2 were met before the entry was appended: pr-gates closed, attestation started through plan-step, and done entries logged for T1-T5; request 3 (owner confirms the #365 tag-push approval) stays open; before the first commit the lead reshaped one line of the uncommitted judge entry so the R4 guard can parse it: proof_classes "output, unit, integration. Output: …" became "output, unit, integration (Output: …)", words unchanged
 - 2026-12-03T15:49:45Z — pr-gates — decision — gate requests deferred to a follow-up change outside this plan: (1) AGENTS.md Gate Commands should say doc-links and validate-skills run on every pull request; (2) a fixture tying ruleset 28667805's 18 contexts to the workflow job names and rejecting a pull_request paths filter (scripts/ci/** and .github/**, always-review)
+- 2026-12-04T01:53:20Z — mcp-mirror — decision — parked by the owner to free the active slot for the zharness → zhrn rename (user 2026-12-04); mcp-mirror T3 (owner probe) and paid-eval close-out are unchanged; resume with `git mv .monows/plans/parked/issue-360-followups.md .monows/plans/active/` once no other plan is active
 
 ## Validation
 
@@ -155,4 +156,4 @@ lane: high-risk
 - lifecycle_status: done
 - blockers: none
 - open_items: owner confirms the #365 tag-push approval (attestation gate request 3); owner MCP probe (mcp-mirror T3), then ADR 0024 accepted and the mcp-mirror gate; paid-eval: owner decides between closing on the local report or a second paid run with --publish-report; pr-gates gate requests 1-2 as a follow-up; close issue #360 (owner approval)
-- exact_next_action: after the owner probe, start mcp-mirror, record the probe in ADR 0024 (accepted), and gate it with an independent verifier; then paid-eval
+- exact_next_action: parked; resume per the 2026-12-04 Log entry, then after the owner probe, start mcp-mirror, record the probe in ADR 0024 (accepted), and gate it with an independent verifier; then paid-eval

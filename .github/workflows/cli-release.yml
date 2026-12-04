@@ -17,18 +17,18 @@ jobs:
 
       # Tags are prefixed "cli/v0.38.1" (monorepo convention: components tag
       # independently). The bare semver is compile-time through the release
-      # script's --define of process.env.ZHARNESS_VERSION.
+      # script's --define of process.env.ZHRN_VERSION.
       - name: Build and smoke release archives
         run: |
           version="${GITHUB_REF_NAME#cli/v}"
-          echo "building zharness $version"
+          echo "building zhrn $version"
           cd cli
           bun install --frozen-lockfile
           bun scripts/release.ts --version "$version" --smoke
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: zharness-release-archives
+          name: zhrn-release-archives
           path: cli/dist-release/*.tar.gz
           if-no-files-found: error
 
@@ -61,7 +61,7 @@ jobs:
           case "$version" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "zharness $version" \
-            --notes "zharness $version" \
+            --title "zhrn $version" \
+            --notes "zhrn $version" \
             $prerelease \
             dist/*.tar.gz dist/checksums.txt

@@ -96,23 +96,42 @@ out=$(guard 2>&1); rc=$?
 
 # 7. a PR that guts the installer cannot neuter the guard (core read from base)
 newrepo gutted with-installer
-printf '#!/bin/bash\n# ZGUARD-CORE-BEGIN\nzharness_guard_staged_secrets() { return 0; }\n# ZGUARD-CORE-END\n' > "$W/scripts/install-git-hooks.sh"
+printf '#!/bin/bash\n# ZGUARD-CORE-BEGIN\nzhrn_guard_staged_secrets() { return 0; }\n# ZGUARD-CORE-END\n' > "$W/scripts/install-git-hooks.sh"
 g add -A
 g commit -q -m "chore: touch installer"
 commit cfg.txt "key=$KEY" "feat: add config"
 out=$(guard 2>&1); rc=$?
 [ "$rc" -ne 0 ] && ok "head-edited installer does not neuter the guard" || bad "gutted installer expected non-zero"
 
-# 8. consumer flow: no installer in the repo, ZHARNESS_GUARD_SRC points at a pinned copy
+# 8. consumer flow: no installer in the repo, ZHRN_GUARD_SRC points at a pinned copy
 newrepo consumer
 commit a.txt "hello" "feat: add a"
-out=$(run env ZHARNESS_GUARD_SRC="$INSTALLER" bash "$PRG" main pr 2>&1); rc=$?
+out=$(run env ZHRN_GUARD_SRC="$INSTALLER" bash "$PRG" main pr 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ok "consumer flow: clean range exits 0" || bad "consumer clean expected 0, got $rc: $out"
 commit cfg.txt "key=$KEY" "feat: add config"
-out=$(run env ZHARNESS_GUARD_SRC="$INSTALLER" bash "$PRG" main pr 2>&1); rc=$?
+out=$(run env ZHRN_GUARD_SRC="$INSTALLER" bash "$PRG" main pr 2>&1); rc=$?
 [ "$rc" -ne 0 ] && ok "consumer flow: AWS-shaped key rejects" || bad "consumer key expected non-zero"
 out=$(guard 2>&1); rc=$?
-if [ "$rc" -ne 0 ]; then ok "no installer and no ZHARNESS_GUARD_SRC fails closed"; else bad "missing installer expected non-zero"; fi
+if [ "$rc" -ne 0 ]; then ok "no installer and no ZHRN_GUARD_SRC fails closed"; else bad "missing installer expected non-zero"; fi
+
+# BRIDGE-zhrn-0.41 BEGIN
+# 8b. bridge (one release): a guard source from before the
+# rename carries the old function prefix, at the merge-base and as a pinned copy.
+sed 's/zhrn_/zharness_/g; s/ZHRN_/ZHARNESS_/g' "$INSTALLER" > "$tmp/old-installer.sh" # BRIDGE-zhrn-0.41
+INSTALLER="$tmp/old-installer.sh" newrepo oldbase with-installer
+commit a.txt "hello" "feat: add a"
+out=$(guard 2>&1); rc=$?
+[ "$rc" -eq 0 ] && ok "old-prefix base installer: clean range exits 0" || bad "old-prefix base clean expected 0, got $rc: $out"
+commit cfg.txt "key=$KEY" "feat: add config"
+out=$(guard 2>&1); rc=$?
+[ "$rc" -ne 0 ] && case "$out" in *"aws-access-key"*) true ;; *) false ;; esac &&
+	ok "old-prefix base installer: AWS-shaped key rejects" || bad "old-prefix base key expected a secret rejection, got $rc: $out"
+newrepo oldpin
+commit cfg.txt "key=$KEY" "feat: add config"
+out=$(run env ZHRN_GUARD_SRC="$tmp/old-installer.sh" bash "$PRG" main pr 2>&1); rc=$?
+[ "$rc" -ne 0 ] && case "$out" in *"aws-access-key"*) true ;; *) false ;; esac &&
+	ok "old-prefix pinned copy: AWS-shaped key rejects" || bad "old-prefix pinned key expected a secret rejection, got $rc: $out"
+# BRIDGE-zhrn-0.41 END
 
 # 9. usage and unresolvable revisions fail closed
 out=$(bash "$PRG" 2>&1); rc=$?
@@ -125,7 +144,7 @@ yaml=$(awk '/^```yaml$/{on=1;next} /^```$/{on=0} on' "$DOC")
 if [ -z "$yaml" ]; then
 	bad "template: no yaml block in docs/guides/consumer-ci-guards.md"
 else
-	for tok in 'fetch-depth: 0' 'pull_request:' 'ZHARNESS_GUARD_SRC' 'MONOHARNESS_REF' \
+	for tok in 'fetch-depth: 0' 'pull_request:' 'ZHRN_GUARD_SRC' 'MONOHARNESS_REF' \
 		'raw.githubusercontent.com/tinhtute/monoharness/$MONOHARNESS_REF' \
 		'scripts/ci/pr-guards.sh' 'scripts/install-git-hooks.sh' 'pull_request.base.sha' 'pull_request.head.sha'; do
 		case "$yaml" in
@@ -136,7 +155,7 @@ else
 	# The files the template downloads exist in this repo, and the script
 	# reads the variable the template sets.
 	[ -f "$REPO/scripts/ci/pr-guards.sh" ] && [ -f "$INSTALLER" ] &&
-		grep -q 'ZHARNESS_GUARD_SRC' "$PRG" &&
+		grep -q 'ZHRN_GUARD_SRC' "$PRG" &&
 		ok "template's downloaded files and variable exist in this repo" ||
 		bad "template references a file or variable this repo lacks"
 	if command -v python3 >/dev/null && python3 -I -c 'import yaml' 2>/dev/null; then
