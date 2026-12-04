@@ -2,17 +2,17 @@
 
 ## Status
 
-Superseded by [0006](0006-v015-authority.md) — historical record, not a current runbook. The `zhrn audit` guard it ratifies was deleted in v0.15; the presence-over-truth boundary survives in `docs/README.md`'s ownership classes and `scripts/verify-doc-links.sh`. Accepted and implemented in phase `authored-docs-guard` of the `consumer-doc-drift-gate` initiative on 2026-08-21 (`git show 3bab3c0:docs/plans/completed/consumer-doc-drift-gate.md`).
+Superseded by [0006](0006-v015-authority.md) — historical record, not a current runbook. The `audit` command guard it ratifies was deleted in v0.15; the presence-over-truth boundary survives in `docs/README.md`'s ownership classes and `scripts/verify-doc-links.sh`. Accepted and implemented in phase `authored-docs-guard` of the `consumer-doc-drift-gate` initiative on 2026-08-21 (`git show 3bab3c0:docs/plans/completed/consumer-doc-drift-gate.md`).
 
 ## Context
 
-Commit `655c6ac` removed the repository's authored documentation while leaving the embedded managed set recoverable by `zhrn init`. The managed half reappeared, but the authored half did not, so the repository looked healthy until its citations failed. The incident and its remaining gap are recorded in `docs/decisions/0004-docs-directory-deletion-655c6ac.md:9-13,45-50`.
+Commit `655c6ac` removed the repository's authored documentation while leaving the embedded managed set recoverable by the `init` command. The managed half reappeared, but the authored half did not, so the repository looked healthy until its citations failed. The incident and its remaining gap are recorded in `docs/decisions/0004-docs-directory-deletion-655c6ac.md:9-13,45-50`.
 
 Before this phase, `audit` composed database-backed lifecycle readers and exposed a fixed three-array JSON envelope (`cli/internal/application/audit.go:16-49`). The `managed_docs` table is a derived runtime record used by projection, not a durable source of repository state; a fresh clone followed by `db rebuild` cannot use it as the precondition for detecting lost authored documentation (the plan's accepted requirements R2, R6–R9).
 
 ## Decision
 
-`zhrn audit` guards authored documentation at the boundary of presence, not truth.
+The `audit` command guards authored documentation at the boundary of presence, not truth.
 
 - The guard derives the managed path set from the binary's embedded filesystem and checks the repository filesystem. If a managed document remains on disk and `docs/` contains no Markdown outside that managed set, `audit` appends `authored_docs_missing` with `warning` severity to the existing `contract_violations` array. It does not read the runtime managed-document table (`cli/internal/application/audit.go:53-130`).
 - The public `AuditReport` keeps its three top-level arrays. The finding's optional `identifier` and `severity` fields make it distinguishable without creating a new report channel (`cli/docs/CONTRACT.md:215-221`).

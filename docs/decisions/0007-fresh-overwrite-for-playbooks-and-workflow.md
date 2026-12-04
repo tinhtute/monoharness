@@ -10,7 +10,7 @@ The implementation citations below were repointed from the Go sources to the Rus
 
 ## Context
 
-`zhrn update`'s three-way merge (R9, sourced from prior art: `hoangnb24/repository-harness`) treated every whole-file managed target the same way: `local == oldBase` fast-forwards, `local == newUp` is a no-op, anything else three-way-merges and can conflict. A fourth case existed for drift with no recorded ancestor — `.zhrn/base/` missing or predating v0.15 tracking — which the code (R18) refused to touch at all, leaving the file "kept (local edits beyond recorded history)" forever, with no version bump ever reconciling it.
+`zhrn update`'s three-way merge (R9, sourced from prior art: `hoangnb24/repository-harness`) treated every whole-file managed target the same way: `local == oldBase` fast-forwards, `local == newUp` is a no-op, anything else three-way-merges and can conflict. A fourth case existed for drift with no recorded ancestor — `base/` state (under the pre-0.41 state directory, see ADR 0025) missing or predating v0.15 tracking — which the code (R18) refused to touch at all, leaving the file "kept (local edits beyond recorded history)" forever, with no version bump ever reconciling it.
 
 The consumer-facing symptom: a consumer repo could run `zhrn update` and see a stage playbook stay on old content indefinitely. Investigation of `cli/src/installer/{mod,update}.rs` found this was not a bug in the merge logic — it was the merge logic doing exactly what R9 specified, applied to files that were never a legitimate customization surface in the first place. Playbooks and `docs/WORKFLOW.md` are pure mirrors of this repo's own `cli/docs/embedded/` content; nothing in the harness model expects a consumer to hand-patch them. `docs/PROJECT.md`, by contrast, is a one-time scaffold the consumer is expected to fill in with real project identity, and the `AGENTS.md` marked block sits inside a file consumers also write their own prose around — both are genuine customization surfaces.
 
@@ -25,7 +25,7 @@ Rejected: applying fresh-overwrite to the whole managed set (would silently eras
 
 ## Consequences
 
-- A consumer repo whose `.zhrn/base/` was lost, or predates base tracking, now self-heals on the next `update` for playbooks/WORKFLOW.md instead of staying stuck forever.
+- A consumer repo whose `base/` state was lost, or predates base tracking, now self-heals on the next `update` for playbooks/WORKFLOW.md instead of staying stuck forever.
 - Any consumer who *had* hand-patched a playbook or `WORKFLOW.md` loses that patch on their next `update`, unrecoverable except via their own git history — no conflict marker warns them first. Playbooks were never meant to be hand-edited, so this is the accepted cost, not an oversight.
 - `--abort` still restores fresh-overwritten files byte-for-byte, because `stashCapture` runs over every target before the per-file branch regardless of `Merge`.
 - `install`'s brownfield report can no longer say "drifted ... left untouched; `zhrn update` will merge" for a playbook — that message is now reachable only for `docs/PROJECT.md`.

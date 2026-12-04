@@ -15,7 +15,7 @@ The implementation citations below were repointed from the Go sources to the Rus
 
 After ADR 0007, three-way merge protected exactly two surfaces: `docs/PROJECT.md`
 and the `AGENTS.md` marked block. Keeping it cost a diff3 implementation, an
-upstream blob store under `.zhrn/base/upstream/`, an update stash with its
+upstream blob store under `base/upstream/` in the pre-0.41 state directory (see ADR 0025), an update stash with its
 own on-disk format and recovery rules, a conflict file, and the
 `--continue`/`--abort` verbs — the largest share of `cli/src/installer/`.
 
@@ -44,8 +44,8 @@ Neither surface needs a merge:
 3. **All refusal checks run before the first write**, so a refused `update`
    leaves every file as it was. There is no stash to restore
    (`cli/src/installer/update.rs` precedes the first write at `update.go:109`).
-4. **Removed:** three-way merge, `.zhrn/base/upstream/` (deleted on the next
-   `update`), the update stash, `.zhrn/conflicts.json`, and
+4. **Removed:** three-way merge, `base/upstream/` (deleted on the next
+   `update`), the update stash, the conflicts file, and
    `--continue`/`--abort`.
 5. **The manifest's per-file sha256 replaces the blob store as the recorded base**
    for ADR 0008 uninstall and legacy seeding. Both only ever asked "are these bytes

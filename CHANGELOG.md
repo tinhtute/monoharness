@@ -31,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Action for consumers:** re-run `bash scripts/install-git-hooks.sh` (existing hooks are kept) to get the new `pre-merge-commit` hook and the Bun hollow-test guard in `pre-push`. A clean `git merge` or `git pull` now runs the plan guards with the merged parents, passed as arguments and never through the environment. The full MERGE exemption stays. A preset `GIT_REFLOG_ACTION` leaves no parents to derive, so the guard fails closed; use `git merge --no-commit`, then `git commit`. (#352)
 - **Action for skill authors:** SKILL.md frontmatter keeps `version` and `tags` under `metadata:`, as quoted strings; `validate-skill.sh` rejects a top-level `version` or `tags`, a non-string metadata value, a list, a quoted or spaced key, and an empty `metadata:` block. `argument-hint`, `model` and `allowed-tools` stay top-level. All 21 harness skills moved. (#349, #354)
-- `zhrn uninstall` restores a preexisting `AGENTS.md` byte for byte and drops its backup and state in the same run; a differing original is kept with a warning on every run; empty `.zhrn/` directories are pruned, never through a symlinked state directory. `zhrn update` leaves an identical `WORKFLOW.md` untouched, `--force` says it rewrote unchanged bytes, and an update refuses a `WORKFLOW.md` behind any symlinked path component. A malformed or conflicting ownership ledger keeps the file, prints `malformed or conflicting ownership` and exits 0. (ee52088, 23b00f5, a284a41, #345)
+- `zhrn uninstall` restores a preexisting `AGENTS.md` byte for byte and drops its backup and state in the same run; a differing original is kept with a warning on every run; empty state directories are pruned, never through a symlinked state directory. `zhrn update` leaves an identical `WORKFLOW.md` untouched, `--force` says it rewrote unchanged bytes, and an update refuses a `WORKFLOW.md` behind any symlinked path component. A malformed or conflicting ownership ledger keeps the file, prints `malformed or conflicting ownership` and exits 0. (ee52088, 23b00f5, a284a41, #345)
 - CI pins every action by full SHA with its tag in a trailing comment and one Bun version (1.4.5) in every `setup-bun` step; `actions/upload-artifact` moves to v7.0.2 (node24). `scripts/ci/test-action-pins.sh` (job `action-pins`) enforces both. (#347, #353)
 - `risk-facts.sh` flags the Bun skip forms (`test.skip`, `describe.skip`, `todo` and the like) as test-skip markers. Documentation leftovers from the cutover are fixed, and ADRs 0015, 0018, 0020, 0021 and 0022 carry status notes for the removed Rust paths. (#348, #356)
 - ADR 0023 records why release builds skip Bun bytecode (readable, auditable source) and when to reopen it; a test fails if `cli/scripts/release.ts` passes `--bytecode`. (#346)
@@ -52,7 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Implementation cutover:** `zhrn` is now implemented in TypeScript and compiled by Bun. The public install / update / uninstall contract, managed-file layout, and safe migration behavior for Rust-written `.zhrn/base/` state remain the compatibility boundary. ADR and implementation sequence: #330, #331, #332, #333, #334, #335, #336, #337, #338, #340.
+- **Implementation cutover:** `zhrn` is now implemented in TypeScript and compiled by Bun. The public install / update / uninstall contract, managed-file layout, and safe migration behavior for Rust-written `base/` state under the pre-0.41 state directory (see ADR 0025) remain the compatibility boundary. ADR and implementation sequence: #330, #331, #332, #333, #334, #335, #336, #337, #338, #340.
 - Release installation verifies the published checksum manifest before trusting a downloaded binary. (#339)
 - `zhrn update` handles legacy `docs/WORKFLOW.md` layouts fail-closed: greenfield bootstrap instructions no longer send legacy repositories through a fresh install, unrecorded workflow bytes are never deleted, and recovery text tells the owner to move them aside rather than into the managed `.monows/WORKFLOW.md` path. (#342)
 - Repository documentation is restructured into current architecture and guides, durable decisions, research, and point-in-time audits. The public site, CLI contract, project identity, and migration guidance now describe the TypeScript/Bun v0.39.x / `.monows/` shape instead of the removed Rust implementation. (#342)
@@ -555,7 +555,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The CLI is rewritten from Go to Rust. The crate lives in `cli/`; the Go
   sources, `go.mod`, `go.sum`, and `.goreleaser.yaml` are gone. The three
   verbs, their flags, their exit codes, the bytes they write, and the
-  `.zhrn/base/manifest.json` schema are unchanged — a manifest written by
+  `base/manifest.json` schema (under the pre-0.41 state directory) are unchanged — a manifest written by
   Go v0.23.1 is read, updated, and uninstalled without a forced reinstall.
   **Migration:** install the new binary the same way; nothing in a consumer
   repository changes. Building from source is now `cd cli && cargo build
@@ -594,7 +594,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Every live instruction that routed agents to write scratch or reports into
   `.kit/` now points at the correct home: per-machine cache to
-  `.zhrn/cache/` (already gitignored for every consumer), durable plans
+  `cache/` under the state directory (already gitignored for every consumer), durable plans
   to `docs/plans/active/`, and durable evidence to `docs/audit/`,
   `docs/research/`, or `docs/templates/`. `TestNoLegacyKitPaths` guards
   against the path reappearing in `skills/`, `rules/`, `scripts/`, or docs.
@@ -607,7 +607,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `zhrn update --check [--all]` reports drift from the running binary
   without writing and exits 1 on drift; `--all` checks every repository in
-  `~/.config/zhrn/repos`, which `install`/`update` register and `uninstall`
+  the per-user repository registry, which `install`/`update` register and `uninstall`
   removes. `scripts/install-zhrn.sh` runs it after an upgrade, and
   `scripts/install-git-hooks.sh` replaces a stale zhrn-owned pre-commit hook.
 - `update` migrates a single 9-section active plan to the 5-section format in
@@ -635,7 +635,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - Three-way merge, `update --continue`/`--abort`, the update stash,
-  `.zhrn/conflicts.json`, and `.zhrn/base/upstream/` (deleted on the
+  the conflicts file, and `base/upstream/` under the state directory (deleted on the
   next `update`).
 - `intake_id`/`story_id` and the unused check/handoff/spec/plan templates.
 
@@ -715,7 +715,7 @@ ADR 0008 and ADR 0009.
 
 ### Added
 
-- `feat(installer)`: `.zhrn/base/ownership.tsv` — a durable ledger fixing each
+- `feat(installer)`: `base/ownership.tsv` under the state directory — a durable ledger fixing each
   managed path's origin (`created_by_installer` / `preexisting`) on first decision
   and never revising it. All provenance is decided and persisted before the first
   managed byte is written, so an interrupted install cannot leave unattributed
@@ -801,7 +801,7 @@ ADR 0008 and ADR 0009.
 ### Fixed
 
 - `zhrn update`: a playbook or `docs/WORKFLOW.md` with no recorded
-  merge base — `.zhrn/base/` lost, or predating base tracking — used to
+  merge base — `base/` lost, or predating base tracking — used to
   stay stuck on stale content forever (R18 refused to invent an ancestor).
   These files are pure upstream mirrors, never a legitimate consumer
   customization surface, so `install`/`update` now fresh-overwrite them
@@ -874,7 +874,7 @@ ADR 0008 and ADR 0009.
 ### Changed
 
 - Consumer `README.md` and `AGENTS.md` rewritten around the three-verb
-  installer. Workflow diagrams no longer mention `zhrn init` or a local
+  installer. Workflow diagrams no longer mention the `init` command or a local
   database.
 - Live contract and architecture describe the v0.16 protocol. The binary
   surface is unchanged from v0.15: `install` / `update` / `uninstall`.
@@ -895,7 +895,7 @@ ADR 0008 and ADR 0009.
   previously every real APPROVED entry was silently skipped by the guard.
 - Pre-commit guard: Validation entries without a leading timestamp are now
   visible to both fail-closed guards.
-- Installer: `.zhrn/base/original/` naming is collision-free (with a
+- Installer: `base/original/` naming is collision-free (with a
   legacy fallback so v0.15.0-captured originals still restore), and diff3
   falls back to a conservative whole-side hunk above an 8M-cell LCS cap.
 - Non-spine `git`/`interview` skills no longer reference binary commands

@@ -6,7 +6,7 @@ Accepted. 2026-08-30. Overlay on ADRs 0001–0003 and 0005, which remain histori
 
 ## Context
 
-v0.15 deleted the lifecycle CLI and SQLite from source (`docs/plans/completed/zharness-v015-slim.md`). The live map did not move with it. Playbooks still named a lifecycle ledger, DB-mirroring frontmatter, and ULID check ids. ADRs 0001, 0002, 0003, and 0005 still describe `harness.db`, `ResolveActivePlan`, `zhrn memory`, and `zhrn audit` as if they were the running system. Agents following those files reconstructed a control plane that no longer exists.
+v0.15 deleted the lifecycle CLI and SQLite from source (the v0.15 slim plan under `docs/plans/completed/`). The live map did not move with it. Playbooks still named a lifecycle ledger, DB-mirroring frontmatter, and ULID check ids. ADRs 0001, 0002, 0003, and 0005 still describe `harness.db`, `ResolveActivePlan`, the memory CLI, and the `audit` command as if they were the running system. Agents following those files reconstructed a control plane that no longer exists.
 
 The invariant “at most one active plan” had been encoded in `ResolveActivePlan` (`docs/decisions/0002-single-active-plan-resolver.md`). That function is gone. Leaving the rule in playbook prose only reopened consumer-adoption D1.
 
