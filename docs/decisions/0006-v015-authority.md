@@ -18,11 +18,11 @@ ADRs 0001–0003 and 0005 stay as accepted historical records of the 0.14 dual-w
 
 The “at most one non-empty file under `docs/plans/active/`” invariant is dual-encoded again: playbook guidance, plus `zhrn_guard_at_most_one_active_plan` in ZGUARD-CORE. It is not a lifecycle CLI.
 
-Rejected: resurrecting `harness.db`, `preflight`, `zhrn validate`, or `ResolveActivePlan` to “make the old ADRs true again.”
+Rejected: resurrecting `harness.db`, `preflight`, the `validate` command, or `ResolveActivePlan` to “make the old ADRs true again.”
 
 ## Consequences
 
-- A new session that reads ARCHITECTURE + CONTRACT + playbooks cannot invent `zhrn query` as a required step.
+- A new session that reads ARCHITECTURE + CONTRACT + playbooks cannot invent the `query` command as a required step.
 - Dated audits under `docs/audit/` that describe 0.14 remain evidence of residue, not instructions.
 - The cost is one more ADR to open before trusting 0001–0003/0005 as “how it works now.”
 
