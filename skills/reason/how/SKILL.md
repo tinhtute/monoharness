@@ -19,7 +19,7 @@ metadata:
 ## Process
 
 1. **Size it.** An ambiguous scope → state your reading and continue; the user can redirect. One module, a small utility or a narrow question → simple: trace it yourself and go to step 4. A subsystem across several files or services, a cross-cutting feature or a full overview → complex. When in doubt, simple.
-2. **Explore (complex only).** Split the question into 2–4 angles, each a distinct slice. Spawn one `scout` per angle in one message, each briefed from [references/explorer-brief.md](references/explorer-brief.md), per `work` [work-swarm.md](../../stages/work/references/work-swarm.md).
+2. **Explore (complex only).** Split the question into 2–4 angles, each a distinct slice. Spawn one `scout` per angle in one message, each briefed from [references/explorer-brief.md](references/explorer-brief.md), per the `work` skill's `work-swarm.md` reference.
 3. **Reconcile (complex only).** Merge overlapping findings. Settle a contradiction by reading the code yourself, never by majority. A slice a scout could not trace: read it yourself, or list it under Open Questions.
 4. **Explain.** Write the sections below, dropping any that do not apply. A placement question ("where should this live", "which layer owns this") is answered from the boundaries you found: name the owner and cite the code that shows it.
 
