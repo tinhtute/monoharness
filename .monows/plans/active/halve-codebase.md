@@ -72,7 +72,7 @@ lane: high-risk
   - R3 check, run on each cut PR head except T5's: `set -o pipefail; b=$(git merge-base HEAD origin/master) && w=$(mktemp -d) && git worktree add -q --detach "$w/b" "$b" && hh=$(cd cli && bun scripts/package.ts --check | tail -1) && hb=$(cd "$w/b/cli" && bun scripts/package.ts --check | tail -1) && git worktree remove --force "$w/b" && test -n "$hh" && test "$hh" = "$hb"`
   - phase check: on master after all six merge, `bash scripts/ci/test-zhrn-ts.sh && bash scripts/ci/test-zhrn-ts-release.sh && bash scripts/ci/test-install-zhrn.sh && bash scripts/ci/test-reinstall-all.sh && bash scripts/ci/test-agent-models.sh && bash scripts/ci/validate-skills.sh && bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && python3 -I scripts/ci/test-panel-merge.py && bash scripts/ci/test-guards.sh`, `(cd cli && bun test)`, and the Exercise recipe
 - phase_slug: `finish`
-  status: planned
+  status: done
   - goal: R1, R6, R9, R10, R11, R2 | depends_on: cuts
   - surfaces: T1 `skills/**`, `agents/**`; T2 README.md, AGENTS.md, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `cli/docs/CONTRACT.md` CHANGELOG lines, `scripts/reinstall-all.sh:15` | avoided: `cli/src`, `.github`
   - escalate_when: the R1 count stays above 20,461 after both PRs; 13C changes rendered text
@@ -130,6 +130,21 @@ lane: high-risk
 - 2026-12-04T10:03:35Z — cuts/T6 — done — T6 delete tools/skill-mirror, plan-step.ts and its suite — worker (sonnet), branch chore/halve-cuts-t6, commit c488e542d40be2bde35f5d5692905dd5558fb3ba. 8 files, +8 −1416; scope clean; R3 unchanged; skill-scripts 264→242, each removed plan-step.ts assertion has a plan-step.sh counterpart (verifier check 4). Combined tree 619b64e (scratch: origin/master 908f3be + no-ff merges of T1–T6) passes R2 (10 commands rc=0: 113 bun tests, skill-scripts 242, guards 221) and the Exercise recipe (install rc=0, uninstall rc=0, porcelain empty); 22,074 lines (master 38,191). Independent verifier (opus, judged 619b64e): APPROVED, no blocking finding. No behavior change (deletion): no red-first test. stop_if: not matched.
 - 2026-12-04T10:09:30Z — cuts — decision — PRs opened, one per task: T1 #382, T2 #383, T3 #384, T4 #385, T5 #386, T6 #387, plan record #388; every head equals its accepted SHA and all nine required checks pass on each. Verifier report (first line APPROVED, closing APPROVE_WITH_REQUESTS for the skills-ci.yml:4 Log entry, already at 09:43:18Z) kept in the session scratch with the combined worktree at 619b64e; at gate time judged_sha names the master merge whose tree equals 619b64e outside the plan file. R1 margin: 22,074 at 619b64e; the finish phase's four whole-file deletes remove 1,116, so the README/AGENTS.md trims and 13C must remove at least 497 more.
 - 2026-12-04T14:18:28Z — cuts — decision — #382–#388 merged into master 69e4c83 (merge commits, task order, CI green on push); the owner disabled GitHub Pages, cleared the repo homepage and removed the harness.tinhtute.me DNS record (verified: `gh api repos/tinhtute/monoharness/pages` 404, homepageUrl empty, `dig` empty). #341 (typescript 7.0.2) left open: checks predate #381, mergeable UNKNOWN.
+- 2026-12-04T14:26:59Z — finish — start — phase finish started
+- 2026-12-04T14:27:03Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-zhrn-ts.sh rc=0
+- 2026-12-04T14:27:08Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-zhrn-ts-release.sh rc=0
+- 2026-12-04T14:27:11Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-install-zhrn.sh rc=0
+- 2026-12-04T14:27:18Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-reinstall-all.sh rc=0
+- 2026-12-04T14:27:18Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-agent-models.sh rc=0
+- 2026-12-04T14:27:21Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/validate-skills.sh rc=0
+- 2026-12-04T14:27:34Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-skill-scripts.sh rc=0
+- 2026-12-04T14:27:37Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-risk-facts.sh rc=0
+- 2026-12-04T14:27:37Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 python3 -I scripts/ci/test-panel-merge.py rc=0
+- 2026-12-04T14:28:35Z — finish — decision — baseline: 33574965200330969f6ce8aa70a92f68acd686b2 bash scripts/ci/test-guards.sh rc=0
+- 2026-12-04T14:47:22Z — finish/T1 — done — T1 13C — worker (sonnet), branch chore/halve-finish-t1, commit 85d5aafb5caaca8f899bc3a5075115cbc79733bc (ce93e1d the 13C script pass, 8e2ee53 the forced skills/stages/README.md:7 CHANGELOG edit, 85d5aaf restores two librarian SKILL.md blank lines the judge found closing HTML blocks). 92 files, +3 −534: 511 heading-adjacent blank lines outside fences and frontmatter, 20 compatibility: keys, 1 forced line; 86 blanks kept next to list, table, blockquote and HTML; second run removes 0; fenced-block contents identical in all 92 .md files; R3 package hash 27c58975… unchanged; validate-skills, skill-scripts 242, cli 113/113 rc 0. stop_if: not matched.
+- 2026-12-04T14:47:22Z — finish/T2 — done — T2 root docs — engineer (opus), branch chore/halve-finish-t2, commits 2fa6552, b2b73c6 and 6d725443803623ade07c4769a2a86ea49232be18. Deletes CHANGELOG.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md; README cut to install and usage (keeps Current release: v0.41.0, the install, update, uninstall and skills commands, both PNG embeds); AGENTS.md loses the evals, docs/, prompt-engineering-guide and site/ lines and repoints the Gate Commands ladder to skills/stages/retro/references/encoding-invariants.md; cli/docs/CONTRACT.md cites git show cli/v0.41.0:CHANGELOG.md (tag on origin, 2a26059); reinstall-all.sh:15 comment fixed. R3 hash unchanged; reinstall-all 47, test-zhrn-ts, install-zhrn rc 0. stop_if: not matched (README keeps install and usage).
+- 2026-12-04T14:47:22Z — finish — decision — T2 deviations accepted: (1) the README agent block drops the legacy docs/WORKFLOW.md stop branch because E3 removed that migration; the dev binary in a repo holding only docs/WORKFLOW.md installs with rc 0 and leaves the file untouched, matching the new text; (2) surface expansion to .monows/PROJECT.md:6–7 (drops evaluations and the docs site), forced because AGENTS.md now points to it for scope, as T3's skills-ci.yml:4 was; (3) the CHANGELOG mentions in skills/tools/technical-writing/SKILL.md and skills/poteto/playbooks/ship.md describe a consumer's changelog and stay (NG3). Combined tree 7ab4fd8 (origin/master 3357496 + no-ff merges of t1 8e2ee53 and t2 b2b73c6, tree cfb5394): R2 10 commands rc 0, Exercise install/uninstall rc 0 and porcelain empty, R4–R12 acceptance rc 0, the 5d1ee49 link checker (roots cli skills agents) finds only the allowed docs/research example, 20,321 lines including this 179-line plan.
+- 2026-12-04T15:02:39Z — finish — decision — independent verifier (opus) REJECTED 7ab4fd8: rendering all 92 changed skills/agents files with marked showed 13C had removed the blank lines closing librarian's <context> and <instructions> HTML blocks, so its headings rendered as raw HTML text (fence-cmp.py compared only fenced code). Fixed in t1 85d5aaf; t2 6d72544 restores the Gate Commands sentence with the ladder repointed instead of reworded. Re-judged 0d96c83 (tree 041a3d6): APPROVED; marked render differs only in skills/stages/README.md (the line-7 edit); 20,324 lines. Release-phase notes from the judge: v0.42.0 notes tell docs/WORKFLOW.md-layout users to move docs/plans by hand (E3); the owner reviews technical-writing SKILL.md:28 "Keep a Changelog here"; the release skips ship.md step 7's CHANGELOG entry.
 
 ## Validation
 
@@ -171,9 +186,38 @@ lane: high-risk
   - judged_sha: 69e4c83f3bd7d54b28d5e15dfe5d1819e5cf9998
   - proof_gaps: `judge: independent` is testimony (this session authored none of T1–T6 and judged the merged master); no timeout/gtimeout on the judging machine, proofs ran unbounded; the package hash is the local Bun 1.4.1 value, compared only commit to commit; the cli suite runs only through test-zhrn-ts.sh with the GIT_* variables unset: inside the pre-commit hook `cd cli && bun test` inherits GIT_INDEX_FILE, 3 cli/tests/unit/installer/legacy.test.ts cases fail on git exit 128 (113/113 outside the hook) and one of those runs wrote core.bare=true into the host repository config (restored by hand); finding for finish: legacy.test.ts spawns git without clearing GIT_*
 
+- 2026-12-04T15:05:51Z — phase `finish` — verdict: APPROVED — mode: gate
+  - `env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE bash scripts/ci/test-zhrn-ts.sh` — rc 0; 113 tests, package hash 27c58975… deterministic, equal to 3357496
+  - `bash scripts/ci/test-zhrn-ts-release.sh` — rc 0
+  - `bash scripts/ci/test-install-zhrn.sh` — rc 0
+  - `bash scripts/ci/test-reinstall-all.sh` — rc 0
+  - `bash scripts/ci/test-agent-models.sh` — rc 0
+  - `bash scripts/ci/test-skill-scripts.sh` — rc 0; 242 passed
+  - `bash scripts/ci/test-risk-facts.sh` — rc 0
+  - `python3 -I scripts/ci/test-panel-merge.py` — rc 0
+  - `bash scripts/ci/test-guards.sh` — rc 0
+  - `env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE sh -c "cd cli && bun test"` — rc 0; 113 pass
+  - `cd cli && bun install --frozen-lockfile && bunx tsc --noEmit --noUnusedLocals` — rc 0
+  - `! git grep -n "^compatibility:" -- skills agents && bash scripts/ci/validate-skills.sh` — rc 0
+  - `test -z "$(git ls-files docs)" && ! git grep -nE "docs/((decisions|guides|audits)/[^ )]+|ARCHITECTURE|README)[.]md" -- ":!.monows/plans" ":!scripts/ci/test-guards.sh"` — rc 0
+  - `! git grep -nE "action-pins|release-guard|hook-guard[.]sh|mutation-gate|verify-doc-links|pr-guards|risk-verdict|test-weakening|plan-turns|rust-migration" -- .github AGENTS.md README.md` — rc 0, no match
+  - `test -z "$(git ls-files scripts/plan-turns.py tools/skill-mirror scripts/ci/test-skill-mirror.sh skills/stages/work/scripts/plan-step.ts CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md)" && ! git grep -nE "[.]harness/|conflicts[.]json" -- cli/src` — rc 0
+  - `test "$(git ls-files .monows/plans/completed .monows/plans/parked)" = ".monows/plans/completed/README.md"` — rc 0
+  - `test "$(git ls-files site | wc -l)" -eq 2 && test -f site/assets/architecture.png && test -f site/assets/workflow.png && ! test -e .github/workflows/pages.yml && test -z "$(git ls-files evals)" && ! grep -q experimental .claude-plugin/plugin.json` — rc 0
+  - `test "$(git ls-files -z | xargs -0 cat | wc -l)" -le 20461` — rc 0; 20,324 lines on 79e4f87 including this plan
+  - scope: on target — #391 (T1) and #392 (T2) merged onto 3357496 with no conflict; master 79e4f87 has tree 041a3d6, byte-identical to the judged combined tree 0d96c83; one surface expansion (.monows/PROJECT.md:6–7) logged at 14:47:22Z
+  - proof_classes: output, unit, integration
+  - requirements: R1 met early (20,324 lines on 79e4f87; re-checked at release after the plan is deleted) | R2 met (the proofs above, plus the Exercise recipe on 0d96c83: install rc 0, uninstall rc 0, porcelain empty) | R3 met (package hash 27c58975… on 3357496, both PR heads and 79e4f87; neither PR touches cli/src) | R4 met | R6 met (the ruleset part as recorded at the gates gate) | R7 met | R8 met | R9 met | R10 met (skills/agents diff vs 3357496: 511 blank lines, 20 compatibility: keys, the forced skills/stages/README.md:7 edit; fenced-block contents and marked render identical in all 92 changed .md files except that line) | R11 met | R12 met | R13 open (→ release)
+  - rollback_point: 33574965200330969f6ce8aa70a92f68acd686b2
+  - requests: none (release-phase notes in the Log at the re-judge decision)
+  - judge: independent
+  - judge_model: opus
+  - judged_sha: 79e4f87b6035a38713198ace4a189488aca93ce7
+  - proof_gaps: the verifier judged 0d96c83912b95024908991bc5afb4c89b05f9cb0, a scratch merge outside master; merge commit 79e4f87 (PR #392) has the identical tree (git diff 0d96c83 79e4f87 empty), so judged_sha names the base; `judge: independent` is testimony; the render check used marked 18, not a reference CommonMark renderer; proofs ran unbounded (no timeout on the judging machine); the package hash is the local Bun value, compared commit to commit; carried from the cuts gate, unfixed: cli/tests/unit/installer/legacy.test.ts spawns git without clearing GIT_*, so the cli suite is proved only with GIT_INDEX_FILE, GIT_DIR and GIT_WORK_TREE unset (owner decides on a fix PR)
+
 ## Current State and Next Action
-- active_phase: cuts
+- active_phase: finish
 - lifecycle_status: done
 - blockers: none
 - open_items: none
-- exact_next_action: work full phase finish
+- exact_next_action: release: owner approves the v0.42.0 cut; notes name E1–E4 plus the judge's release notes in the finish Log; delete this plan, check R1, tag and publish
