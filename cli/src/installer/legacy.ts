@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, readdirSync, readFileSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Operation } from '../transaction/plan'
-import { BLOCK_BEGIN, BLOCK_END, GITIGNORE_MARKER, STATE_DIR, STATE_IGNORE_LINE } from './paths'
+import { BLOCK_BEGIN, BLOCK_END, GITIGNORE_MARKER, LOCK_DIR, RECOVERY_DIR, STATE_DIR, STATE_IGNORE_LINE, TOOL_NAME } from './paths'
 import { KIND_GITIGNORE, ORIGIN_CREATED, ORIGIN_PREEXISTING, type OwnershipLedger } from './ownership'
 
 export const LEGACY_STATE_DIR = '.zharness'
@@ -56,14 +56,32 @@ export function hasLegacyState(root: string): boolean {
   return lexicalExists(join(root, LEGACY_STATE_DIR))
 }
 
+// The value executeTransaction records when every backup was restored.
+const SETTLED_ROLLBACK = 'complete-or-not-needed'
+
+/** recovery/<tx>/ entries whose recovery.json is absent, unparsable, or records a rollback that did not complete. */
+function unsettledRecoveries(root: string): string[] {
+  const recovery = join(root, RECOVERY_DIR)
+  if (!lexicalExists(recovery) || !lstatSync(recovery).isDirectory()) return []
+  return readdirSync(recovery).sort().map((name) => `${RECOVERY_DIR}/${name}`).filter((relative) => {
+    try {
+      if (!lstatSync(join(root, relative)).isDirectory()) return true
+      const record = JSON.parse(readFileSync(join(root, relative, 'recovery.json'), 'utf8')) as { rollback?: unknown }
+      return record.rollback !== SETTLED_ROLLBACK
+    } catch {
+      return true
+    }
+  })
+}
+
 /**
- * True when a state directory holds no file outside recovery/: what a rolled-back
- * migration leaves behind (empty directories and its recovery record), not new state.
+ * True when a state directory holds only what a rolled-back migration leaves
+ * behind: empty directories and settled recovery records, not new state.
  */
 function residueOnly(root: string, relative: string): boolean {
   const stat = lstatSync(join(root, relative))
   if (!stat.isDirectory()) return false
-  if (relative === `${STATE_DIR}/recovery`) return true
+  if (relative === RECOVERY_DIR) return unsettledRecoveries(root).length === 0
   return readdirSync(join(root, relative)).every((name) => residueOnly(root, `${relative}/${name}`))
 }
 
@@ -81,6 +99,17 @@ export function bothStateDirs(root: string): boolean {
 
 /** Refuses, before anything is written, a layout the migration cannot settle. */
 export function assertMigratable(root: string): void {
+  if (hasLegacyState(root)) {
+    if (lexicalExists(join(root, LOCK_DIR))) {
+      throw new LegacyStateError(`${LOCK_DIR} exists: another ${TOOL_NAME} run holds the mutation lock. Wait for it or remove the stale lock, then rerun. Nothing was written`)
+    }
+    const unsettled = unsettledRecoveries(root)
+    if (unsettled.length > 0) {
+      throw new LegacyStateError(
+        `${unsettled[0]} does not record a completed rollback beside ${LEGACY_STATE_DIR}/ (a migration may be half applied). Restore the files its recovery.json lists, remove that directory, then rerun. Nothing was written`,
+      )
+    }
+  }
   if (bothStateDirs(root)) {
     throw new LegacyStateError(
       `both ${LEGACY_STATE_DIR}/ and ${STATE_DIR}/ exist (a pre-rename binary ran after the migration). Keep one: move the other out of the repository, then rerun. Nothing was written`,
