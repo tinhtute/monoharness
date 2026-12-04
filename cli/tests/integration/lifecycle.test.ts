@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { removeTempDirs, tempDir } from '../helpers/tmp'
+import { testEnv } from '../helpers/env'
 
 afterAll(removeTempDirs)
 
@@ -21,12 +22,12 @@ function run(args: string[], config: string) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: config },
+    env: testEnv({ XDG_CONFIG_HOME: config }),
   })
 }
 
 function git(root: string, args: string[]) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+  return spawnSync('git', args, { cwd: root, encoding: 'utf8', env: testEnv() })
 }
 
 function install(root: string, config: string) {

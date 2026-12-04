@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { testEnv } from '../../helpers/env'
 
 afterAll(removeTempDirs)
 
@@ -15,7 +16,7 @@ function fixtureRoot(): string {
 
 function runInstall(root: string) {
   const configHome = tempDir('zhrn-ts-config-')
-  return spawnSync(process.execPath, [cli, 'install', '--root', root], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: configHome } })
+  return spawnSync(process.execPath, [cli, 'install', '--root', root], { cwd: repoRoot, encoding: 'utf8', env: testEnv({ XDG_CONFIG_HOME: configHome }) })
 }
 
 describe('install', () => {
@@ -78,7 +79,7 @@ describe('install', () => {
 
 
 function runCli(args: string[], configHome: string) {
-  return spawnSync(process.execPath, [cli, ...args], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: configHome } })
+  return spawnSync(process.execPath, [cli, ...args], { cwd: repoRoot, encoding: 'utf8', env: testEnv({ XDG_CONFIG_HOME: configHome }) })
 }
 
 function withActivePlans(names: string[]): string {

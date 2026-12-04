@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, s
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { testEnv } from '../../helpers/env'
 
 afterAll(removeTempDirs)
 
@@ -23,7 +24,7 @@ function run(args: string[], config = configHome()) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: config },
+    env: testEnv({ XDG_CONFIG_HOME: config }),
   })
 }
 

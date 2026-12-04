@@ -28,6 +28,7 @@ import {
   relocateOperations,
 } from '../../../src/installer/legacy'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { testEnv } from '../../helpers/env'
 
 afterAll(removeTempDirs)
 
@@ -38,12 +39,12 @@ function run(args: string[], config: string) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: config },
+    env: testEnv({ XDG_CONFIG_HOME: config }),
   })
 }
 
 function git(root: string, ...args: string[]): string {
-  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })
+  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: testEnv() })
   expect(result.status).toBe(0)
   return result.stdout
 }
@@ -352,7 +353,7 @@ describe('legacy layout', () => {
     legacyInstall(root, config)
     expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(`${other}\n${root}\n`)
 
-    const all = spawnSync(process.execPath, [cli, 'update', '--check', '--all'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config } })
+    const all = spawnSync(process.execPath, [cli, 'update', '--check', '--all'], { cwd: root, encoding: 'utf8', env: testEnv({ XDG_CONFIG_HOME: config }) })
     expect(all.stdout).toContain(`drift    ${other}\n`)
     expect(all.stdout).toContain(`drift    ${root}\n`)
     expect(existsSync(join(config, 'zhrn'))).toBe(false)

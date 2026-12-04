@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
+import { testEnv } from '../helpers/env'
 
 const root = resolve(import.meta.dir, '..', '..')
 const cli = join(root, 'src', 'cli.ts')
 
 function run(args: string[]) {
-  return spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
+  return spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8', env: testEnv() })
 }
 
 describe('cli skeleton', () => {
