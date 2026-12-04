@@ -109,7 +109,7 @@ validation.
 
 ## Versions
 
-Current release: v0.41.0. Since v0.15 the binary has three verbs and no
+Current release: v0.42.0. Since v0.15 the binary has three verbs and no
 lifecycle CLI or SQLite; pin `v0.14.x` for the old binary. The CLI contract is
 [`cli/docs/CONTRACT.md`](cli/docs/CONTRACT.md).
 
