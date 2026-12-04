@@ -53,7 +53,7 @@ lane: high-risk
     - T4 write ADR 0025 and index it (owner: worker, writes docs/decisions/0025-rename-zhrn.md, docs/decisions/README.md only) — output: ADR — check: `bash scripts/ci/verify-doc-links.sh` — stop_if: none
   - phase check: `bash scripts/ci/verify-doc-links.sh && bash scripts/ci/validate-skills.sh && (cd cli && bun test)`, and `git grep -il zharness -- . ':!.monows/plans/completed' ':!.monows/plans/parked' ':!.monows/plans/active' ':!evals/risk-judge/planted'` lists only the R7 allowlist
 - phase_slug: `release`
-  status: planned
+  status: in-progress
   - goal: R8 | depends_on: code, docs-history
   - surfaces: cli/package.json version, README.md version line, CHANGELOG.md (0.41.0 section) | avoided: everything else
   - escalate_when: the release job fails or publishes `isImmutable:false`; a registered repository refuses migration
@@ -91,6 +91,7 @@ lane: high-risk
 
 - 2026-12-04T03:30:32Z — docs-history — decision — verifier3 REQUEST_CHANGES at 66ae2a1, fixes: (1) the consumer bootstrap prompt (README.md:20, site/docs/installation.html, twice) now runs zhrn update when .zhrn/base or the pre-0.41 .zharness/base exists. A docs/WORKFLOW.md repo predates 0.41, so its state is .zharness/base, and update migrates it. These lines join the R7 allowlist, and T3's `! git grep -qi zharness -- site` check is amended to allow exactly those two prompt copies. (2) Pre-rename-only artifacts (state paths written only by Go/Rust binaries, and commands deleted in v0.15) are reworded the way 66ae2a1 did, by worker adr. (3) ADR 0025 gains path:line citations, drops the plan link that breaks at handoff, words the 0.41.0 CHANGELOG entry as future, and lists every kept path (the 3bab3c0 paths incl. verify-doc-links.sh:101-102, the bootstrap prompt, the AGENTS block and .gitignore set until release T2) and the bridge's test fixtures. (4) The ADR index row no longer names the old name. (5) .zhrn/cache/ stays unignored here until release T2 migrates the managed .gitignore set; not hand-edited, for the same reason as the AGENTS block.
 - 2026-12-04T03:35:59Z — docs-history — decision — verifier3 round-2 requests (Validation 9ab8edf) addressed by the lead in a18d46d (not re-judged): (1) ADRs 0002 and 0006 reworded to "the plan complete / plan abandon / validate / query command"; (2) .claimignore:14's reason now cites the git show lines in ADRs 0006 and 0007; (3) ADR 0025 decision 4 and its index row say "temporary guard bridge", and the rejected-alternative line names the mixed-name window instead of "one release". (4) stays open until release T2. Pre-existing and out of scope: docs/guides/workspace-boundaries.md cites registry.rs and check.rs, which no longer exist.
+- 2026-12-04T03:51:22Z — release — start — phase release started
 ## Validation
 
 - 2026-12-04T03:23:20Z — phase `code` — verdict: APPROVE_WITH_REQUESTS — mode: full
@@ -142,8 +143,8 @@ lane: high-risk
   - judged_sha: 9ab8edf2ef68798a1e83f01bfdcc2a552a967196
 
 ## Current State and Next Action
-- active_phase: docs-history
-- lifecycle_status: done
+- active_phase: release
+- lifecycle_status: in-progress
 - blockers: none
-- open_items: PR #370 (bridge removal + residue requests) needs owner-reviewed; owner confirms the Log assumptions (version, NG3, history wording, auto-trash, registry-wide update); .zhrn/cache/ unignored here until release T2
-- exact_next_action: merge PR A (chore/zhrn-docs) and PR #370, then start release
+- open_items: the release PR needs owner-reviewed and a merge; the owner approves tag cli/v0.41.0; owner confirms the Log assumptions (version, NG3, history wording, auto-trash, registry-wide update); .zhrn/cache/ unignored here until release T2
+- exact_next_action: merge the release PR (chore/release-0.41.0), then push tag cli/v0.41.0 once the owner approves it, before any other PR merges (release-guard)
