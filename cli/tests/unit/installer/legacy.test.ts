@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   BLOCK_BEGIN,
@@ -87,6 +87,20 @@ function snapshot(root: string, relative = ''): Record<string, string> {
     else result[path] = readFileSync(join(root, path), 'utf8')
   }
   return result
+}
+
+// Fails a real migration inside its transaction (the legacy ledger cannot be
+// removed from a read-only directory), so the rollback leaves .zhrn/ residue.
+function rollBackMigration(root: string, config: string): void {
+  chmodSync(join(root, '.zharness/base'), 0o500)
+  const failed = run(['update', '--root', root], config)
+  chmodSync(join(root, '.zharness/base'), 0o700)
+  expect(failed.status).toBe(1)
+  expect(failed.stderr).toContain('recovery evidence recorded')
+  const ids = readdirSync(join(root, '.zhrn/recovery'))
+  expect(ids).toHaveLength(1)
+  const record = JSON.parse(readFileSync(join(root, '.zhrn/recovery', ids[0] as string, 'recovery.json'), 'utf8')) as { rollback: string }
+  expect(record.rollback).toBe('complete-or-not-needed')
 }
 
 function repo(): string {
@@ -201,13 +215,34 @@ describe('legacy layout', () => {
     expect(check.stdout).toContain('conflict .zharness/ and .zhrn/ both exist')
   })
 
+  test('a hand-edited legacy block refuses update and writes nothing', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    legacyInstall(root, config)
+    const agentsPath = join(root, 'AGENTS.md')
+    const agents = readFileSync(agentsPath, 'utf8')
+    const end = agents.indexOf('<!-- ZHARNESS:END -->')
+    expect(end).toBeGreaterThan(0)
+    writeFileSync(agentsPath, `${agents.slice(0, end)}Local note added by hand.\n${agents.slice(end)}`)
+    const before = snapshot(root)
+    const registryBefore = readFileSync(join(config, 'zharness/repos'), 'utf8')
+
+    const result = run(['update', '--root', root], config)
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('refused    AGENTS.md: the marked block was edited since zhrn last wrote it')
+    expect(snapshot(root)).toEqual(before)
+    expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(registryBefore)
+    expect(existsSync(join(config, 'zhrn'))).toBe(false)
+  })
+
   test('a rolled-back migration leaves residue that the next update migrates over', () => {
     const root = repo()
     const config = tempDir('zhrn-legacy-config-')
     legacyInstall(root, config)
     mkdirSync(join(root, '.zhrn/base/original'), { recursive: true })
     mkdirSync(join(root, '.zhrn/recovery/r1'), { recursive: true })
-    writeFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), '{}\n')
+    const record = `${JSON.stringify({ transactionId: 'r1', rollback: 'complete-or-not-needed', rollbackFailures: [] })}\n`
+    writeFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), record)
     const legacyFilesBefore = Object.keys(snapshot(root, '.zharness')).length
     expect(legacyFilesBefore).toBeGreaterThan(0)
 
@@ -215,8 +250,98 @@ describe('legacy layout', () => {
     expect(result.status).toBe(0)
     expect(existsSync(join(root, '.zharness'))).toBe(false)
     expect(existsSync(join(root, '.zhrn/base/manifest.json'))).toBe(true)
-    expect(readFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), 'utf8')).toBe('{}\n')
+    expect(readFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), 'utf8')).toBe(record)
     expect(run(['update', '--root', root, '--check'], config).status).toBe(0)
+  })
+
+  for (const command of ['update', 'install', 'uninstall']) {
+    test(`a real migration rollback leaves residue that ${command} settles`, () => {
+      const root = repo()
+      const config = tempDir('zhrn-legacy-config-')
+      legacyInstall(root, config)
+      const legacyBefore = snapshot(root, '.zharness')
+      rollBackMigration(root, config)
+      expect(snapshot(root, '.zharness')).toEqual(legacyBefore)
+
+      const result = run([command, '--root', root], config)
+      expect(result.stderr).toBe('')
+      expect(result.status).toBe(0)
+      expect(existsSync(join(root, '.zharness'))).toBe(false)
+      if (command === 'uninstall') {
+        expect(existsSync(join(root, '.zhrn/base/manifest.json'))).toBe(false)
+      } else {
+        expect(existsSync(join(root, '.zhrn/base/manifest.json'))).toBe(true)
+        expect(run(['update', '--root', root, '--check'], config).status).toBe(0)
+      }
+    })
+  }
+
+  const unsettled: Array<[string, (dir: string) => void]> = [
+    ['a failed rollback', (dir) => writeFileSync(join(dir, 'recovery.json'), `${JSON.stringify({ transactionId: 'r1', rollback: 'failed', rollbackFailures: ['x: EACCES'] })}\n`)],
+    ['an unparsable record', (dir) => writeFileSync(join(dir, 'recovery.json'), '{not json\n')],
+    ['a missing record', (dir) => writeFileSync(join(dir, 'backup-0'), 'backup\n')],
+  ]
+  for (const [label, seed] of unsettled) {
+    test(`${label} beside legacy state refuses every command and writes nothing`, () => {
+      const root = repo()
+      const config = tempDir('zhrn-legacy-config-')
+      legacyInstall(root, config)
+      mkdirSync(join(root, '.zhrn/recovery/r1'), { recursive: true })
+      seed(join(root, '.zhrn/recovery/r1'))
+      const before = snapshot(root)
+      const registryBefore = readFileSync(join(config, 'zharness/repos'), 'utf8')
+      for (const args of [['update'], ['install'], ['uninstall']]) {
+        const result = run([...args, '--root', root], config)
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain('.zhrn/recovery/r1 does not record a completed rollback')
+        expect(snapshot(root)).toEqual(before)
+      }
+      expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(registryBefore)
+      expect(existsSync(join(config, 'zhrn'))).toBe(false)
+    })
+  }
+
+  test('check reports an unsettled recovery record beside legacy state as a conflict', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    legacyInstall(root, config)
+    mkdirSync(join(root, '.zhrn/recovery/r1'), { recursive: true })
+    writeFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), `${JSON.stringify({ transactionId: 'r1', rollback: 'failed', rollbackFailures: ['x: EACCES'] })}\n`)
+    const before = snapshot(root)
+    const check = run(['update', '--root', root, '--check'], config)
+    expect(check.status).toBe(1)
+    expect(check.stdout).toContain('conflict .zharness/ and .zhrn/ both exist')
+    expect(check.stdout).not.toContain('legacy   .zharness/')
+    expect(snapshot(root)).toEqual(before)
+  })
+
+  test('a failed recovery record without legacy state does not block update', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    expect(run(['install', '--root', root], config).status).toBe(0)
+    mkdirSync(join(root, '.zhrn/recovery/r1'), { recursive: true })
+    const record = `${JSON.stringify({ transactionId: 'r1', rollback: 'failed', rollbackFailures: ['x: EACCES'] })}\n`
+    writeFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), record)
+    const update = run(['update', '--root', root], config)
+    expect(update.stderr).toBe('')
+    expect(update.status).toBe(0)
+    expect(readFileSync(join(root, '.zhrn/recovery/r1/recovery.json'), 'utf8')).toBe(record)
+  })
+
+  test('a held .zhrn/mutation.lock beside legacy state names the lock and writes nothing', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    legacyInstall(root, config)
+    mkdirSync(join(root, '.zhrn/mutation.lock'), { recursive: true })
+    writeFileSync(join(root, '.zhrn/mutation.lock/owner'), 'tx\n')
+    const before = snapshot(root)
+    for (const args of [['update'], ['install'], ['uninstall']]) {
+      const result = run([...args, '--root', root], config)
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('.zhrn/mutation.lock exists: another zhrn run holds the mutation lock')
+      expect(result.stderr).not.toContain('pre-rename binary ran')
+      expect(snapshot(root)).toEqual(before)
+    }
   })
 
   test('the legacy registry moves on the first registry write and is read before that', () => {

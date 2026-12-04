@@ -38,18 +38,6 @@ mb=$(git merge-base "$base" "$head" 2>/dev/null) || die "no merge-base between '
 tmp=$(mktemp -d) || die "cannot create a temp dir."
 trap 'rm -rf "$tmp"' EXIT
 
-# BRIDGE-zhrn-0.41 BEGIN
-# One release of mixed revisions: a guard source from before the rename uses the # BRIDGE-zhrn-0.41
-# old function prefix and env names. Alias its functions to zhrn_* and hand it
-# the ZHRN_* values; old env names are never read as input.
-zhrn_bridge_old_core() { # BRIDGE-zhrn-0.41
-  local v f # BRIDGE-zhrn-0.41
-  for v in $(compgen -e); do case "$v" in ZHARNESS_*) unset "$v" ;; esac; done # BRIDGE-zhrn-0.41
-  for v in $(compgen -e); do case "$v" in ZHRN_*) export "ZHARNESS_${v#ZHRN_}=${!v}" ;; esac; done # BRIDGE-zhrn-0.41
-  for f in $(compgen -A function); do case "$f" in zharness_*) eval "zhrn_${f#zharness_}() { $f \"\$@\"; }" ;; esac; done # BRIDGE-zhrn-0.41
-} # BRIDGE-zhrn-0.41
-# BRIDGE-zhrn-0.41 END
-
 if [ -n "${ZHRN_GUARD_SRC:-}" ]; then
   [ -f "$ZHRN_GUARD_SRC" ] || die "ZHRN_GUARD_SRC='$ZHRN_GUARD_SRC' is not a file."
   cp "$ZHRN_GUARD_SRC" "$tmp/src.sh"
@@ -63,14 +51,12 @@ fi
 # Same extraction the pre-commit hook and hook-guard.sh use.
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$tmp/src.sh" > "$tmp/guard.sh"
 grep -q '^zhrn_guard_staged_secrets()' "$tmp/guard.sh" ||
-  grep -q '^zharness_guard_staged_secrets()' "$tmp/guard.sh" || # BRIDGE-zhrn-0.41
   die "secret guard missing from $src_label."
 # The commit-msg hook body is the heredoc of create_commit_msg_hook.
 awk '/^function create_commit_msg_hook/{f=1} f&&/<< .HOOK_EOF.$/{on=1;next} on&&$0=="HOOK_EOF"{exit} on' "$tmp/src.sh" > "$tmp/commit-msg.sh"
 grep -q 'grep -qE' "$tmp/commit-msg.sh" || die "commit-msg hook body missing from $src_label."
 # shellcheck disable=SC1090
 source "$tmp/guard.sh"
-declare -F zhrn_guard_staged_secrets >/dev/null || zhrn_bridge_old_core # BRIDGE-zhrn-0.41
 
 # The secret guard reads `git diff --cached`. Give it a scratch clone whose HEAD
 # and index we set per revision pair, so "staged" means exactly that diff. The
