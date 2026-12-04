@@ -68,7 +68,7 @@ they are installed; otherwise say which one is missing and stop at the finding.
 - Point to other skills and docs by path; never paste their text.
 - Add a section only when it holds such a rule; leave out empty sections instead of matching another file's shape.
 - Write "the user", not a person's name.
-- Follow `docs/guides/prompt-engineering-principles.md` when the repo has it.
+- Follow the prompt-engineering principles guide when the repo has one.
 
 ## 5. Report and gate
 
