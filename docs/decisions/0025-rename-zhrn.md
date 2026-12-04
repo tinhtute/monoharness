@@ -22,10 +22,10 @@ The CLI, its package, release assets, installer, environment variables, consumer
    - `scripts/ci/test-rust-migration.sh` (it downloads a published pre-rename release);
    - the paths of the v0.15 plans removed at `3bab3c0`: the `git show` lines in ADRs 0006, 0007, 0011 and 0012, `.claimignore`, and `scripts/ci/verify-doc-links.sh:101-102`;
    - the consumer bootstrap prompt (`README.md:20`, `site/docs/installation.html`), which tells an agent to run `zhrn update` on a pre-0.41 `.zharness/base`;
-   - this repository's `AGENTS.md` managed block and `.gitignore` managed set, until `zhrn update` migrates them at the release (a hand edit would make `update` refuse the block, `cli/src/installer/update.ts:106-110`);
+   - this repository's `AGENTS.md` managed block and `.gitignore` managed set, until `zhrn update` migrated them at the v0.41.0 release (a hand edit would have made `update` refuse the block, `cli/src/installer/update.ts:108-112`);
    - `.monows/plans/completed/`, which is append-only.
 
-   This ADR says `zharness` too, and the 0.41.0 CHANGELOG entry will.
+   This ADR says `zharness` too, and so does the 0.41.0 CHANGELOG entry.
 
 Rejected alternatives:
 
@@ -41,7 +41,7 @@ Costs and risks:
 - Anything outside this repository that still calls `zharness` or reads `ZHARNESS_*` stops working with no fallback.
 - Old releases and their asset names no longer match the docs; this ADR is the pointer.
 - The bridge is a temporary mixed-name state; it is removed, with a test pinning the `update` refusal on an edited legacy block, before the v0.41.0 tag.
-- Until v0.41.0 is published, `reinstall-all.sh --verify` fails closed on its CLI row.
+- Until v0.41.0 was published, `reinstall-all.sh --verify` failed closed on its CLI row.
 
 ## Authority
 
