@@ -1,9 +1,6 @@
 # Playbook: ship
-
 Optional add-on, outside the core lifecycle: the lifecycle (`brainstorm` → `work` → `check` → `git`) ends at a commit or an opened PR, and "ship" here means landing verified PRs and then tagging, publishing, or deploying. `work`, `check`, and `git` never release on their own. Tag, publish and deploy run only on the owner's explicit request. Merging a PR runs on request too, with one carve-out: the [land](#land) step merges a PR on its own when it judges it low risk and `AGENTS.md` § Unattended Shipping says `Auto-merge: low-risk`.
-
 ## Stacked or not
-
 Git/PR workflow and release are separate: opening, stacking, and merging PRs is `git`; steps 7-10 (changelog, tag, delivery check, rollback) are the release. Stack PRs only when one of these holds:
 
 - a later change needs code from an earlier PR that is not merged yet (dependency ordering);
@@ -16,9 +13,7 @@ Otherwise do not stack: one bounded change is one branch and one PR, and no extr
 - Dependent sequence: PR 1 adds a database column, PR 2 (based on PR 1) reads it in the API, PR 3 (based on PR 2) shows it in the UI; each is reviewed on its own diff and landed bottom-up per steps 3-6.
 
 In the steps below, "bottom of the stack" and "contiguous run" collapse to the single PR when nothing is stacked.
-
 ## Steps
-
 1. `recall state` — list commits since the last published tag (the tag is the baseline, not a local version file); verdict release / skip, bump patch (fixes) / minor (feat) / major (breaking), and the key risk in one sentence.
 2. `security-review` (Claude Code built-in) — the diff since that tag; a high-severity finding blocks the release until fixed or explicitly waived by the owner.
 3. `check full` — per PR, bottom of the stack first: record its verdict with the head SHA it covers. Also check every shipped surface: CLI `--help` and version output, install path, migrations, config defaults.
@@ -31,7 +26,6 @@ In the steps below, "bottom of the stack" and "contiguous run" collapse to the s
 10. Name the rollback before closing: the previous tag, and the exact revert or redeploy command.
 
 ## Land
-
 Run on any green PR, or when asked to land one; it replaces steps 3–6 for a single PR outside a release.
 
 1. Preconditions: `gh pr view <n> --json mergeable,headRefOid,baseRefName` is `MERGEABLE`; `gh pr checks <n> --watch --interval 30` passes (cap 60 min) apart from a `risk-verdict` check, which passes only after step 3; no unresolved review thread. Any fails → stop, report the blocker.

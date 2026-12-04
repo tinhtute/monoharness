@@ -1,5 +1,4 @@
 # Playbook: work (bounded mode)
-
 Loaded by [work.md](work.md) for `bounded`.
 
 **Zero-write rule:** bounded/simple mode creates no plans, reports, changesets, or markdown artifacts and never edits an active plan. Evidence: the diff plus captured proof in the response, with the delivery state stated as implemented or locally verified; commit and later states run only through `git` on the owner's explicit request.

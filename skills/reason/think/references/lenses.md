@@ -1,9 +1,6 @@
 # Thinking Lenses
-
 Load from `think` step 5, or for `think lens <name>`. Each lens is a question with a required output. Pick the 3–5 that fit; running all of them is ceremony. A lens that finds nothing gets one line ("reversibility: two-way door, no finding"), not a paragraph.
-
 ## Core
-
 **premise-collapse** — Which single assumption, if false, makes this plan wrong?
 - Output: "This assumes X. If X fails, Y happens." Always name it; fragile X → deform the design to survive it.
 
@@ -20,7 +17,6 @@ Load from `think` step 5, or for `think lens <name>`. Each lens is a question wi
 - Compensating complexity: workaround machinery bigger than the feature means the premise is wrong; name a route change.
 
 ## Risk
-
 **attack-angles** — Run when the plan has external dependencies, concurrency, or data migration.
 
 | Angle | Question |
@@ -39,7 +35,6 @@ Load from `think` step 5, or for `think lens <name>`. Each lens is a question wi
 - Output: each branch with a distinguishable reason and a next action. A guard has a set of causes, not one.
 
 ## Design
-
 **deletion-test** — Imagine deleting the module, layer, or setting.
 - Output: complexity vanishes → it was a pass-through, remove it. Complexity reappears across N callers → it earns its keep.
 
@@ -56,7 +51,6 @@ Load from `think` step 5, or for `think lens <name>`. Each lens is a question wi
 - Output: the official or built-in solution if one exists (default choice unless it demonstrably falls short), plus the transferable mechanism taken from each of 2–3 mature implementations actually read.
 
 ## Evidence
-
 **primary-sources** — Is each load-bearing claim traced to the source that owns it (official docs, source code, spec, live config), not a secondary write-up or memory?
 - Output: claim → source for each load-bearing fact; unverified claims are flagged as assumptions.
 
@@ -67,6 +61,5 @@ Load from `think` step 5, or for `think lens <name>`. Each lens is a question wi
 - Output: the exact question, the smallest artifact that answers it (a logic walkthrough in one HTML file, or several UI variants behind a switch), and what verdict would change the recommendation. Throwaway, no persistence, clearly marked, not merged.
 
 ## Communication
-
 **re-pitch** — The last explanation did not land.
 - Output: the same conclusion in short plain sentences, starting from context the user already has, using the project's own domain terms.

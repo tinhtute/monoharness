@@ -4,9 +4,7 @@ description: Sample GitHub research outputs from real queries
 status: active
 tags: [librarian, examples, github]
 ---
-
 ### Example 1 — Find where a symbol is defined in a repo
-
 **Query:** "Where is `RunE` set on cobra commands in cli/cli?"
 
 **Steps:**
@@ -19,9 +17,7 @@ tags: [librarian, examples, github]
 - Pattern: every subcommand sets `RunE`, never `Run`, for consistent error propagation
 
 ---
-
 ### Example 2 — Explore repo structure before deep diving
-
 **Query:** "What's in the supabase-js SDK, especially auth?"
 
 **Steps:**
@@ -34,9 +30,7 @@ tags: [librarian, examples, github]
 - Fetch is centralized in `src/lib/fetch.ts:12-34` — all requests go through `_fetch`
 
 ---
-
 ### Example 3 — Research API usage patterns across repos
-
 **Query:** "How do popular CLIs handle config precedence (flags > env > file)?"
 
 **Steps:**

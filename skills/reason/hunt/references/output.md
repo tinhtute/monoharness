@@ -1,5 +1,4 @@
 # hunt: output
-
 Loaded by `hunt` when reporting.
 
 Open with one plain line: the outcome and whether changes are committed.

@@ -1,5 +1,4 @@
 # Playbook: refactoring
-
 The structure changes; the behavior does not. A missing feature or real bug found on the way is split out and routed to `feature` or `bug-fix` after the structural change lands.
 
 1. `think` — learn the contract of the affected code; name the structure it is missing (state machine, table, typed model) and the target shape as if built today. The reshape must delete branches or invalid states, not add indirection.

@@ -1,18 +1,14 @@
 # git skill: workflow reference
-
 > This is the `git` skill's own procedure, not a harness-projected playbook. It
 > is not part of the embedded doc set and `zhrn install` never writes it.
 > Edit it here — the binary does not ship workflow procedures. A stale `git.md` under a repository's `docs/playbooks/` is a
 > leftover projection from before the deprojection and can be removed after its ownership is checked.
 
 ## Purpose
-
 Git operations with conventional commits: staging, committing, pushing, pull requests, and merges. `git` owns no harness entity — a missing, stale, or broken harness never blocks it; Git operations remain non-mutating to harness state.
 
 Loaded by `SKILL.md` for `pr` and `merge` only; `cm`/`cp` steps, commit output, error handling, anti-patterns, and exit condition live in `SKILL.md`.
-
 ### `pr`: Create pull request
-
 PRs are based on **remote** diffs, not local — local diff includes unpushed changes.
 
 ```bash
@@ -54,9 +50,7 @@ EOF
 ```
 
 Do not use local-comparison commands (`git diff main...HEAD`, `git diff --cached`, `git status`) to describe PR scope.
-
 ### `merge`: Merge branches
-
 ```bash
 git fetch origin
 git checkout {TO_BRANCH}
@@ -65,12 +59,8 @@ git merge origin/{FROM_BRANCH} --no-ff -m "merge: {FROM_BRANCH} into {TO_BRANCH}
 ```
 
 Merge from `origin/{FROM_BRANCH}`, never the local branch — this ensures only committed+pushed changes are merged, not local WIP. Before merging, check for conflicts: `git merge --no-commit --no-ff origin/{FROM_BRANCH}` then abort. On conflicts: resolve manually, `git add . && git commit`; report to the caller if clarification is needed. Push the result: `git push origin {TO_BRANCH}`.
-
 ## Output Format
-
 **For `pr`/`merge`:** save a report to `.zhrn/cache/reports/git/{YYYYMMDD-HHmm}-{operation}.md` (gitignored local scratch — `git` is a sidecar skill and does not own harness lifecycle artifacts), with frontmatter `title`, `description`, `status: completed`, `created`, `tags: [git, {operation}]`.
-
 ## Exit Conditions
-
 - `pr`: remote branch pushed, PR created from the remote diff with a conventional title and Why / What changed / Scope / Blast Radius / Verification body.
 - `merge`: target branch fetched and merged from the remote source branch with `--no-ff`, conflicts resolved or reported, result pushed.

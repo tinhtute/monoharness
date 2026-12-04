@@ -1,5 +1,4 @@
 # Playbook: recall
-
 Read-only. Rebuilds working context from live state (Git and the plan at `.monows/plans/active/{slug}.md`) and, beyond `state`, from recent chat transcripts, merged PRs and, in `deep`, connected sources.
 
 | Mode | Trigger | Steps |
@@ -9,13 +8,11 @@ Read-only. Rebuilds working context from live state (Git and the plan at `.monow
 | `deep` | `recall deep [topic] [window]` | 1–8; a 7-day window, subagent fan-out, connected MCP sources |
 
 ## Preconditions
-
 1. Select the active plan by name: exactly one non-empty file may exist under `.monows/plans/active/*.md`; IF more → name every candidate and stop.
 2. Remain read-only: no writes, commits, gates, or code changes.
 3. Transcripts and connected sources yield leads, not evidence: label each `lead (unverified)` until step 8 confirms it against Git or GitHub, and never write one to the plan, its Log or its Validation.
 
 ## Steps
-
 1. **Branch state** — resolve the base (do not assume `main`):
 
    ```sh
@@ -43,7 +40,6 @@ Read-only. Rebuilds working context from live state (Git and the plan at `.monow
 8. **Verify** — check every PR, branch and issue from steps 6–7 with `git` and `gh`. A lead Git or GitHub confirms loses its `lead (unverified)` label; one they contradict is dropped and named.
 
 ## Output
-
 `state`: in order: branch and tree state; plan, phase, status; done and WIP; risks and proof gaps; one exact next action (the plan's, IF it still matches Git).
 
 Default and `deep`, stay on the topic, redact secrets and tokens:

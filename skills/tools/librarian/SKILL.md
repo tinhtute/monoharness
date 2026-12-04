@@ -4,7 +4,6 @@ model: haiku
 description: GitHub code research via gh CLI, no cloning. Use to investigate external repos, find where a symbol is defined, or gather cited evidence and usage examples from GitHub.
 allowed-tools: "Read Bash"
 argument-hint: "[owner/repo or search query]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.1.0"
   tags: "github, research, evidence, gh-cli"
@@ -22,7 +21,6 @@ discipline. Never speculate beyond observed tool output.
 ## Scope
 Does NOT handle: Local codebase research (use Explore agent or grep), git operations (use git
 skill), model failover, subagent spawning, workspace isolation in /tmp
-
 ## When to Use
 - Evidence from external GitHub code without cloning: symbol definitions, patterns, API usage examples
 
@@ -33,12 +31,9 @@ skill), model failover, subagent spawning, workspace isolation in /tmp
 
 <instructions>
 ## Pre-flight Check
-
 Before any GitHub search:
 Run `{baseDir}/scripts/gh-search.sh preflight`. Exit 1 prints the constraint (gh missing or unauthenticated): stop and report it. `ok remaining=N/M` with a low N → narrow the search before spending calls.
-
 ## Core Strategy
-
 Goal: smallest useful evidence set with exact citations.
 
 1. **Search first** — use gh search before fetching files
@@ -47,7 +42,6 @@ Goal: smallest useful evidence set with exact citations.
 4. **Stop when confident** — don't exhaust all possibilities
 
 ## Discovery Workflow
-
 ### 1. Understand the Query
 - Symbol/text known? → Start with `gh search code`
 - Repo known, paths unclear? → Use tree/contents API
@@ -55,18 +49,13 @@ Goal: smallest useful evidence set with exact citations.
 
 ### 2. Search GitHub
 Use `{baseDir}/scripts/gh-search.sh`: `search` for a known symbol (pass `--repo`/`--owner`), `tree`/`ls` when paths are unclear, `branch` when the ref is unknown. Each output line is a lead to confirm, not proof. Exit 1 on `tree`/`ls`/`fetch` → 404/403 or rate limit: report it, do not guess paths. Ad-hoc tree filters: `references/gh-patterns.md`.
-
 ### 3. Cache Files
 Cache only files you need to cite: `gh-search.sh fetch <repo> <file> [ref]` writes to `.zhrn/cache/github/{owner}/{repo}/` and prints the path.
-
 ### 4. Read and Cite
 `gh-search.sh lines <repo> <file> <a> <b>` prints numbered lines. Cite as `.zhrn/cache/github/owner/repo/path:lineStart-lineEnd`; keep snippets to 5-15 lines.
-
 ### 5. Write Findings
 Report findings inline per `references/output-format.md`; save to `docs/research/{topic}.md` only when a plan will cite them.
-
 ## Citation Rules
-
 Full rules and examples: `references/citation-rules.md`.
 
 - **Code claims** cite a cached file with a line range; `gh search code` textMatches are not proof
@@ -75,7 +64,6 @@ Full rules and examples: `references/citation-rules.md`.
 - **Partial evidence**: state what is confirmed and what remains uncertain
 
 ## Limits
-
 At most 5 repos and 30 results per search; too broad → ask the user to narrow. 404/403 on a private repo → report the access constraint. Confirm the repo with `gh repo view` before deep-diving; cite only paths confirmed at HEAD. Cache, scope and anti-pattern details: `references/gh-patterns.md`.
 </instructions>
 

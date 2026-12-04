@@ -1,7 +1,5 @@
 # Branch Management
-
 ## Naming Convention
-
 **Format:** `<type>/<descriptive-name>`
 
 | Type | Purpose | Example |
@@ -15,14 +13,12 @@
 | `hotfix/` | Production fixes | `hotfix/payment-crash` |
 
 ## Branch Lifecycle
-
 ### Create
 ```bash
 git checkout <base-branch>
 git pull origin <base-branch>
 git checkout -b feature/new-feature
 ```
-
 ### During Development
 ```bash
 # Regular commits
@@ -32,7 +28,6 @@ git add <files> && git commit -m "feat(scope): description"
 git fetch origin
 git rebase origin/<base-branch>
 ```
-
 ### Before Merge
 ```bash
 # Push final state
@@ -41,7 +36,6 @@ git push origin feature/new-feature
 # Or after rebase (feature branches only)
 git push -f origin feature/new-feature
 ```
-
 ### After Merge
 ```bash
 # Delete local
@@ -50,15 +44,12 @@ git branch -d feature/new-feature
 # Delete remote
 git push origin --delete feature/new-feature
 ```
-
 ## Branch Strategies
-
 ### Simple (small teams)
 ```
 main (production)
   └─ feature/* (development)
 ```
-
 ### Git Flow (releases)
 ```
 main (production)
@@ -68,15 +59,12 @@ develop (staging)
   ├─ hotfix/*
   └─ release/*
 ```
-
 ### Trunk-Based (CI/CD)
 ```
 main (always deployable)
   └─ short-lived feature branches
 ```
-
 ## Quick Commands
-
 | Task | Command |
 |------|---------|
 | List branches | `git branch -a` |

@@ -1,9 +1,6 @@
 # Failure Pattern Reference
-
 Use this when a bug has repeated, a first fix did not hold, or the symptom smells like runtime state rather than local code syntax.
-
 ## Gotchas
-
 | What happened | Rule |
 |---|---|
 | Patched the wrong copy of a duplicated surface | Trace backward to the instance that actually runs before editing |
@@ -15,7 +12,6 @@ Use this when a bug has repeated, a first fix did not hold, or the symptom smell
 | Patched a capability the run surface never had | Confirm the simulator/sandbox/entitlement supports it before writing code |
 
 ## Stale Verifier Or Tool Cache
-
 Signals: verifier output points at deleted temp worktrees, old generated files, or paths outside the current repo; rerunning after a clean checkout changes the file path but not the current code.
 
 Checks:
@@ -24,7 +20,6 @@ Checks:
 - Re-run the same verifier from the current repo root.
 
 ## Worker Queue Or DB Boundary
-
 Signals: UI says work is running but no worker processes it; logs show scheduler activity but no queued row; retry fixes one item but not the pipeline.
 
 Checks:
@@ -33,7 +28,6 @@ Checks:
 - Add a regression test around the enqueue boundary, not only the worker body.
 
 ## Generated Rebuild Boundary
-
 Signals: source changed but generated output, app bundle, CLI artifact, archive, checksum, or release package still contains old behavior.
 
 Checks:
@@ -42,7 +36,6 @@ Checks:
 - Inspect the generated artifact contents, not just the source diff.
 
 ## Guard Lifetime Race
-
 Signals: permission, auth, or state guard looks correct locally but a delayed callback, app relaunch, or alternate entry point bypasses it.
 
 Checks:
@@ -51,7 +44,6 @@ Checks:
 - Prefer explicit durable state over transient flags when the guard must survive relaunch.
 
 ## Atomic Temp Filename
-
 Signals: concurrent runs collide, cleanup removes the wrong file, or a partially written output is observed.
 
 Checks:
@@ -60,7 +52,6 @@ Checks:
 - Test two concurrent or back-to-back runs when the tool supports it.
 
 ## Path, Cwd, Or Symlink Escape
-
 Signals: an operation intended for one root touches a sibling directory, follows a symlink unexpectedly, or behaves differently from another working directory.
 
 Checks:
@@ -69,7 +60,6 @@ Checks:
 - Reproduce from a non-default cwd and through any UI entry point that supplies paths.
 
 ## CLI Effect Scope Drift
-
 Signals: preview, dry-run, size, count, or report output is computed from one predicate, but execution mutates a broader or different set.
 
 Checks:
@@ -78,7 +68,6 @@ Checks:
 - Assert partial failures report the exact skipped and completed items.
 
 ## CLI Wrapper Or PATH Drift
-
 Signals: source-tree invocation works, but the installed command, package wrapper, PATH shim, completion, or package-manager install path runs old code or a different binary.
 
 Checks:
@@ -87,7 +76,6 @@ Checks:
 - Check PATH order and use absolute system-tool paths where wrappers should not intercept.
 
 ## Interactive Stdin Or TTY Hang
-
 Signals: CI stalls, spinner never finishes, a subprocess reads from the script body, or an auth prompt appears in non-interactive mode.
 
 Checks:
@@ -96,7 +84,6 @@ Checks:
 - Stub external prompt tools through PATH when timeout wrappers exec real binaries.
 
 ## Subprocess Pipe Backpressure
-
 Signals: a long-running child process hangs only on large output, small fixtures pass, or the parent waits for exit before reading stdout/stderr. The child may be blocked on a full pipe buffer while the parent is blocked on `wait`.
 
 Checks:
@@ -105,7 +92,6 @@ Checks:
 - Preserve stderr tails or structured error output for diagnostics without holding the whole stream in memory.
 
 ## Signal Or Partial-Failure Mapping
-
 Signals: cancel, timeout, SIGINT, or SIGTERM is reported as success or as a normal business failure; temp files, locks, or operation logs make retries look complete.
 
 Checks:
@@ -114,7 +100,6 @@ Checks:
 - Test retry and idempotency after a partial write.
 
 ## CLI Stream Contract Regression
-
 Signals: automation breaks after human logs, progress output, JSON shape, stdout/stderr routing, or exit-code behavior changes.
 
 Checks:
@@ -123,7 +108,6 @@ Checks:
 - Snapshot or parse JSON/schema output and include non-interactive coverage.
 
 ## Snapshot Rebuild Drops Carried Field
-
 Signals: live data shows up at the data source and on the wire but a downstream view sees it empty; the field has a default value (`var x: [T] = []`, `var y: Int? = nil`) that lets memberwise init compile without it; the symptom appears only on the path where the snapshot is rebuilt (icon resolution, decoration, redaction), not on a fresh fetch.
 
 Checks:
@@ -132,7 +116,6 @@ Checks:
 - Prefer `with(...)` mutating helpers or `inout` mutation over fresh memberwise init when only one field is changing.
 
 ## Multi-Sample Command Cold Start
-
 Signals: a CLI tool that takes `-l N` / `--samples N` / `--repeat N` returns one block of zeros and one block of real data; aggregating all blocks yields zeros; only the second sample carries real measurements.
 
 Checks:
@@ -141,7 +124,6 @@ Checks:
 - When in doubt, raise `-l` to 3 and confirm sample 2 and 3 agree; sample 1 stays zero.
 
 ## Locale-Dependent Subprocess Output
-
 Signals: numbers parse correctly for the author and come back zero, truncated, or wildly wrong for some users; a percentage, size, or duration is right in one region and broken in another; the same parser was already patched once for a different field.
 
 Checks:
@@ -150,7 +132,6 @@ Checks:
 - Treat translated output as a format change, not a string change: field order, units, and label names can all move.
 
 ## Single-Probe Existence Check
-
 Signals: a "is it installed / running / registered / active" verdict is wrong for a subset of users, and the wrong verdict then drives a destructive or user-visible action (flagged as orphaned, offered for deletion, a feature silently disabled). The subset shares an install method, a packaging convention, or an OS feature the probe does not know about.
 
 Checks:
@@ -159,7 +140,6 @@ Checks:
 - Weight the failure asymmetrically: when the verdict authorizes removal, a false "absent" destroys data while a false "present" only leaves something behind. Require corroboration from a second source before the destructive branch.
 
 ## Aggregation Key Variant
-
 Signals: a count, log roll-up, event tally, or per-category breakdown is short by some entries; the missing items share a trait (a system-derived path, a localized string, a prefixed command name); the base-form key matches but a derived variant (`<base>-system`, a suffix, a prefix) is silently dropped.
 
 Checks:
@@ -168,7 +148,6 @@ Checks:
 - Add a fixture row for each known variant so a future key shape that escapes the matcher fails the test instead of the aggregate.
 
 ## Whole-Buffer Decode Collapse
-
 Signals: a parser that works on your machine returns nothing on someone else's; the affected user has an accented device name, a non-ASCII filename, or an unusual process argument; the failure is total (every row gone) rather than partial (one row garbled). Distinct from pipe backpressure: the bytes arrived, the decode threw them away.
 
 Checks:
@@ -178,7 +157,6 @@ Checks:
 - Real failure is reported by exit status and timeout, not by decode success. Point callers at those instead.
 
 ## Denied Read Returns A Plausible Value
-
 Signals: a metric is right for some subjects and wrong for others, and the split follows ownership: your own processes/files are correct, root-owned or other-user ones read zero, stale, or absent. No error is logged because the API answered.
 
 Checks:
@@ -187,7 +165,6 @@ Checks:
 - Prefer a source that answers uniformly for every subject (a tool that reports all processes regardless of owner) over a precise one that silently degrades for some.
 
 ## Recovery Gated On The Artifact It Restores
-
 Signals: a repair, reinstall, or self-heal path reports the same dead end no matter how many times it runs; the broken state persists across reinstalls; the repair "has always been there" but no evidence exists that it ever succeeded.
 
 Checks:
@@ -197,7 +174,6 @@ Checks:
 - Make the repair own the outcome rather than assume it: write the artifact, then prove it by querying the system, and log the query's raw output instead of discarding it.
 
 ## Watchdog Tuned To The Fast Path
-
 Signals: an operation is reported as failed, stalled, or "no progress" while it was actually healthy; the report comes from users on slow links, cold caches, network volumes, or large payloads; retrying makes it fail at the same elapsed time every run.
 
 Checks:
@@ -208,7 +184,6 @@ Checks:
 - Check whether a second bound already covers a genuinely hung run. If so, the extra timer can only ever fire early.
 
 ## Display-String Comparison
-
 Signals: a comparison based on user-facing text produces a verdict that never resolves: a perpetual "update available" that installs nothing, a diff that always reports changed, a match that never fires. The two sides format the same underlying value differently.
 
 Checks:

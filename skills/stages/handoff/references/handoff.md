@@ -1,13 +1,8 @@
 # Playbook: handoff
-
 A handoff preserves session continuity; it does not imply business acceptance or deployment. Persist resumable state in the active plan's `## Current State and Next Action`, close every cleanly checked phase, and at final closure compact the plan and move `.monows/plans/active/{slug}.md` to `.monows/plans/completed/{slug}.md`.
-
 ## Owned Plan State
-
 The closing phase's `status:` line (only to `done`), `## Current State and Next Action`, and the step 6 compaction. Preserve every phase/task definition. `## Log` is the sole task execution-status source. Re-read the plan after any compaction.
-
 ## Steps
-
 Step 5 closes with the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path.
 
 - **Exit 0** — written and read back.

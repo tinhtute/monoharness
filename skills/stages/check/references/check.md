@@ -1,9 +1,6 @@
 # Playbook: check
-
 Durable `gate` runs automated checks and records the verdict in `## Validation`; `work` runs it after every phase. `full` includes the gate and adds the complete Security, Performance, Architecture, and Code Quality review, once, on the final phase of a plan whose lane requires it.
-
 ## Lane Matrix
-
 This table is the single source of truth for lane → proof, review depth, and judge. The commit-time guard (`scripts/install-git-hooks.sh`, R3/R4) and `scripts/ci/test-guards.sh` read the same rows; change all three together. The guard applies the rows at the effective lane: a diff that touches an always-review path from [check-risk.md](check-risk.md) raises the declared lane to `high-risk` (R6).
 
 | Lane | Required proof | Final check mode | Review depth | Judge |
@@ -15,9 +12,7 @@ This table is the single source of truth for lane → proof, review depth, and j
 Whether a green PR needs a person is a separate, commit-bound verdict: [check-risk.md](check-risk.md).
 
 **Final check mode rule:** `full` IF the plan's lane is `high-risk` or the owner explicitly invoked `check full`; else the lane's mode above. A plan's existence or its phase count never selects `full`. Report the rule as the reason: `mode: full (lane high-risk)`, `mode: full (explicit)`, `mode: gate (lane normal, final phase)`.
-
 ## Preconditions and Modes
-
 1. Preserve invocation intent:
    - `auto` (default) — a direct change → resolve to `bounded` without reading any plan; a named durable initiative → `gate`, and invalid initiative state never falls back to `bounded`. Ambiguous → ask. `auto` never resolves to `full`, and an active plan's mere existence never selects `gate`.
    - `gate`, `full` (never run by `work`), `bounded` (aliases: `simple`, `review`).
@@ -25,9 +20,7 @@ Whether a green PR needs a person is a separate, commit-bound verdict: [check-ri
 3. After the preflight succeeds, print the resolved mode before running checks or writing state: `mode: {resolved} ({reason})`. A failed preflight reports its blocker instead.
 
 **Zero-write rule:** `bounded` is always response-only and never appends to Validation. Invocation intent wins: an active plan never upgrades `bounded`.
-
 ## Steps
-
 1. **Load scope** — the diff and verification commands; gate/full also the phase and the `## Log`/`## Validation` tails.
 2. **Classify** — depth by blast radius; scope on target, drift, or incomplete (a surface violation blocks a clean verdict).
 3. **Run the automated gate** — tests, types, lint, build, in repository order. IF `scripts/workflow/record-check.sh` exists → `bash scripts/workflow/record-check.sh -- "cmd1" "cmd2"`; else keep each exit code (never let a pipe hide it). Cite the raw commands.
@@ -38,7 +31,6 @@ Whether a green PR needs a person is a separate, commit-bound verdict: [check-ri
 8. **Evidence and plan state** (gate/full) — `check-durable.md` steps 8–11.
 
 ## Output Format
-
 ```text
 mode: gate | full | bounded
 depth: quick | standard | deep

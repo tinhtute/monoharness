@@ -1,5 +1,4 @@
 # Playbook: ambition
-
 Target: a task, a prompt, or an existing feature to rework deeper (a path, PR or plan). Writes the rewrite, then whatever the owner's chosen route writes.
 
 1. `ambition` — pick the lens (depth by default); for an existing feature, read its code, tests and history as `Raw:` and its current tests as the floor for `Judge:`.

@@ -1,5 +1,4 @@
 # Playbook: pause
-
 The write-side twin of [session-pickup](session-pickup.md): leave a checkpoint a cold-start agent resumes from. Runs only on an explicit pause ("pause", "stop here", "save state for later"). "Keep going", "don't stop" or "going to bed, keep going" is not a pause: continue the current playbook.
 
 1. Stop at a safe boundary: finish the current atomic step or back it out; start nothing new; stop every running sub-agent and confirm each stop.

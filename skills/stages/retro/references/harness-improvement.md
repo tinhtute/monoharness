@@ -1,7 +1,5 @@
 # Harness improvement — {slug}
-
 Copy to `.monows/plans/active/harness-improvement-{slug}.md` only when a `retro` fix runs in experiment mode.
-
 ## Baseline
 - representative job:
 - accepted outcome:
@@ -20,7 +18,6 @@ If <smallest change> is added at <owner>, then a fresh agent will
 Evidence that would weaken this:
 Maintenance owner and removal condition:
 ```
-
 ## Native proof
 - command:
 - result:

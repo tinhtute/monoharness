@@ -1,7 +1,5 @@
 # Playbook: work
-
 ## Preconditions and Modes
-
 1. Resolve mode:
    - `auto` (default) — `full` IF the request names or continues a durable initiative; else `bounded` unless rejected below; else route to `brainstorm`. An active plan's existence never selects `full`.
    - `full [phase {slug}]` — execute the next phase of the one non-empty plan under `.monows/plans/active/`; IF several → list them and stop.
@@ -11,9 +9,7 @@
 
 IF the mode is `bounded` → read [work-bounded.md](work-bounded.md) now and follow it.
 IF the mode is `full` → read [work-full.md](work-full.md) now and follow it.
-
 ## Memory
-
 Write `docs/memory/{id}.md` only for a fact correction (set the old file's `superseded_by`), a durable lesson, or a lasting owner preference. Never store secret values; record only that a secret exists, its scope, and where to fetch it.
 
 escalate_when: ask the owner and stop — locked schema or requirements would change; a verification command fails again with no new evidence since its last run; a product rule conflicts.

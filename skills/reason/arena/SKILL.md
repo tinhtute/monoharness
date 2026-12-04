@@ -2,22 +2,17 @@
 name: arena
 description: "Design bakeoff: sub-agents build one artifact several ways, a rubric picks the base, the best parts of the rest are grafted on. Use when the right design is unclear."
 argument-hint: "[artifact to design] [runners and models]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.1.0"
 ---
-
 # Arena: Build It Several Ways, Keep the Best
-
 ## Outcome Contract
-
 - Outcome: one artifact built from the strongest candidate, improved with the best parts of the others.
 - Done when: every candidate is scored on the same rubric, the base and each graft are named with the rubric point they win, and the merged artifact passes its check.
 - Evidence: each candidate's output path, the score table, the judge's pick, and the final check output.
 - Writes: candidates go to scratch paths outside the repo; only the merged artifact lands in the repo.
 
 ## Process
-
 1. **Frame.** Name the artifact, a 3–6 point rubric, the runners (2–4) and each runner's model, and one output location per runner. Mixing model families widens the spread.
 2. **Fan out.** Spawn every runner in one message, in the background, on an identical brief built per the `work` skill's `work-swarm.md` reference; only the output path differs.
 3. **Cross-judge.** Score each candidate yourself, then ask a judge for its pick and reasons; a judge on a different model family from the runners is recommended.
@@ -26,9 +21,7 @@ metadata:
 6. **Verify.** Run the artifact's check on the merged result. A problem the check finds that every candidate missed means the frame was wrong: reframe and re-run. One a candidate caught means a missed graft: return to step 5. Never patch over it.
 
 Candidates that diverge wildly mean the brief was under-specified: reframe the rubric or the brief and re-run; never average them.
-
 ## Output
-
 ```
 Base:     [runner, model, total score]
 Grafts:   [from runner → part, rubric point it wins]

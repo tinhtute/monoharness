@@ -12,9 +12,7 @@ Defer to: `git` for commit messages and PR text.
 Rule IDs (`P1`, `C3`) are stable so a review can cite them: never renumber, and a removed rule leaves a gap.
 
 Both jobs change wording, never meaning. Keep every fact, caveat, number, citation, link, code span and heading. Source text missing → ask for it and stop. Return the final prose only; explain changes only when asked.
-
 ## Polish a draft
-
 Edit lightly: cut filler and repetition, fix rhythm within a paragraph, and keep the outline and the author's voice. Restructure sections only when asked.
 
 - **P1.** Cut throat-clearing openings, meta-writing (`in this section we will explore`), and conclusions that restate the body.
@@ -25,7 +23,6 @@ Edit lightly: cut filler and repetition, fix rhythm within a paragraph, and keep
 - **P6.** Mixed EN/VI: apply each language's rules to its own text and use the same term for the same concept throughout.
 
 ## CHANGELOG and release notes
-
 Input: the commit list since the last tag (`git log --oneline <tag>..HEAD`) and the current `CHANGELOG.md`.
 
 - **C1.** Follow the file's existing format and sections (Keep a Changelog here, under `## [Unreleased]`).

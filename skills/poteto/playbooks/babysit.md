@@ -1,5 +1,4 @@
 # Playbook: babysit
-
 Get open PRs to merge-ready. Never merges: a loop that fixes its own PR must not also approve it. At merge-ready, hand off to the `ship` playbook's [land](ship.md#land) step.
 
 1. Declare the mode before any poll: `drive` (loop to merge-ready; in Claude Code run it under `/loop` self-paced, never a sleep loop), `threads-only` (answer review comments only), or `check` (one status pass and a report).

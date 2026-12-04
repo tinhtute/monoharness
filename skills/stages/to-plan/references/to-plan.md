@@ -1,9 +1,6 @@
 # Playbook: to-plan
-
 Turn the locked `## Goal` of `.monows/plans/active/{slug}.md` into `## Phases and Verification` in that same file. `to-plan` runs only for `high-risk`; a `normal` plan → stop and route to `work full phase main` (lock already wrote its phase). Requires exactly one non-empty active plan with a complete Goal; ambiguous → `brainstorm refine`. Arguments: `full` (whole plan) or `phase {slug}` (add one phase).
-
 ## Section Shape
-
 Add `constraints:` and `recovery:`, and waves per phase.
 
 ```markdown
@@ -24,9 +21,7 @@ Add `constraints:` and `recovery:`, and waves per phase.
 Write `status:` directly under `phase_slug:`, indented two spaces with no bullet (the guard reads only that form). Values: `planned|in-progress|checked|done`.
 
 After a phase/task definition is written, it is immutable; work/check/handoff may change only that phase's lifecycle status in this file. Do not add task status fields. `## Log` is the sole task execution-status source; never write parallel task/phase state anywhere else.
-
 ## Steps
-
 1. **Read the Goal** — requirements, non-goals, lane, and the validation expectations (`success_signal:`, each `acceptance:`).
 2. **Approach** — the smallest viable path, the rejected alternative, risks and recovery.
 3. **Phases** — split only for dependency, risk, or independent verification; each phase leaves the system usable. A requirement only the owner can accept by looking (look, feel, motion) → put that owner look in the first phase, on a tracer that renders enough of the real surface to judge it; later phases depend on it.

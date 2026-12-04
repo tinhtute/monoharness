@@ -1,5 +1,4 @@
 # Playbook: investigation
-
 Read-only: write no file, plan or commit.
 
 1. `think` for a decision or judgment; `hunt` for a concrete symptom; `how` for how a subsystem works or where code belongs.

@@ -3,7 +3,6 @@ name: work
 description: "Execution orchestrator after `brainstorm` (and `to-plan` for high-risk). Runs phases wave-by-wave from locked artifacts, verifies each task, and hands off to `check`, `git`, or `handoff`."
 license: MIT
 argument-hint: "[mode:auto|full|bounded|simple] [phase-name?] [--notes?]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.5.2"
 ---

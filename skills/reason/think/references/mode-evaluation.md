@@ -1,5 +1,4 @@
 # Evaluate Mode (Kill / Keep / Pivot)
-
 Activate when the user wants to judge whether something should exist, be kept, exposed, or removed. Typical triggers: "should we keep this", "is this worth it", "do we even need X", "có nên giữ không", "có đáng làm không", "bỏ đi được không".
 
 State the evaluation target and what kind of judgment is needed (value, risk, or tradeoff). Take a current-state snapshot: what it does, who uses it, what depends on it; grep and read before opining.

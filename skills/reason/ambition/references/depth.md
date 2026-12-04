@@ -1,5 +1,4 @@
 # Depth: Do It the Way the Field's Best Would
-
 Same outcome, higher standard. Source: Felix Rieseberg, "How to be more ambitious" (2026-10-13), Depth.
 
 | Slot | Ask | Fails when |

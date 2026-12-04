@@ -1,9 +1,6 @@
 # Playbook: brainstorm (lock and refine)
-
 Loaded by [brainstorm.md](brainstorm.md) for `lock` and `refine`.
-
 ## Plan Skeleton
-
 A lock writes exactly this shape; the pre-commit guard parses its headings and `lane:`/`phase_slug:`/`status:`/`lifecycle_status:`, so never rename them.
 
 ```markdown
@@ -51,9 +48,7 @@ For `normal`, write the phase too and route straight to `work`:
 ```
 
 with `exact_next_action: work full phase main`. Each later section belongs to its stage. `## Log` is the sole task execution-status source. Once lock (normal) or `to-plan` (high-risk) defines phases and tasks, those definitions are immutable: a refine never alters them or resets history.
-
 ## Steps
-
 5. **Slug** — short and stable. The canonical active path is `.monows/plans/active/{slug}.md`; never a second file for the same work.
 6. **Project identity** — IF `.monows/PROJECT.md` is absent → copy `cli/docs/embedded/templates/project.identity.md` (consumer repo: `zhrn install`). Answer every question; the lock never completes while a `<...>` remains.
 7. **Lock** — IF the active plan holds a `wayfinder` `## Map` whose every `Q` line is `decided` or `out-of-scope` and no `fog:` line remains → lock that file in place: keep `## Map` as the decision record, derive requirements from its decisions (`source: Q<n>`), and write the rest of the skeleton above (the lane's phase and `exact_next_action:`). Otherwise confirm no non-empty plan exists under `.monows/plans/active/`; IF one exists → stop and name it. Write the skeleton with the lane and `## Goal` filled.

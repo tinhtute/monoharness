@@ -3,7 +3,6 @@ name: wayfinder
 description: "Chart a Goal too fogged for one session as a decision map in the active plan, settle one decision per session, then hand it to brainstorm lock. Use when grilling shows the work spans sessions."
 license: MIT
 argument-hint: "[destination, @file refs, or nothing to resume the map]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.0.0"
 ---

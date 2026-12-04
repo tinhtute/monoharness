@@ -1,9 +1,6 @@
 # Output Format for GitHub Research Findings
-
 Structured Markdown format for research findings, reported inline or saved to `docs/research/{topic}.md` when a plan cites them.
-
 ## File Structure
-
 ```markdown
 ---
 title: {topic}
@@ -33,11 +30,8 @@ tags: [github, {repo-name}, {additional-tags}]
 ## Next Steps (optional)
 - 1-3 narrow fetches/checks to resolve remaining ambiguity
 ```
-
 ## Section Details
-
 ### Frontmatter
-
 **Required fields:**
 - `title` — topic or query being researched
 - `description` — one-line summary of what was found
@@ -55,9 +49,7 @@ created: 2026-04-23
 tags: [github, cli, cobra, command-structure]
 ---
 ```
-
 ### Summary Section
-
 **Purpose:** High-level answer in 1-3 sentences.
 
 **Guidelines:**
@@ -87,9 +79,7 @@ results). All examples follow the hooks pattern with dependency arrays.
 I searched the repo and found some files and then cached them and read them.
 (describes process, not findings)
 ```
-
 ### Locations Section
-
 **Purpose:** List where things are, with brief context.
 
 **Format:**
@@ -128,9 +118,7 @@ I searched the repo and found some files and then cached them and read them.
 - Found it in root.go
 (no path, no line range, no context)
 ```
-
 ### Evidence Section
-
 **Purpose:** Prove your claims with cited snippets or command output.
 
 **Guidelines:**
@@ -171,9 +159,7 @@ I searched the repo and found some files and then cached them and read them.
 - All matches in `packages/react/src/` directory
 - Pattern: `useEffect(() => { ... }, [deps])`
 ```
-
 ### Searched Section (Optional)
-
 **Purpose:** Document search scope when results are incomplete or nothing found.
 
 **When to include:**
@@ -198,9 +184,7 @@ I searched the repo and found some files and then cached them and read them.
 - Cached top 3 examples for citation
 - Scope: facebook org repos, limited to 20 results
 ```
-
 ### Next Steps Section (Optional)
-
 **Purpose:** Suggest concrete next actions to resolve remaining questions.
 
 **Guidelines:**
@@ -231,9 +215,7 @@ I searched the repo and found some files and then cached them and read them.
 - Look at other files
 (too vague, not actionable)
 ```
-
 ## Complete Example
-
 ```markdown
 ---
 title: useEffect hook usage in React
@@ -275,9 +257,7 @@ representative examples for detailed citation.
 - Search for `useEffect` without deps array: `gh search code "useEffect(() =>" --repo facebook/react`
 - Check React docs for official examples: `gh search code "useEffect" --repo facebook/react --path docs/`
 ```
-
 ## Tips
-
 1. **Lead with findings, not process** — readers want answers, not methodology
 2. **Cite precisely** — line ranges make findings verifiable
 3. **Keep snippets short** — 5-15 lines, not 50
@@ -286,7 +266,6 @@ representative examples for detailed citation.
 6. **Use optional sections wisely** — only include Searched/Next Steps when needed
 
 ## Saved Findings
-
 Report findings inline. Save to `docs/research/{topic}.md` only when a plan will cite them, with frontmatter:
 ```yaml
 ---
