@@ -1,6 +1,6 @@
 # Playbook: autopilot
 
-A queue of PRs handed to one coordinator (the main agent) and carried to verified or through merge. The coordinator owns the verdicts, never the PRs. A multi-day program of many units runs [orchestrate.md](orchestrate.md); one in-session wave runs [swarm.md](swarm.md). The brief template, retry by cause, and the PR-owner force-push and respawn lease rules live in [work-swarm.md](../../stages/work/references/work-swarm.md); follow them there.
+A queue of PRs handed to one coordinator (the main agent) and carried to verified or through merge. The coordinator owns the verdicts, never the PRs. A multi-day program of many units runs [orchestrate.md](orchestrate.md); one in-session wave runs [swarm.md](swarm.md). The brief template, retry by cause, and the PR-owner force-push and respawn lease rules live in the `work` skill's `work-swarm.md` reference; follow them there.
 
 Declare the mode before spawning. The grant covers only the PRs the owner named; a PR outside the queue, or one the owner keeps, stops at verified, and a request to state the plan is not a go. The queue request is the go for each PR owner to push its own branch and open its PR.
 

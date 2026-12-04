@@ -328,6 +328,56 @@ if grep -q "You should\|You must\|You can" "$SKILL_FILE"; then
   anti_patterns_found=true
 fi
 
+# A relative markdown link in any .md under the skill directory must resolve
+# inside it: installed skills sit flat (skills/<name>/), so a link that climbs
+# out of the skill dead-ends after install (skills/stages/work/SKILL.md:15).
+if command -v python3 >/dev/null 2>&1; then
+  escaping_links="$(python3 -I - "$SKILL_DIR" <<'PY'
+import os, re, sys
+root = os.path.normpath(os.path.abspath(sys.argv[1]))
+link = re.compile(r'\]\(\s*<?([^)\s>]+)')
+refdef = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)')
+for dirpath, _, names in os.walk(root):
+    for name in sorted(names):
+        if not name.endswith('.md'):
+            continue
+        path = os.path.join(dirpath, name)
+        fence = None
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            for n, line in enumerate(fh, 1):
+                m = re.match(r'\s*(`{3,}|~{3,})', line)
+                if m:
+                    run = m.group(1)
+                    if fence is None:
+                        fence = run
+                    elif run[0] == fence[0] and len(run) >= len(fence) and not line.strip()[len(run):]:
+                        fence = None
+                    continue
+                if fence:
+                    continue
+                bare = re.sub(r'`[^`]*`', '', line)
+                targets = link.findall(bare) + refdef.findall(bare)
+                for target in targets:
+                    target = target.split('#', 1)[0]
+                    if not target or re.match(r'[a-zA-Z][a-zA-Z0-9+.-]*:', target) or target.startswith('/'):
+                        continue
+                    dest = os.path.normpath(os.path.join(dirpath, target))
+                    if os.path.commonpath([root, dest]) != root:
+                        print(f"{os.path.relpath(path, root)}:{n} -> {target}")
+PY
+)"
+  if [ -n "$escaping_links" ]; then
+    echo "  ❌ Relative link(s) escape the skill directory (dead after a flat install; skills/stages/work/SKILL.md:15):"
+    printf '%s\n' "$escaping_links" | sed 's/^/     /'
+    echo "     Next: name the target skill and its file instead, e.g. the \`work\` skill's \`work-swarm.md\` reference."
+    inc ERRORS
+    anti_patterns_found=true
+  fi
+else
+  echo "  ⚠️  python3 not found; relative-link escape check skipped"
+  inc WARNINGS
+fi
+
 # Every skill named in a "Defer to:" line or a "Defer To Instead" section must
 # exist under skills/<name>/ or skills/<category>/<name>/; a compound target
 # (`brainstorm grill`) is checked by its first word.
