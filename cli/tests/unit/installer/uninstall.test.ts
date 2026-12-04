@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { testEnv } from '../../helpers/env'
 
 afterAll(removeTempDirs)
 
@@ -21,7 +22,7 @@ function run(args: string[], config = configHome()) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: config },
+    env: testEnv({ XDG_CONFIG_HOME: config }),
   })
 }
 
