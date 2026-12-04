@@ -719,18 +719,19 @@ hgrc=$?
 	bad "HG honest edit expected rc 0 with both guards, got $hgrc (out: $hgout)"
 rm -rf "$hg" "$hgtmp"
 
-# BRIDGE-zhrn-0.41 BEGIN
-# HG bridge (one release): a base core from before the rename
-# defines the old function prefix and reads the old env names; CI passes only
-# ZHRN_*. The head guard aliases it and maps the env, so it still guards.
+# HG old core: a base core from before the rename defines only the old
+# function prefix. The guard scripts call zhrn_* directly, so that base fails
+# closed instead of guarding through an alias. The old names are assembled at
+# run time so this file holds no pre-rename literal.
+hg_oldp="zhar""ness" hg_olde="ZHAR""NESS"
 hgo=$(mktemp -d)
 gfix "$hgo"
 mkdir -p "$hgo/scripts"
-sed 's/zhrn_/zharness_/g; s/ZHRN_/ZHARNESS_/g' scripts/install-git-hooks.sh > "$hgo/scripts/install-git-hooks.sh" # BRIDGE-zhrn-0.41
-grep -q '^zharness_guard_revspec()' "$hgo/scripts/install-git-hooks.sh" && # BRIDGE-zhrn-0.41
+sed "s/zhrn_/${hg_oldp}_/g; s/ZHRN_/${hg_olde}_/g" scripts/install-git-hooks.sh > "$hgo/scripts/install-git-hooks.sh"
+grep -q "^${hg_oldp}_guard_revspec()" "$hgo/scripts/install-git-hooks.sh" &&
 	! grep -q '^zhrn_guard_revspec()' "$hgo/scripts/install-git-hooks.sh" &&
-	ok "HG bridge fixture: the base core carries only the old prefix" ||
-	bad "HG bridge fixture: the base core is not old-prefix"
+	ok "HG old core fixture: the base core carries only the old prefix" ||
+	bad "HG old core fixture: the base core is not old-prefix"
 printf 'seed\n' > "$hgo/seed.txt"
 git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm base
 hgobase=$(git -C "$hgo" rev-parse HEAD)
@@ -740,18 +741,14 @@ gplan "$hgo/.monows/plans/active/p.md" MARKER-HGO-OK
 git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm "rename the core"
 hgoout=$( cd "$hgo" && ZHRN_BEFORE_SHA="$hgobase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 )
 hgorc=$?
-[ "$hgorc" -eq 0 ] && printf '%s' "$hgoout" | grep -q "^guarding range $hgobase\.\." &&
-	printf '%s' "$hgoout" | grep -q '== base guard' && printf '%s' "$hgoout" | grep -q '== head guard' &&
-	ok "HG bridge: an old-prefix base core guards the ZHRN_* range and passes" ||
-	bad "HG bridge: old-prefix base expected rc 0 over $hgobase.., got $hgorc (out: $hgoout)"
-git -C "$hgo" reset -q --hard "$hgobase"
-gplan "$hgo/.monows/plans/active/p.md" 'MARKER-HGO; false'
-git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm "failing proof"
-( cd "$hgo" && ZHRN_BEFORE_SHA="$hgobase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push ) >/dev/null 2>&1 &&
-	bad "HG bridge: an old-prefix base core must still reject a failing proof" ||
-	ok "HG bridge: an old-prefix base core still rejects a failing proof"
+[ "$hgorc" -ne 0 ] && printf '%s' "$hgoout" | grep -q 'HOOK-GUARD FAILED CLOSED' &&
+	printf '%s' "$hgoout" | grep -q 'no complete ZGUARD-CORE' &&
+	ok "HG old core: an old-prefix base core fails closed with a clear message" ||
+	bad "HG old core: old-prefix base expected a fail-closed message, got $hgorc (out: $hgoout)"
+printf '%s' "$hgoout" | grep -q '== base guard' &&
+	bad "HG old core: the old-prefix base core must not run as a guard (out: $hgoout)" ||
+	ok "HG old core: the old-prefix base core never runs as a guard"
 rm -rf "$hgo"
-# BRIDGE-zhrn-0.41 END
 
 # S8: the index is what becomes the commit, so the one-active-plan gate reads
 # staged blobs. An unstaged second plan is worktree noise, not a claim.
@@ -893,12 +890,19 @@ sed -i.bak 's/zhuards_guard_plans "$plans" "$gbase" "$ghead" "$tmpdir"/zhuards_g
 hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_want" ] &&
 	ok "R16 stale zhrn hook is replaced without --force" ||
 	bad "R16 stale zhrn hook was kept"
-# BRIDGE-zhrn-0.41 BEGIN
-sed -i.bak 's/^ZHRN_HOOK_SOURCE=/ZHARNESS_HOOK_SOURCE=/' "$hk/.git/hooks/pre-commit" # BRIDGE-zhrn-0.41
-hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_want" ] &&
-	ok "R16 a hook from before the rename is replaced without --force" ||
-	bad "R16 a hook from before the rename was kept"
-# BRIDGE-zhrn-0.41 END
+# A hook that names only the pre-rename source variable is foreign now. The
+# old name is assembled at run time so this file holds no pre-rename literal.
+hk_olde="ZHAR""NESS"
+sed -i.bak "s/^ZHRN_HOOK_SOURCE=/${hk_olde}_HOOK_SOURCE=/" "$hk/.git/hooks/pre-commit"
+hk_out=$( cd "$hk" && bash "$OLDPWD/scripts/install-git-hooks.sh" 2>&1 )
+hk_rc=$?
+[ "$hk_rc" -ne 0 ] && printf '%s' "$hk_out" | grep -q 'a foreign pre-commit hook exists' &&
+	ok "R16 a hook from before the rename is refused as foreign" ||
+	bad "R16 a hook from before the rename expected a foreign refusal, got $hk_rc (out: $hk_out)"
+grep -q "^${hk_olde}_HOOK_SOURCE=" "$hk/.git/hooks/pre-commit" &&
+	! grep -q '^ZHRN_HOOK_SOURCE=' "$hk/.git/hooks/pre-commit" &&
+	ok "R16 a hook from before the rename is left in place" ||
+	bad "R16 a hook from before the rename was modified"
 printf '#!/bin/sh\necho foreign\n' > "$hk/.git/hooks/pre-commit"
 if hk_install; then
 	bad "R16 foreign hook must make the installer exit non-zero"

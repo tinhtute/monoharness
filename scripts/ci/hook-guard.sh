@@ -33,33 +33,19 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# BRIDGE-zhrn-0.41 BEGIN
-# One release of mixed revisions: a base core from before the rename uses the # BRIDGE-zhrn-0.41
-# old function prefix and env names. Alias its functions to zhrn_* and hand it
-# the ZHRN_* values; old env names are never read as input.
-zhrn_bridge_old_core() { # BRIDGE-zhrn-0.41
-  local v f # BRIDGE-zhrn-0.41
-  for v in $(compgen -e); do case "$v" in ZHARNESS_*) unset "$v" ;; esac; done # BRIDGE-zhrn-0.41
-  for v in $(compgen -e); do case "$v" in ZHRN_*) export "ZHARNESS_${v#ZHRN_}=${!v}" ;; esac; done # BRIDGE-zhrn-0.41
-  for f in $(compgen -A function); do case "$f" in zharness_*) eval "zhrn_${f#zharness_}() { $f \"\$@\"; }" ;; esac; done # BRIDGE-zhrn-0.41
-} # BRIDGE-zhrn-0.41
-# BRIDGE-zhrn-0.41 END
-
 extract() { # <rev> <out-file>
   git show "$1:$installer" 2>/dev/null |
     awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' > "$2"
-  local fn p=zhrn
-  grep -q '^zhrn_guard_revspec()' "$2" || p=zharness # BRIDGE-zhrn-0.41
+  local fn
   for fn in guard_entries_of_file guard_at_most_one_active_plan \
     guard_completed_plan_phases_done guard_revspec guard_plan_paths; do
-    grep -q "^${p}_$fn()" "$2" || return 1
+    grep -q "^zhrn_$fn()" "$2" || return 1
   done
 }
 
 run_guard() ( # <guard-file> <label>
   # shellcheck disable=SC1090
   source "$1"
-  declare -F zhrn_guard_revspec >/dev/null || zhrn_bridge_old_core # BRIDGE-zhrn-0.41
   echo "== $2 guard"
   failed=0
   zhrn_guard_at_most_one_active_plan "$(git rev-parse --show-toplevel)" || failed=1

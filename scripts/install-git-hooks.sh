@@ -1206,8 +1206,7 @@ function install_hook_file() {             # <new> <hook-file> <force>
       echo "✅ $name hook up to date"
       return 0
     fi
-    if ! grep -q '^ZHRN_HOOK_SOURCE=' "$hook_file" && # BRIDGE-zhrn-0.41: drop the next line
-      ! grep -q '^ZHARNESS_HOOK_SOURCE=' "$hook_file"; then # BRIDGE-zhrn-0.41: a hook from before the rename is ours
+    if ! grep -q '^ZHRN_HOOK_SOURCE=' "$hook_file"; then
       rm -f "$new"
       echo "❌ a foreign $name hook exists at $hook_file"
       echo "Use --force to overwrite"

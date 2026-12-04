@@ -201,6 +201,26 @@ describe('legacy layout', () => {
     expect(check.stdout).toContain('conflict .zharness/ and .zhrn/ both exist')
   })
 
+  test('a hand-edited legacy block refuses update and writes nothing', () => {
+    const root = repo()
+    const config = tempDir('zhrn-legacy-config-')
+    legacyInstall(root, config)
+    const agentsPath = join(root, 'AGENTS.md')
+    const agents = readFileSync(agentsPath, 'utf8')
+    const end = agents.indexOf('<!-- ZHARNESS:END -->')
+    expect(end).toBeGreaterThan(0)
+    writeFileSync(agentsPath, `${agents.slice(0, end)}Local note added by hand.\n${agents.slice(end)}`)
+    const before = snapshot(root)
+    const registryBefore = readFileSync(join(config, 'zharness/repos'), 'utf8')
+
+    const result = run(['update', '--root', root], config)
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('refused    AGENTS.md: the marked block was edited since zhrn last wrote it')
+    expect(snapshot(root)).toEqual(before)
+    expect(readFileSync(join(config, 'zharness/repos'), 'utf8')).toBe(registryBefore)
+    expect(existsSync(join(config, 'zhrn'))).toBe(false)
+  })
+
   test('a rolled-back migration leaves residue that the next update migrates over', () => {
     const root = repo()
     const config = tempDir('zhrn-legacy-config-')

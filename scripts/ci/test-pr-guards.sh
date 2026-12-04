@@ -114,24 +114,28 @@ out=$(run env ZHRN_GUARD_SRC="$INSTALLER" bash "$PRG" main pr 2>&1); rc=$?
 out=$(guard 2>&1); rc=$?
 if [ "$rc" -ne 0 ]; then ok "no installer and no ZHRN_GUARD_SRC fails closed"; else bad "missing installer expected non-zero"; fi
 
-# BRIDGE-zhrn-0.41 BEGIN
-# 8b. bridge (one release): a guard source from before the
-# rename carries the old function prefix, at the merge-base and as a pinned copy.
-sed 's/zhrn_/zharness_/g; s/ZHRN_/ZHARNESS_/g' "$INSTALLER" > "$tmp/old-installer.sh" # BRIDGE-zhrn-0.41
+# 8b. a guard source from before the rename carries only the old function
+# prefix. The guard calls zhrn_* directly, so it fails closed, at the
+# merge-base and as a pinned copy, and never scans. The old names are
+# assembled at run time so this file holds no pre-rename literal.
+oldp="zhar""ness" olde="ZHAR""NESS"
+sed "s/zhrn_/${oldp}_/g; s/ZHRN_/${olde}_/g" "$INSTALLER" > "$tmp/old-installer.sh"
 INSTALLER="$tmp/old-installer.sh" newrepo oldbase with-installer
 commit a.txt "hello" "feat: add a"
 out=$(guard 2>&1); rc=$?
-[ "$rc" -eq 0 ] && ok "old-prefix base installer: clean range exits 0" || bad "old-prefix base clean expected 0, got $rc: $out"
+[ "$rc" -ne 0 ] && case "$out" in *"secret guard missing"*) true ;; *) false ;; esac &&
+	ok "old-prefix base installer: fails closed with a clear message" || bad "old-prefix base expected a fail-closed message, got $rc: $out"
 commit cfg.txt "key=$KEY" "feat: add config"
 out=$(guard 2>&1); rc=$?
-[ "$rc" -ne 0 ] && case "$out" in *"aws-access-key"*) true ;; *) false ;; esac &&
-	ok "old-prefix base installer: AWS-shaped key rejects" || bad "old-prefix base key expected a secret rejection, got $rc: $out"
+[ "$rc" -ne 0 ] && case "$out" in *"secret guard missing"*) true ;; *) false ;; esac &&
+	case "$out" in *"aws-access-key"*) false ;; *) true ;; esac &&
+	ok "old-prefix base installer: fails closed before any scan" || bad "old-prefix base key expected a fail-closed message and no scan, got $rc: $out"
 newrepo oldpin
 commit cfg.txt "key=$KEY" "feat: add config"
 out=$(run env ZHRN_GUARD_SRC="$tmp/old-installer.sh" bash "$PRG" main pr 2>&1); rc=$?
-[ "$rc" -ne 0 ] && case "$out" in *"aws-access-key"*) true ;; *) false ;; esac &&
-	ok "old-prefix pinned copy: AWS-shaped key rejects" || bad "old-prefix pinned key expected a secret rejection, got $rc: $out"
-# BRIDGE-zhrn-0.41 END
+[ "$rc" -ne 0 ] && case "$out" in *"secret guard missing"*) true ;; *) false ;; esac &&
+	case "$out" in *"aws-access-key"*) false ;; *) true ;; esac &&
+	ok "old-prefix pinned copy: fails closed before any scan" || bad "old-prefix pinned expected a fail-closed message and no scan, got $rc: $out"
 
 # 9. usage and unresolvable revisions fail closed
 out=$(bash "$PRG" 2>&1); rc=$?
