@@ -8,7 +8,7 @@ The closing phase's `status:` line (only to `done`), `## Current State and Next 
 
 ## Steps
 
-Step 5 closes with the work skill's `scripts/plan-step.sh` — a TypeScript port, `scripts/plan-step.ts` run with `bun`, ships beside it and is preferred when `bun` is on PATH and `scripts/plan-step.ts` exists, with identical arguments and output: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path, swapped for `…/plan-step.ts` under `bun`.
+Step 5 closes with the work skill's `scripts/plan-step.sh`: its path from the host's skill metadata, else `../../work/scripts/plan-step.sh` from this file's directory, IF that file exists. Resolve it to a full path before testing it: the `../../` form is relative to this file's directory, not the working directory. Run it from the repository root with `<plan>` relative to the root; `…/plan-step.sh` below stands for the resolved path.
 
 - **Exit 0** — written and read back.
 - **Exit 1** — a refusal or a read-back mismatch that left the plan unchanged → stop and report it; never hand-edit around it.
@@ -22,7 +22,7 @@ Step 5 closes with the work skill's `scripts/plan-step.sh` — a TypeScript port
 4. **Incomplete handoff** — update Current State: honest status, `blockers:`, `open_items:`, one exact next action. The plan stays active.
 5. Close every cleanly checked phase:
    - Require: phase `checked`, prior phases `done`, latest Validation `APPROVED`/`APPROVE_WITH_REQUESTS` for this phase's work, and no open blocker or proof gap. One exception: the `plan-step.sh not found at <path>` mark that check-durable's gate records in `proof_gaps:` is not a proof class, does not block the verdict, and never covers another gap beside it.
-   - Set the phase and Current State to `done` with one call, `bun …/plan-step.ts close <phase> --next <action> <plan>` (or `bash …/plan-step.sh close <phase> --next <action> <plan>` when `bun` or `plan-step.ts` is unavailable), adding `--blockers none` only when the Require bullet holds but a stale blocker line remains; its exit code and output confirm it. When Current State names another phase, only this phase's `status:` line changes: leave out `--next` and `--blockers`.
+   - Set the phase and Current State to `done` with one call, `bash …/plan-step.sh close <phase> --next <action> <plan>`, adding `--blockers none` only when the Require bullet holds but a stale blocker line remains; its exit code and output confirm it. When Current State names another phase, only this phase's `status:` line changes: leave out `--next` and `--blockers`.
    - IF a dependent phase remains → keep frontmatter `status: active` and the same active path; next action `work full phase {next-slug}`.
 6. **Complete the initiative**:
    - Before closing the final phase, require every prior phase to be `done` and the final phase's latest Validation entry to carry mode `full` and `judge: independent`. No other path.
