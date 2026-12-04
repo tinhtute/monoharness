@@ -89,7 +89,7 @@ for s in grill brainstorm; do
   grep -qF 'dispatch the read-only `architect` agent' "$root/skills/stages/$s/references/$s.md" ||
     { echo "skills/stages/$s/references/$s.md no longer dispatches the read-only architect agent"; fail=1; }
 done
-# judges: models allowed to sign a low-risk verdict (scripts/ci/risk-verdict.sh).
+# judges: models allowed to sign a low-risk verdict (check-risk.md § Judge).
 jq -e '.judges | length > 0' "$policy" >/dev/null || { echo "models.json: judges is empty"; fail=1; }
 for m in $(jq -r '.judges[]?' "$policy"); do
   jq -e --arg m "$m" '.available|index($m)' "$policy" >/dev/null || { echo "judge model '$m' not in available"; fail=1; }

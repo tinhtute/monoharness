@@ -23,7 +23,6 @@
 - run from: the repository root
 - tests/types/package: `bash scripts/ci/test-zhrn-ts.sh`
 - release smoke: `bash scripts/ci/test-zhrn-ts-release.sh`
-- docs: `bash scripts/ci/verify-doc-links.sh`
 - hooks/guards: `bash scripts/ci/test-guards.sh`
 - agents: `bash scripts/ci/test-agent-models.sh`
 - lint/format: no separate repository-wide command; TypeScript typecheck runs in

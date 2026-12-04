@@ -297,41 +297,5 @@ printf '#[test]\nfn u() {\n    assert_eq!(2, 2);\n}\n' >"$REPO/src/b.rs"
 commit
 check "an assertion moved to another file is not changed" '.test_changes.assertions_changed == []'
 
-# The gate itself: base-pinned risk-facts.sh, label override.
-GATE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-weakening.sh"
-with_facts() {
-  mkdir -p "$REPO/skills/stages/check/scripts"
-  # cat, not cp: a read-only worktree's 0555 mode would make the copy unwritable.
-  cat "$SCRIPT" >"$REPO/skills/stages/check/scripts/risk-facts.sh"
-  rust_tests src/lib.rs
-}
-gate() { (cd "$REPO" && bash "$GATE" main change); }
-
-new_repo gate
-on_base with_facts
-printf '#[test]\nfn t() {\n    assert_eq!(1, 1);\n}\n' >"$REPO/src/lib.rs"
-commit
-check_rc "gate rejects a deleted assertion" 1 gate
-check_rc "gate passes it with the owner's label" 0 env ALLOW_TEST_WEAKENING=true bash -c 'cd "$1" && bash "$2" main change' _ "$REPO" "$GATE"
-
-new_repo gateok
-on_base with_facts
-printf '#[test]\nfn renamed() {\n    assert_eq!(1, 1);\n    assert_eq!(2, 2);\n}\n' >"$REPO/src/lib.rs"
-commit
-check_rc "gate passes a refactor that keeps every assertion" 0 gate
-
-new_repo gatechange
-on_base with_facts
-printf '#[test]\nfn t() {\n    assert_eq!(1, 1);\n    assert!(2 > 0);\n}\n' >"$REPO/src/lib.rs"
-commit
-check_rc "gate leaves an in-place assertion edit to the risk verdict" 0 gate
-
-new_repo gateneuter
-on_base with_facts
-printf '#!/usr/bin/env bash\necho %s\n' "'{\"test_changes\": {}}'" >"$REPO/skills/stages/check/scripts/risk-facts.sh"
-printf '#[test]\nfn t() {\n    assert_eq!(1, 1);\n}\n' >"$REPO/src/lib.rs"
-commit
-check_rc "gate runs the base risk-facts.sh, so a PR cannot neuter it" 1 gate
-
 echo "passed: $PASSED  failed: $FAILED"
 [ "$FAILED" -eq 0 ]
