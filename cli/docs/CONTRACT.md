@@ -114,7 +114,7 @@ under the `cli/v...` tag instead of the bare version, and darwin/amd64 is no
 longer built (Apple discontinued x86_64 macOS and GitHub is retiring its
 Intel runners; Intel Macs run the arm64 binary under Rosetta 2). The three
 verbs, their flags, their exit codes, the bytes they write and the
-`.zhrn/base/manifest.json` schema are unchanged — a manifest written by
+`base/manifest.json` schema are unchanged — a manifest written by
 Go v0.23.1 was read, updated and uninstalled by the Rust binary without a
 forced reinstall; the current TypeScript/Bun implementation keeps that
 Rust-era state compatibility. See the v0.24 section of the root `CHANGELOG.md`.

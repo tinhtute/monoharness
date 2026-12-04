@@ -40,7 +40,7 @@ A single bounded change needs one branch and one PR (or just a commit). Stack PR
 
 There is no binary in the execution path, so there is nothing to version-gate. Each spine skill reads its independently installed references. The host must expose all six workflow skills; a fresh repository clone alone does not supply that dependency. Missing required skills/references stop workflow execution with a dependency report, without a retained-procedure fallback.
 
-The old `preflight` readiness call and its `MIN_ZHRN_VERSION` documentation gate were deleted in v0.15. What `zhrn` still does — `install` / `update` / `uninstall` — is scaffold the managed docs, fresh-overwriting WORKFLOW.md and conservatively retiring recorded legacy procedures, replacing the hash-guarded AGENTS.md block, and writing PROJECT.md only when absent, which is a setup concern, not a per-stage one.
+The old `preflight` readiness call and its minimum-version documentation gate were deleted in v0.15. What `zhrn` still does — `install` / `update` / `uninstall` — is scaffold the managed docs, fresh-overwriting WORKFLOW.md and conservatively retiring recorded legacy procedures, replacing the hash-guarded AGENTS.md block, and writing PROJECT.md only when absent, which is a setup concern, not a per-stage one.
 
 ### Non-spine skills do not stop on a missing binary
 

@@ -73,7 +73,7 @@ Required negative fixtures:
 
 ## Ownership and migration acceptance
 
-The implementation must read or migrate the Rust-era `.zhrn/base/` state safely. Required behavior:
+The implementation must read or migrate the Rust-era `base/` state (under the pre-0.41 state directory; see ADR 0025) safely. Required behavior:
 
 | Scenario | Expected result |
 |---|---|
@@ -102,7 +102,7 @@ Merge policies must be explicit data, at minimum `whole-file`, `managed-block`, 
 | `uninstall` after clean install | managed files removed and working tree clean in the fixture |
 | `uninstall` with preexisting originals | proven originals restored |
 | `uninstall` with edited/unknown files | files retained with warning/report |
-| migration from Rust-written `.zhrn/base` | all rows above pass in the migration fixture |
+| migration from Rust-written `base/` state | all rows above pass in the migration fixture |
 
 ## Packaging and runtime acceptance
 

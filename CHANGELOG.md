@@ -559,16 +559,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Go v0.23.1 is read, updated, and uninstalled without a forced reinstall.
   **Migration:** install the new binary the same way; nothing in a consumer
   repository changes. Building from source is now `cd cli && cargo build
-  --release` instead of `go build ./cmd/zhrn`.
+  --release` instead of the Go build.
 - Help, usage, and error text now comes from clap, not cobra: `Available
   Commands:` and `Flags:` render as `Commands:` and `Options:`, and clap adds
   its own `-h, --help  Print help` line. Exit codes are unchanged — 0 for
   help and for a bare invocation, 1 for a usage error, not clap's default 2.
   **Migration:** anything parsing help text must be updated; anything
   checking exit codes needs no change.
-- Releases publish under the `cli/vX.Y.Z` tag itself, named `zhrn X.Y.Z`,
-  instead of goreleaser's bare `vX.Y.Z` tag. The archives keep their
-  `zhrn_{os}_{arch}.tar.gz` names and `checksums.txt` is still written.
+- Releases publish under the `cli/vX.Y.Z` tag itself, named after the binary
+  and version, instead of goreleaser's bare `vX.Y.Z` tag. The archives keep
+  their goreleaser names and `checksums.txt` is still written.
   **Migration:** `scripts/install-zhrn.sh` already resolves the latest
   release by name, so it needs no change; a script that downloads by bare tag
   must switch to the `cli/v...` tag.
