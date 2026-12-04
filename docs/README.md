@@ -38,6 +38,7 @@ Three classes, and the class determines who is allowed to edit the file.
 | `docs/guides/` | authored | current adoption, authoring, boundary, and invariant-encoding guidance |
 | `docs/audits/2026-12-02-zhrn-ts-bun-acceptance.md` | authored | completed TypeScript/Bun acceptance matrix retained as migration evidence |
 | `docs/research/` | authored | external evidence and read-only investigations; not current architecture |
+| `docs/specs/` | authored | implementation contracts for proposed ADRs; the ADR records why, the spec records what |
 | `docs/audits/` | authored | point-in-time internal audits; evidence records, not current architecture |
 
 An existing path under `docs/` that is missing from this table is a defect in this table.

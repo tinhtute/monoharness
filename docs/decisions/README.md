@@ -35,6 +35,7 @@ Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021 and 0023 b
 | [0023](0023-typescript-bun-rewrite.md) | Rewrite `zhrn` in TypeScript/Bun without changing its installer boundary | Accepted; implemented in PR #340 |
 | [0024](0024-local-mcp-skill-mirror.md) | An optional local stdio MCP server mirrors the skills to Claude Code; skills.sh stays canonical | Proposed; accepted after the owner's interactive probe |
 | [0025](0025-rename-zhrn.md) | Rename the CLI to `zhrn`: hard cut with a migrating `update`, a temporary guard bridge, old releases keep their name | Accepted |
+| [0026](0026-plan-state-block.md) | Plan state is one typed block; close is a status, not a rename; merge is a git driver | Proposed; owner-requested before implementation |
 
 ## Writing a new one
 
