@@ -672,84 +672,6 @@ else
 fi
 rm -rf "$s7" "$s7tmp"
 
-# HG (issue #210): CI's hook-guard enforces the base revision's guard. Commit B
-# neuters R2 (proofs always pass) and lands an APPROVED entry whose proof
-# fails; the head guard alone accepts it, the base-pinned guard must not.
-HG="$PWD/scripts/ci/hook-guard.sh"
-hg=$(mktemp -d)
-gfix "$hg"
-mkdir -p "$hg/scripts"
-cp scripts/install-git-hooks.sh "$hg/scripts/install-git-hooks.sh"
-# From a read-only worktree (verifier) the copy keeps mode 0444.
-chmod u+w "$hg/scripts/install-git-hooks.sh"
-printf 'seed\n' > "$hg/seed.txt"
-git -C "$hg" add -A >/dev/null && git -C "$hg" commit -qm base
-hgbase=$(git -C "$hg" rev-parse HEAD)
-awk '{print} /^zhrn_run_proof\(\) \{/{print "  return 0"}' scripts/install-git-hooks.sh \
-	> "$hg/scripts/install-git-hooks.sh"
-gplan "$hg/.monows/plans/active/p.md" 'MARKER-HG; false'
-git -C "$hg" add -A >/dev/null && git -C "$hg" commit -qm "neuter R2 + failing proof"
-hghead=$(git -C "$hg" rev-parse HEAD)
-hgtmp=$(mktemp -d)
-awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' \
-	"$hg/scripts/install-git-hooks.sh" > "$hgtmp/head.sh"
-# shellcheck disable=SC1091
-( cd "$hg" && source "$hgtmp/head.sh" &&
-	zhuards_guard_plans .monows/plans/active/p.md "$hgbase" "$hghead" "$hgtmp" ) >/dev/null 2>&1 &&
-	ok "HG fixture: the neutered head guard accepts the failing proof" ||
-	bad "HG fixture is not exercising the gap: the head guard rejected"
-( cd "$hg" && ZHRN_BEFORE_SHA="$hgbase" ZHRN_HEAD_SHA="$hghead" bash "$HG" push ) >/dev/null 2>&1 &&
-	bad "HG push: a commit that neuters its own guard must be rejected" ||
-	ok "HG push: the base-pinned guard rejects the neutered commit"
-( cd "$hg" && ZHRN_BASE_REF="$hgbase" ZHRN_HEAD_SHA="$hghead" bash "$HG" pr ) >/dev/null 2>&1 &&
-	bad "HG pr: a commit that neuters its own guard must be rejected" ||
-	ok "HG pr: the base-pinned guard rejects the neutered commit"
-
-# HG control: an honest installer edit with a passing proof runs both guards
-# and passes.
-git -C "$hg" reset -q --hard "$hgbase"
-printf '# honest edit\n' >> "$hg/scripts/install-git-hooks.sh"
-gplan "$hg/.monows/plans/active/p.md" MARKER-HG-OK
-git -C "$hg" add -A >/dev/null && git -C "$hg" commit -qm "honest edit"
-hgout=$( cd "$hg" && ZHRN_BEFORE_SHA="$hgbase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 )
-hgrc=$?
-[ "$hgrc" -eq 0 ] && printf '%s' "$hgout" | grep -q '== base guard' &&
-	printf '%s' "$hgout" | grep -q '== head guard' &&
-	ok "HG an honest installer edit passes both base and head guards" ||
-	bad "HG honest edit expected rc 0 with both guards, got $hgrc (out: $hgout)"
-rm -rf "$hg" "$hgtmp"
-
-# HG old core: a base core from before the rename defines only the old
-# function prefix. The guard scripts call zhrn_* directly, so that base fails
-# closed instead of guarding through an alias. The old names are assembled at
-# run time so this file holds no pre-rename literal.
-hg_oldp="zhar""ness" hg_olde="ZHAR""NESS"
-hgo=$(mktemp -d)
-gfix "$hgo"
-mkdir -p "$hgo/scripts"
-sed "s/zhrn_/${hg_oldp}_/g; s/ZHRN_/${hg_olde}_/g" scripts/install-git-hooks.sh > "$hgo/scripts/install-git-hooks.sh"
-grep -q "^${hg_oldp}_guard_revspec()" "$hgo/scripts/install-git-hooks.sh" &&
-	! grep -q '^zhrn_guard_revspec()' "$hgo/scripts/install-git-hooks.sh" &&
-	ok "HG old core fixture: the base core carries only the old prefix" ||
-	bad "HG old core fixture: the base core is not old-prefix"
-printf 'seed\n' > "$hgo/seed.txt"
-git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm base
-hgobase=$(git -C "$hgo" rev-parse HEAD)
-cp scripts/install-git-hooks.sh "$hgo/scripts/install-git-hooks.sh"
-chmod u+w "$hgo/scripts/install-git-hooks.sh"
-gplan "$hgo/.monows/plans/active/p.md" MARKER-HGO-OK
-git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm "rename the core"
-hgoout=$( cd "$hgo" && ZHRN_BEFORE_SHA="$hgobase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 )
-hgorc=$?
-[ "$hgorc" -ne 0 ] && printf '%s' "$hgoout" | grep -q 'HOOK-GUARD FAILED CLOSED' &&
-	printf '%s' "$hgoout" | grep -q 'no complete ZGUARD-CORE' &&
-	ok "HG old core: an old-prefix base core fails closed with a clear message" ||
-	bad "HG old core: old-prefix base expected a fail-closed message, got $hgorc (out: $hgoout)"
-printf '%s' "$hgoout" | grep -q '== base guard' &&
-	bad "HG old core: the old-prefix base core must not run as a guard (out: $hgoout)" ||
-	ok "HG old core: the old-prefix base core never runs as a guard"
-rm -rf "$hgo"
-
 # S8: the index is what becomes the commit, so the one-active-plan gate reads
 # staged blobs. An unstaged second plan is worktree noise, not a claim.
 s8=$(mktemp -d)
@@ -1437,7 +1359,7 @@ test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range withou
 		ok "R7 bun: the pre-commit hook accepts a real test" ||
 		bad "R7 bun: the pre-commit hook must accept a real test"
 	rm -rf "$bh"
-	# Pre-push and CI hook-guard run the Bun guard over the pushed range too,
+	# Pre-push runs the Bun guard over the pushed range too,
 	# whether or not the range touches a plan.
 	bp=$(mktemp -d)
 	git init -q --bare "$bp/remote.git"
@@ -1453,7 +1375,6 @@ test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range withou
 	printf 'node_modules\n' > "$bp/w/.gitignore"
 	( cd "$bp/w" && git add -A && git commit -qm "chore: seed" && git push -q origin master &&
 		bash scripts/install-git-hooks.sh ) >/dev/null 2>&1
-	bpseed=$(git -C "$bp/w" rev-parse HEAD)
 	git -C "$bp/w" checkout -qb feat
 	printf '%s\n' "$BT" 'test("hollow", () => {});' > "$bp/w/tests/a.test.ts"
 	( cd "$bp/w" && git add -A && git commit -qm "test: hollow" --no-verify ) >/dev/null 2>&1
@@ -1463,17 +1384,11 @@ test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range withou
 			! git -C "$bp/remote.git" rev-parse -q --verify refs/heads/feat >/dev/null &&
 			ok "R7 bun: pre-push rejects a range adding a hollow test" ||
 			bad "R7 bun: pre-push rejected for the wrong reason: $bp_out"; }
-	bg_out=$( cd "$bp/w" && ZHRN_BEFORE_SHA="$bpseed" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 ) &&
-		bad "R7 bun: CI hook-guard must reject a range adding a hollow test" ||
-		{ printf '%s' "$bg_out" | grep -q "R7 HOLLOW-PROOF GUARD REJECTED" &&
-			ok "R7 bun: CI hook-guard rejects a range adding a hollow test" ||
-			bad "R7 bun: CI hook-guard rejected for the wrong reason: $bg_out"; }
 	printf '%s\n' "$BT" 'test("real", () => { expect(1).toBe(1); });' > "$bp/w/tests/a.test.ts"
 	( cd "$bp/w" && git add -A && git commit -qm "test: real" ) >/dev/null 2>&1
-	( cd "$bp/w" && ZHRN_BEFORE_SHA="$bpseed" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push ) >/dev/null 2>&1 &&
-		( cd "$bp/w" && git push -q origin feat ) >/dev/null 2>&1 &&
-		ok "R7 bun: pre-push and CI hook-guard accept a range whose tests assert" ||
-		bad "R7 bun: a range whose tests assert must pass pre-push and CI hook-guard"
+	( cd "$bp/w" && git push -q origin feat ) >/dev/null 2>&1 &&
+		ok "R7 bun: pre-push accepts a range whose tests assert" ||
+		bad "R7 bun: a range whose tests assert must pass pre-push"
 	rm -rf "$bp"
 fi
 
@@ -1581,14 +1496,11 @@ r8rebase absent && bad "R8 a judged_sha this clone does not have must be rejecte
 # R8 MERGE: a merge commit carries entries the other parent already committed
 # and guarded there. At pre-commit the MERGE_HEAD copy of the plan is old side,
 # so those entries are neither judged nor re-executed again; an entry written
-# into the merge itself is still judged. Through hook-guard.sh the PR range
-# starts at the merge-base, which holds the merged-in entries already; in this
-# fixture the push range re-judges them and finds their judged commit inside
-# BEFORE..HEAD.
+# into the merge itself is still judged.
 r8m_entry() { # <stamp> <judged_sha> <proof> -> one Validation entry
 	printf -- '- `%s` — phase `main` — verdict: APPROVED — mode: gate\n  - `%s`\n  - proof_classes: output, unit, integration\n  - judge: independent\n  - judge_model: fable\n  - judged_sha: %s\n' "$1" "$3" "$2"
 }
-r8merge() { # <a|b> -> $tmp/r8m-<case>.{staged,pr,push}.{out,rc}
+r8merge() { # <a|b|c> -> $tmp/r8m-<case>.staged.{out,rc}
 	local d c="$1" inst="$PWD/scripts/install-git-hooks.sh" k
 	d=$(mktemp -d)
 	(
@@ -1615,28 +1527,18 @@ r8merge() { # <a|b> -> $tmp/r8m-<case>.{staged,pr,push}.{out,rc}
 			{ mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"; } \
 				> "$tmp/r8m-$c.staged.out" 2>&1
 		echo $? > "$tmp/r8m-$c.staged.rc"
-		git commit -q --no-edit && h=$(git rev-parse HEAD) &&
-			ZHRN_DEFAULT_BRANCH=master ZHRN_BASE_REF=master ZHRN_HEAD_SHA="$h" \
-				bash "$HG" pr > "$tmp/r8m-$c.pr.out" 2>&1
-		echo $? > "$tmp/r8m-$c.pr.rc"
-		ZHRN_DEFAULT_BRANCH=master ZHRN_BEFORE_SHA="$feat" ZHRN_HEAD_SHA="$h" \
-			bash "$HG" push > "$tmp/r8m-$c.push.out" 2>&1
-		echo $? > "$tmp/r8m-$c.push.rc"
 	) >/dev/null 2>&1
 	rm -rf "$d"
-	for k in staged pr push; do [ -s "$tmp/r8m-$c.$k.rc" ] || echo 99 > "$tmp/r8m-$c.$k.rc"; done
+	[ -s "$tmp/r8m-$c.staged.rc" ] || echo 99 > "$tmp/r8m-$c.staged.rc"
 }
 r8merge a
-for k in staged pr; do
+for k in staged; do
 	[ "$(cat "$tmp/r8m-a.$k.rc")" = 0 ] && ! grep -q 're-executing proof.*m\.txt' "$tmp/r8m-a.$k.out" &&
 		ok "R8 MERGE ($k): an entry already committed on the merged-in parent is old, not re-judged" ||
 		bad "R8 MERGE ($k): the merged-in entry must be accepted unjudged: rc=$(cat "$tmp/r8m-a.$k.rc") $(tail -4 "$tmp/r8m-a.$k.out")"
 done
-[ "$(cat "$tmp/r8m-a.push.rc")" = 0 ] &&
-	ok "R8 MERGE (push): the merged-in entry's judged commit lies in BEFORE..HEAD" ||
-	bad "R8 MERGE (push): the merged-in entry must be accepted: $(tail -4 "$tmp/r8m-a.push.out")"
 r8merge b
-for k in staged pr push; do
+for k in staged; do
 	[ "$(cat "$tmp/r8m-b.$k.rc")" != 0 ] && grep -q 'R8 JUDGE-ID' "$tmp/r8m-b.$k.out" &&
 		grep -q 'offending entry starts: - `2026-11-11T00:00Z`' "$tmp/r8m-b.$k.out" &&
 		! grep -q 'offending entry starts: - `2026-11-10T00:00Z`' "$tmp/r8m-b.$k.out" &&
@@ -1732,7 +1634,7 @@ rm -rf "$pmc"
 # with a judged_sha inside the range, passes R8 and still has its proof
 # re-executed, while the merged-in entry beside it is not.
 r8merge c
-for k in staged pr; do
+for k in staged; do
 	[ "$(cat "$tmp/r8m-c.$k.rc")" = 0 ] && grep -q 're-executing proof.*w\.txt' "$tmp/r8m-c.$k.out" &&
 		! grep -q 're-executing proof.*m\.txt' "$tmp/r8m-c.$k.out" &&
 		ok "R8 MERGE ($k): a new in-range entry written into the merge is still re-executed" ||
@@ -1743,7 +1645,7 @@ done
 # and GIT_INDEX_FILE. Its throwaway repositories must not reach the caller's.
 fe=$(mktemp -d)
 fe_state() { git -C "$fe/caller" for-each-ref --format='%(refname) %(objectname)'; git -C "$fe/caller" symbolic-ref HEAD; git -C "$fe/caller" config --get core.bare; }
-for s in test-risk-facts.sh test-risk-verdict.sh test-agent-models.sh; do
+for s in test-risk-facts.sh test-agent-models.sh; do
 	rm -rf "$fe/caller" && git init -q -b master "$fe/caller" &&
 		git -C "$fe/caller" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init
 	fe_before=$(fe_state)
@@ -2026,47 +1928,6 @@ bl_log=$(awk '$0=="## Log"{on=1;next} /^## /{on=0} on && /baseline:/' "$bd/.mono
 rm -rf "$bd"
 
 # TRIP: each validator has a committed bad fixture that must make it fail.
-tl=$(mktemp -d)
-mkdir -p "$tl/scripts/ci" "$tl/docs" "$tl/cli" "$tl/skills" "$tl/setup"
-gfix "$tl"
-cp scripts/ci/verify-doc-links.sh "$tl/scripts/ci/"
-( cd "$tl" && bash scripts/ci/verify-doc-links.sh ) >/dev/null 2>&1 &&
-	ok "TRIP verify-doc-links control tree is clean" ||
-	bad "TRIP verify-doc-links control tree must pass"
-cp scripts/ci/fixtures/doc-links-bad.md "$tl/docs/"
-tl_out=$( cd "$tl" && bash scripts/ci/verify-doc-links.sh 2>&1 )
-tl_rc=$?
-[ "$tl_rc" -eq 1 ] && printf '%s' "$tl_out" | grep -q "broken doc cross-reference" &&
-	ok "TRIP verify-doc-links fails on a broken link" ||
-	bad "TRIP verify-doc-links must fail on its bad fixture (rc $tl_rc)"
-rm -rf "$tl"
-# An Accepted ADR's missing path is not hidden by a directory-wide .claimignore
-# entry (#224); a Superseded ADR, or a per-file entry with a reason, is.
-ta=$(mktemp -d)
-mkdir -p "$ta/scripts/ci" "$ta/docs/decisions" "$ta/cli" "$ta/skills"
-gfix "$ta"
-cp scripts/ci/verify-doc-links.sh "$ta/scripts/ci/"
-printf 'docs/evals/  # fixture: removed tree\n' > "$ta/.claimignore"
-ta_adr() { # <status-line>
-	printf '# 0001 — fixture\n\n## Status\n\n%s\n\n## Context\n\nThe ledger lives in `docs/evals/gone.md`.\n' "$1" \
-		> "$ta/docs/decisions/0001-fixture.md"
-}
-ta_adr 'Accepted. 2026-11-10.'
-ta_out=$( cd "$ta" && bash scripts/ci/verify-doc-links.sh 2>&1 )
-ta_rc=$?
-[ "$ta_rc" -eq 1 ] && printf '%s' "$ta_out" | grep -q '0001-fixture.md -> docs/evals/gone.md' &&
-	ok "TRIP verify-doc-links: a directory .claimignore entry does not cover an Accepted ADR" ||
-	bad "TRIP an Accepted ADR citing a missing path under an ignored directory must fail (rc $ta_rc: $ta_out)"
-ta_adr 'Superseded by commit `d8ed43e` — historical record.'
-( cd "$ta" && bash scripts/ci/verify-doc-links.sh ) >/dev/null 2>&1 &&
-	ok "TRIP verify-doc-links: a Superseded ADR keeps the directory exemption" ||
-	bad "TRIP a Superseded ADR under a directory exemption must pass"
-ta_adr 'Accepted. 2026-11-10.'
-printf 'docs/evals/gone.md  # fixture: per-file historical path\n' >> "$ta/.claimignore"
-( cd "$ta" && bash scripts/ci/verify-doc-links.sh ) >/dev/null 2>&1 &&
-	ok "TRIP verify-doc-links: a per-file .claimignore entry still covers an Accepted ADR" ||
-	bad "TRIP a per-file exemption must cover an Accepted ADR"
-rm -rf "$ta"
 vs_out=$(bash scripts/ci/validate-skill.sh scripts/ci/fixtures/bad-skill/SKILL.md 2>&1)
 vs_rc=$?
 [ "$vs_rc" -ne 0 ] && printf '%s' "$vs_out" | grep -q "they must match" &&

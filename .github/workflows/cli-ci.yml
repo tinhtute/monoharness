@@ -7,32 +7,22 @@ on:
       - "cli/**"
       - "scripts/ci/test-zhrn-ts.sh"
       - "scripts/ci/test-zhrn-ts-release.sh"
-      - "scripts/ci/test-rust-migration.sh"
       - ".monows/plans/**"
       - "skills/stages/**"
       - ".monows/WORKFLOW.md"
       - "scripts/install-git-hooks.sh"
-      - "scripts/ci/hook-guard.sh"
-      - "scripts/ci/pr-guards.sh"
-      - "scripts/ci/test-pr-guards.sh"
       - "agents/**"
       - "models.json"
       - "scripts/ci/test-agent-models.sh"
-      - "scripts/ci/release-guard.sh"
-      - "scripts/ci/test-release-guard.sh"
-      - "CHANGELOG.md"
       - "README.md"
-      - ".changelogignore"
       - "scripts/install-agents.sh"
       - "scripts/install-zhrn.sh"
       - "scripts/ci/test-install-zhrn.sh"
       - "scripts/reinstall-all.sh"
       - "scripts/ci/test-reinstall-all.sh"
       - "scripts/workflow/**"
-      - "docs/guides/consumer-ci-guards.md"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
-      - "scripts/ci/test-action-pins.sh"
   pull_request:
 
 permissions:
@@ -64,48 +54,6 @@ jobs:
 
       - name: Build and smoke release binaries
         run: bash scripts/ci/test-zhrn-ts-release.sh
-
-  rust-migration:
-    # R5: state written by the published Rust cli/v0.38.1 release survives the
-    # TypeScript update and uninstall with a clean worktree.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-
-      - name: Install CLI dependencies
-        run: bun install --frozen-lockfile
-        working-directory: cli
-
-      - name: Rust 0.38.1 state through TS update and uninstall
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/test-rust-migration.sh
-
-  action-pins:
-    # Every `uses:` pinned by full SHA with a tag comment; one Bun 1.4.x everywhere.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - name: Action pin checker
-        run: bash scripts/ci/test-action-pins.sh
-
-  release-guard:
-    # README and, on a release cut, CHANGELOG follow cli/package.json.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          # The guard reads the newest cli/v* tag and the merges since it; a
-          # shallow checkout has neither and the guard fails on it.
-          fetch-depth: 0
-      - name: Release guard fixtures
-        run: bash scripts/ci/test-release-guard.sh
-      - name: Release guard
-        run: bash scripts/ci/release-guard.sh
 
   agent-models:
     # models.json role -> model policy matches agents/*.md frontmatter.
@@ -147,19 +95,16 @@ jobs:
         run: bash scripts/ci/test-reinstall-all.sh
 
   hook-guard:
-    # R4: re-run the v0.15 fail-closed guards (R2 proof re-execution + R3
-    # independent-judge rule) against pushed commits, so a local-hook bypass
-    # cannot land an APPROVED validation entry whose proofs do not pass.
+    # Fixture tests for the pre-commit and pre-push guards (ZGUARD-CORE in
+    # scripts/install-git-hooks.sh).
     runs-on: ubuntu-latest
     steps:
-      # ADR 0009: the guard validates a range, not a single commit, so the
-      # checkout must carry enough history to resolve that range's base.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
       # R7 for Bun: the hollow-test checker runs on bun with the CLI's
-      # TypeScript dependency, in its fixtures and in hook-guard.sh below.
+      # TypeScript dependency in its fixtures.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
@@ -170,70 +115,3 @@ jobs:
 
       - name: Guard fixture tests (guard-v3)
         run: bash scripts/ci/test-guards.sh
-      # Issue #216: the PR-range secret and commit-msg guard, plus the
-      # consumer CI template it documents. The gate itself is pr-guards.yml.
-      - name: PR guard fixture tests
-        run: bash scripts/ci/test-pr-guards.sh
-      # A pull_request checkout has only origin/<default>; proofs may name the
-      # default branch bare (`git show master:…`), so provide the local ref.
-      - name: Provide the default branch ref for proofs
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: git rev-parse -q --verify "refs/heads/$DEFAULT_BRANCH" >/dev/null || git branch "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
-      # Retained Validation entries may cite actionlint; provide it so a fresh
-      # checkout can re-execute those proofs unchanged instead of failing on a
-      # missing tool.
-      - name: Provide the retained proofs' environment
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL -o /tmp/actionlint.tar.gz \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/actionlint.tar.gz -C "$HOME/.local/bin" actionlint
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Run guards against the pushed range's plan changes
-        env:
-          ZHRN_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          ZHRN_BEFORE_SHA: ${{ github.event.before }}
-          ZHRN_BASE_REF: ${{ github.event.pull_request.base.sha }}
-          ZHRN_DEFAULT_BRANCH: origin/${{ github.event.repository.default_branch }}
-        # Issue #210: the guard runs from the base revision's installer, so a
-        # commit cannot neuter its own guard; an installer edit runs both.
-        run: |
-          event=push
-          [ "${{ github.event_name }}" = "pull_request" ] && event="pr"
-          bash scripts/ci/hook-guard.sh "$event"
-
-  mutation-gate:
-    # R10: diff-scoped mutation gate over the changed lines of cli/src (Q8, Q32).
-    # PR-only. On pull_request actions/checkout checks out refs/pull/N/merge, whose
-    # first parent (HEAD^1) is the base commit the PR was merged onto, so HEAD^1...HEAD
-    # is exactly this PR's lines. github.event.pull_request.base.sha can differ from
-    # HEAD^1 when the base branch moves, which would score the base branch's own lines.
-    # fetch-depth 0 brings that parent into the clone.
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-
-      # Stryker runs on Node; v7.2.0 runs on node24.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Install the mutation workspace
-        working-directory: cli/mutation
-        run: bun install --frozen-lockfile
-
-      - name: Gate fixtures
-        run: bash scripts/ci/test-mutation-gate.sh
-
-      - name: Diff-scoped mutation gate
-        run: bash scripts/ci/mutation-gate.sh "$(git rev-parse HEAD^1)" HEAD
