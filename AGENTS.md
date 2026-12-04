@@ -95,7 +95,7 @@ T=$(mktemp -d) && cd "$T" && git init -q
 - **Rules live in monoclaudian:** `~/.claude/rules/` is installed from the monoclaudian repo; edit rules there, not here.
 - **`site/` is hand-authored, not generated.** A static GitHub Pages site (`.github/workflows/pages.yml` deploys on push to `site/**`) that narrates the same architecture/workflow story as `docs/`; it does not regenerate from `docs/*.md` and must be updated explicitly when architecture, layout, or commands change.
 
-<!-- ZHARNESS:BEGIN -->
+<!-- ZHRN:BEGIN -->
 ## Harness
 
 Start from the requested outcome; the repository is the system of record. Read `.monows/WORKFLOW.md` and only the material the task needs.
@@ -106,8 +106,8 @@ Start from the requested outcome; the repository is the system of record. Read `
 - Before adding an externally observable policy, find its repository authority; IF materially different choices remain open → stop before edits (a configurable default is not authority).
 - Claim completion only with executable or observable evidence.
 
-`zharness` only installs, updates, and uninstalls. There is no task database. There is no parallel control-plane state.
-<!-- ZHARNESS:END -->
+`zhrn` only installs, updates, and uninstalls. There is no task database. There is no parallel control-plane state.
+<!-- ZHRN:END -->
 
 ## Unattended Shipping
 

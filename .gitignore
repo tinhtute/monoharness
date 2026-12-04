@@ -8,8 +8,8 @@ __pycache__/
 
 # opencode session state (tool-local, never repo content)
 .opencode/
-# zharness v0.15 managed set
-/.zharness/
 
 # git skill local scratch (sidecar reports, never repo content)
 .kit/
+# zhrn managed set
+/.zhrn/
