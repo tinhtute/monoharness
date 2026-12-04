@@ -1,5 +1,4 @@
 # Altitude: Aim at the Goal Beyond the Goal
-
 Ask what the user wants to happen next. "Fix this crash" becomes "keep the app crash-free". Source: Felix Rieseberg (2026-10-13), Altitude.
 
 - `Outcome:` the lasting state, not the task: "leadership catches problems early", not "make the QBR deck".

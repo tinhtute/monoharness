@@ -1,5 +1,4 @@
 # Retro — operating logic
-
 Output: at most 5 findings, severity-ranked, each in the schema below, exactly
 one marked `Next`. No preamble. Steps 1–5 are read-only; step 6 edits files only
 after the user approves the `Next` finding, and fixes that one finding only.
@@ -12,9 +11,7 @@ A retro targets the agent's **environment** (navigation, guards, steering,
 tools, information); the session's own code is evidence, not the target. Every
 finding cites evidence a reader can open: a digest line, a turn number, or
 `file:line`. Report only what you can cite.
-
 ## 1. Load the session
-
 - Default: `python3 scripts/session-digest.py` — newest Claude Code session for
   the current directory (`~/.claude/projects/<cwd with non-alphanumerics as ->/*.jsonl`).
 - A named session: pass its id or `.jsonl` path.
@@ -28,7 +25,6 @@ finding cites evidence a reader can open: a digest line, a turn number, or
 - Several sessions (`retro codify`, or a recurrence check from step 3): `codify.md` § 1.
 
 ## 2. Read the repository's guardrails before judging
-
 - Steering: `AGENTS.md` / `CLAUDE.md` in the repo, plus global ones if readable. Note line counts.
 - Gates: the repo's check command (its AGENTS.md gate list, `package.json` /
   `Cargo.toml` / `Makefile` scripts), git hooks (`.git/hooks/`, a hook
@@ -39,9 +35,7 @@ finding cites evidence a reader can open: a digest line, a turn number, or
 A check that exists but is unwired, skipped, or silently broken is the finding —
 not a new check. A repo with no hook and no CI job running its lint/test is
 itself a finding.
-
 ## 3. Scan these categories
-
 Scan all seven before ranking; a category earns a finding only with evidence. A count or metric cited as evidence names what else it could be measuring (errors, skipped work, noise) and why that is ruled out.
 
 
@@ -61,9 +55,7 @@ Steering signals: a user prompt that corrects or redirects, and a structured ans
 A signal that reads as a standing preference of the user (reply length or tone, delegation, what "done" means) needs recurrence before it becomes a finding. Digest earlier sessions from this directory only (step 1's project path, one id at a time), never another project's. Seen in two or more sessions → a finding whose home is global rule. Seen once → weak: evidence for another finding, never a rule on its own. Contradicted in another session → `fix mode: human`: ask the user which holds. The fix states the specific, non-default rule ("tables when comparing options"), never a generic one ("communicate clearly").
 
 A fix that creates a new skill, script, or global rule also needs recurrence: count sessions and pick the artifact with `codify.md` §§ 2–3. A fix that edits or adds a line to a file that already exists (a review doc, a skill reference, `AGENTS.md`) counts as an existing artifact and does not.
-
 ### Where the fix lives
-
 The implementing agent carries the most context pressure (exploration, code,
 debugging); the reviewer gets a diff. Put each fix where it costs least context:
 
@@ -79,9 +71,7 @@ debugging); the reviewer gets a diff. Put each fix where it costs least context:
 
 A review surface past ~1,000 lines splits into docs behind pointers. A fix that
 adds a coding rule to steering read by the implementer is the wrong home.
-
 ## 4. Rank by severity
-
 | Severity | Meaning |
 |---|---|
 | `S1` | Wrong result shipped or claimed: a false completion claim, an unproven "done", a defect that passed every gate. |
@@ -89,9 +79,7 @@ adds a coding rule to steering read by the implementer is the wrong home.
 | `S3` | Wasted budget only: tokens, time, repeated calls, no wrong outcome. |
 
 Break ties by recurrence: a friction that will hit every future session outranks a one-off.
-
 ## 5. Report
-
 ```
 ### {n}. [{S1|S2|S3}] {category} — {one-line friction}
 - evidence: {digest line / turn N / file:line}
@@ -104,9 +92,7 @@ Break ties by recurrence: a friction that will hit every future session outranks
 
 Mark one finding `Next` — highest severity, then highest recurrence. End with
 one question: fix `Next` now, in the mode named? Stop until the user answers.
-
 ## 6. Fix the approved finding
-
 Before writing any steering, review rule, doc, or skill text, read
 the prompt-engineering principles guide when the repo has one.
 
@@ -152,7 +138,6 @@ authorizes that file separately.
 </example>
 
 ## Supervisor mode
-
 Runs on `scout`, read-only, when `work-swarm.md` § Aggregate or `orchestrate.md` step 6 dispatches it; no user waits on it. It replaces steps 1, 2 and 5 and the header's output rule; steps 3–4 apply; `codify.md` does not.
 
 - Input: the `--signals` output the Lead passed, the active plan, and the Lead's session id. For a merge signal, also `gh pr view <n> --json state,body,labels,mergeCommit,headRefOid` and the judge transcript `~/.claude/projects/<slug>/<session-id>/subagents/agent-<judge_session>.jsonl` (`<slug>` is the directory that holds the Lead's `<session-id>.jsonl`; find it with `ls ~/.claude/projects/*/<session-id>.jsonl`). Read nothing else.

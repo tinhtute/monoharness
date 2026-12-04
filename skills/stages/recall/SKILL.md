@@ -2,7 +2,6 @@
 name: recall
 description: "Rebuild working context from Git, the plan, recent transcripts and merged PRs into a cited brief; `state` is Git and plan only, `deep` adds subagents and MCP sources. Use for 'where did I leave off'."
 argument-hint: "[state | deep] [<topic>] [window]"
-compatibility: Designed for Claude Code
 metadata:
   version: "5.0.0"
 ---

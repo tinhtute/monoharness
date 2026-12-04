@@ -1,5 +1,4 @@
 # Playbook: prototype
-
 The prototype is a throwaway instrument for one decision; the real build follows `feature`. Speed over polish: no plan, no tests, no abstractions.
 
 1. `think` — name the one decision (layout, interaction, behavior, timing, approach). A fork answerable by observation is settled here, not asked. No decision → route to `feature`.

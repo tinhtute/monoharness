@@ -3,7 +3,6 @@ name: check
 description: "Pre-commit and pre-merge gate. Runs tests, lint, build, then reviews security, performance, architecture, and code quality. Acts as the phase gate after `/work`."
 allowed-tools: "Read Grep Glob Bash"
 argument-hint: "[auto|gate|full|bounded]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.8.1"
   tags: "check, review, quality, security, gate"

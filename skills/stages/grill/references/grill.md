@@ -1,16 +1,12 @@
 # Playbook: grill
-
 Turns a fuzzy idea, or a plan to validate, into decisions the user made. Writes nothing: a result worth keeping goes to `brainstorm lock`, or `brainstorm refine` on an active plan.
-
 ## Modes
-
 | Mode | Use for |
 |---|---|
 | default | Grill until the **Done** condition below holds |
 | `raw` | Fast first pass: at most 2 rounds, then print decided / assumed / open; no lock offer |
 
 ## Grill
-
 Grill until the **Done** condition below holds. Map decisions as a tree and work in rounds.
 
 - **Same problem** — before the first decision question, restate the user's goal and problem through `in-your-own-words` as round one's opening question; if the description could name more than one problem, run `reframe` and ask which problem it is in that same round. Each is required where it runs: if a skill this round would run is unavailable, report the missing dependency and stop. `raw` restates only, so it needs only `in-your-own-words`; **One question** skips both and needs neither.

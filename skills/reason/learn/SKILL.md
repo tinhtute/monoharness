@@ -2,15 +2,12 @@
 name: learn
 description: "Research an unfamiliar domain from primary sources into notes or a publish-ready draft, keeping contradictions visible. Use for deep dives. Not for one-URL lookups (use read)."
 argument-hint: "[quick|deep|write|canonical] [topic or source dir]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.0.0"
 ---
 
 Support the user's thinking; do not replace it.
-
 ## Mode
-
 | Mode | Entry | Exit |
 |---|---|---|
 | Quick Reference (default when unsure) | Collect | Digest: notes only |
@@ -19,9 +16,7 @@ Support the user's thinking; do not replace it.
 | Canonical Article ("one page is enough") | Collect | Self-review, plus worked examples, common mistakes and 3–5 Further Reading picks |
 
 Ask only when two modes would change the deliverable.
-
 ## Phases
-
 1. **Collect** — primary sources only: papers, official docs and blogs, builders' posts, reference repos. Three ordered steps:
    - Discover: `read` search maps the landscape, then 2–3 deep searches on the best sub-topics. Output is a URL list.
    - Fetch: every URL through `read`, which owns the cascade, privacy and paywall checks.
@@ -34,14 +29,12 @@ Ask only when two modes would change the deliverable.
 6. **Self-review** — the user reads the draft linearly, twice; fix what they mark.
 
 ## Hard Rules
-
 - No Fill in before every outline section has a source.
 - Contradictions stay visible: state both positions and each one's evidence.
 - Every factual claim cites a fetched source URL or file.
 - Stop at publish readiness; never post, upload or publish unless asked.
 
 ## Output
-
 The mode's exit artifact, its saved path, and a Sources list (URL, tier, one-line why). Prose for conclusions, a diagram only when relationships carry the point.
 
 Defer to: `read` for every search and fetch; `technical-writing` for prose polish; `think` when the question is a decision, not a domain.

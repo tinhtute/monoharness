@@ -1,5 +1,4 @@
 # Triage Mode (a bundle of asks)
-
 Activate when the user forwards a bundle of asks: an issue with multiple requests, a batch of screenshots, a user saying "look at these requests" / "xem mấy yêu cầu này", or any input containing 3+ distinct items that could each be accepted or rejected independently.
 
 Do not treat the bundle as a to-do list. Classify each item first:

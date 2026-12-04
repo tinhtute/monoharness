@@ -1,5 +1,4 @@
 # Range: Bring in Fields the Task Does Not Name
-
 Source: Felix Rieseberg (2026-10-13), Range.
 
 - `Verbs:` restate the noun as what it does: a quarterly review is "getting busy people to believe a cause-and-effect story and decide under uncertainty in 30 minutes".

@@ -1,5 +1,4 @@
 # Playbook: hillclimb
-
 Sustained improvement of one measurable thing toward a target, run as a loop. A one-off regression or a single slow path is `perf`; this is the loop around many attempts. The main agent owns the metric and the experiment's integrity: it supervises and reviews, and delegates the attempts.
 
 Core rule: one change, one measurement, keep or revert. Never stack untested changes; never claim a win from reading code.

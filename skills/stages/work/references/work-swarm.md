@@ -1,15 +1,11 @@
 # Playbook: work (swarm)
-
 Loaded by [work-full.md](work-full.md) step 4 when a wave runs tasks on sub-agents. The main agent owns every worker's output: it frames, briefs, integrates and verifies. Workers never merge, rebase, force-push, or edit outside their scope; the one exception, a PR owner rebasing and force-pushing only its own branch, is stated after the brief template.
-
 ## When to fan out
-
 - Only tasks the plan marks independent. Work one agent finishes in the session runs sequentially; prefer fewer, broader workers over many thin ones.
 - Shape: **partition** (disjoint slices, all required), **race** (N workers on one identical brief; declare `first pass`, `rank all` or `best-of` before spawning), or **review panel** (read-only reviewers on one diff).
 - State the done predicate for the wave before spawning: what each worker returns and what the combined tree must pass.
 
 ## Separate before spawning
-
 Instructions are not concurrency control; a fence in the brief's prose is not a lock.
 
 1. List each task's write set from its `owner:` scope, then grep the files each task will edit (docs that cite moved paths, CI workflows, `AGENTS.md`, contracts, ignore lists). On Claude Code in Code Mode (`REPL` and `Poll` tools), grep every task's write set in one script and return only the files that appear in more than one set.
@@ -18,7 +14,6 @@ Instructions are not concurrency control; a fence in the brief's prose is not a 
 4. Each writer gets its own worktree or branch; read-only workers get their own scratch output path outside the repo.
 
 ## Models per role
-
 Pass `model` explicitly on every dispatch and name it in the brief; never rely on the parent default. On Claude Code with the harness agents installed (`bash scripts/install-agents.sh`), dispatch the role's agent instead of `general-purpose` so the role and model show in the agent list: `scout` (`haiku`, read-only: file search, log reading, summaries; never code edits or judgment calls), `worker` (`sonnet`), `engineer` (`opus`), `verifier` (`opus` at `high`, read-only, with the session's `fable` advisor, set by `/advisor fable` and inherited by subagents); use `scout` instead of the built-in `Explore`, whose model is not pinned; the Claude Code setup adds `test-runner` (`haiku`, read-only: runs a suite and returns only failures). `models.json` is the policy for these; `scripts/ci/test-agent-models.sh` fails when an agent's `model:` or `effort:` disagrees with it.
 
 | Role | Agent and model |
@@ -32,9 +27,7 @@ Pass `model` explicitly on every dispatch and name it in the brief; never rely o
 A spec you cannot turn into ACCEPTANCE lines is not settled: settle it with the owner (`grill`) before spawning. Higher effort on an open spec only makes more assumptions for the owner, and the clearer the spec, the cheaper the agent that can do it.
 
 The owner's named model wins over this table. Evidence of the model that ran is the dispatch parameter and the sub-agent transcript's assistant `model` field; harness entries such as an advisor attachment are not the worker's model.
-
 ## The brief
-
 Pointers, not copies. A field you cannot fill is a task not yet scoped; do not spawn it.
 
 ```
@@ -54,13 +47,9 @@ PR-owner exception (ADR 0020 decision 2): a PR-owner agent that `orchestrate` or
 A worker that verifies or measures commits gets their exact SHAs in CONTEXT; a measurement brief also names its method in VERIFY (sample count, what one sample is, order), and the REPORT records both. A worker that can prove a defect reports `ISSUES` and lists every defect it can prove, not only the first.
 
 Size it to the task: a one-command task collapses the template to a paragraph that still names goal, scope, check and report. Shared exploration runs once into a scratch file outside the repo, and briefs point at it.
-
 ## Fan out
-
 Spawn the whole wave in one message, in the background, each with its own worktree. Never resume a worker to check on it; read its branch, `git status`, or the task list. A worker that will not be reused is stopped, and its stop confirmed.
-
 ## Aggregate
-
 Note the wave's start time (`date -u +%Y-%m-%dT%H:%M:%SZ`) at dispatch. After each wave, never per PR, run the retro skill's `scripts/session-digest.py --signals --since <wave start> "$CLAUDE_CODE_SESSION_ID"`. No output with exit 0 is clean; a non-zero exit is not clean: report it. On a signal, dispatch `scout` to read § Supervisor mode of `retro.md` in the retro skill's references and follow it, passing the output, the active plan and the session id; the scout does not invoke the `retro` skill.
 
 1. A report is a claim: reject it unless it names the tested source and the acceptance output, plus the SHAs and method a measurement brief named. A `BLOCKED` report is a request, not a rejected result, and costs no retry; answer its reason first: `spec` → settle it with the owner (`grill`), unless it names a missing VERIFY or ACCEPTANCE line, which is your brief gap: fill it and re-brief; `premise` → weigh the evidence, then re-brief or keep the DESIGN with your reason; `scope` → widen SCOPE, route the file to its owner, or hold it until after the merge. A `PASS (DESIGN deviation)` is a result, judged like any other against GOAL and ACCEPTANCE, never against the DESIGN. An intent the DESIGN carried but the GOAL left out is a brief gap, not a failed result: write it into the GOAL and re-brief; that costs no retry. Free re-briefs stop at two per unit: a third `BLOCKED` or brief gap on the same unit goes to the owner.
@@ -80,7 +69,6 @@ Note the wave's start time (`date -u +%Y-%m-%dT%H:%M:%SZ`) at dispatch. After ea
 4. Race: apply the rule declared up front. For a design bakeoff, score each candidate against a 3–6 point rubric, ask a cross-family judge for its pick, choose one base, and graft the best part of each loser by hand; wild divergence means the brief was under-specified, so reframe and re-run rather than averaging.
 
 ## Integrate
-
 The target is the main checkout the session started in, addressed by absolute path. A host notice that your shell moved into a worker worktree changes neither that target nor the wave: integrate there and continue.
 
 An accepted result is not yet `done`: log a worker task's `done` only after its output is in the main checkout and the combined tree passes step 3.

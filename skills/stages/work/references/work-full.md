@@ -1,9 +1,6 @@
 # Playbook: work (full mode)
-
 Loaded by [work.md](work.md) for `full`.
-
 ## Owned Plan Sections
-
 - the selected phase's `status:` line
 - `## Log` — append-only: `- <UTC> — <phase>[/<task>] — <kind> — <text>`, kind `start|done|blocked|decision`. `done` names the check, its result, changed surfaces, the tested source (HEAD SHA plus a hash of the tracked dirty diff and relevant untracked inputs, in prose), and for a behavior task the test that went red first; `blocked` names the blocker and `failure_class`; `decision` states a deviation or trade-off and why.
 - `## Current State and Next Action` — active phase, lifecycle status, blockers, open items, one exact next action.
@@ -19,7 +16,6 @@ Make each phase transition with one call to this skill's `scripts/plan-step.sh` 
 - **Only IF the script file is not found**, the same condition as the bullet above — make the call's edits by hand in one write that prints Current State and the phase `status:` lines in the same call, and in that write log it under step 4's skip rule as `skip: plan-step.sh not found at <path>`.
 
 ## Full-Mode Execution
-
 1. **Load state** — slice `.monows/plans/active/{slug}.md` by section: `bash scripts/workflow/plan-slice.sh <plan> "{heading}"` IF it exists, else `awk '/^## {heading}$/{on=1;next} on&&/^## /{exit} on' <plan>`. On Claude Code in Code Mode (`REPL` and `Poll` tools) or on pi in codemode (the `codemode` tool), read the plan once and return the phase block, the `## Log` tail and `## Current State and Next Action` in one script, filtered to those sections; otherwise read the phase block and the `## Log` tail by section. Reconcile the plan with the branch, HEAD, dirty tree and pending worker changes. A `done` entry is evidence only for the source it names: a valid one is not reimplemented; IF that source is absent or the task's files changed since, re-run its check on the current tree before building on it. A conflicting state → `blocked` with the concrete conflict; never invent completion or overwrite user edits. Pick the requested phase, else the first non-done phase whose dependencies are done. Stop IF Current State and the phase disagree, or no plan exists (→ `brainstorm lock`).
 2. **Check boundaries** — work already outside the phase surfaces → stop `BLOCKED_CONTRACT_DRIFT`; a task without a check → `BLOCKED_VERIFICATION`.
 3. **Start** — set that phase's plan status to `in-progress`, mirror it in Current State, append `start`: one call, `bash scripts/plan-step.sh start <phase> --next <action> <plan>`; never continue while statuses disagree. Baseline: run the phase's test command once; log any failure that predates your work as a `decision` and do not count it against your tasks. Before the plan's first `done`, record it as `decision` entries reading `baseline: <HEAD sha> <cmd> rc=<n>`; where the repository ships `scripts/workflow/baseline.sh` (mono-harness), it runs the AGENTS.md gate commands, or `-- <cmd>...`, and appends those lines, and the pre-commit BASELINE guard rejects a first `done` with no baseline line above it.

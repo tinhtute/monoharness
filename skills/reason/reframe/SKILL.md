@@ -2,7 +2,6 @@
 name: reframe
 description: "Teach the expert terms for what the operator is building, borrow terms from neighboring fields, and rewrite their description with them. Use when a problem is hard to name, or on /reframe."
 argument-hint: "[what you are building, in your own words]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.0.0"
 ---

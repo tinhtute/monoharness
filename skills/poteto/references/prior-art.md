@@ -1,5 +1,4 @@
 # Prior art
-
 Stop at the first rung that answers:
 
 1. Local — code, docs, plans, memory. An existing pattern → reuse it.

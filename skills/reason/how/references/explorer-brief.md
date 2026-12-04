@@ -1,5 +1,4 @@
 # Explorer Brief
-
 One brief per angle, sent to a `scout` (model `haiku`, read-only). Fill the braces.
 
 ```

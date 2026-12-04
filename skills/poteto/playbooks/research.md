@@ -1,5 +1,4 @@
 # Playbook: research
-
 Writes only notes and drafts in the scratchpad or a directory the owner names; no code change, plan or commit.
 
 1. `read` — search with the first connected provider (TinyFish → Exa → Firecrawl → native); pick the sources worth reading.

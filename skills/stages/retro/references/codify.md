@@ -1,13 +1,10 @@
 # Codify — turn a recurring pattern into a skill, rule, or script
-
 Loaded by `retro.md` when a finding's fix would create a new skill, script, or
 global rule, when a standing preference needs recurrence, or when the user asks for
 `retro codify` (mine several sessions instead of one). § 1 replaces only
 `retro.md` step 1's session loading; its other steps still apply: the output is still findings in its step 5 schema, and any edit
 still waits for its step 6 approval. Supervisor mode does not use this file.
-
 ## 1. Mine several sessions
-
 - Scope: this project's sessions only, `~/.claude/projects/<cwd slug>/*.jsonl`
   (step 1's path in `retro.md`). Never read another project's directory; it
   holds unrelated private work.
@@ -27,7 +24,6 @@ still waits for its step 6 approval. Supervisor mode does not use this file.
   - a standing preference: length, tone, format, delegation, what "done" means
 
 ## 2. Count before promoting
-
 For each pattern, count `S`: distinct sessions with citable evidence. Merge
 what the slices report before counting; one session counted twice is still 1.
 
@@ -40,9 +36,7 @@ what the slices report before counting; one session counted twice is still 1.
 A fix to an artifact that already exists (a broken check, a stale pointer, a
 wrong skill step, one more line in a review doc) needs no recurrence; the
 one-session retro covers it.
-
 ## 3. Pick the artifact
-
 Extend before you create. List what exists first: the repo's `skills/`,
 `scripts/` and gate list, `~/.claude/skills/`, and `~/.claude/rules/`. When an
 existing skill's description would already trigger on the pattern, extend that
@@ -61,9 +55,7 @@ skill's `references/` or `scripts/` instead of adding a skill.
 Authoring tools live outside this skill. `create-skill` and the global rules
 are in [monoclaudian](https://github.com/tinhtute/monoclaudian): use them when
 they are installed; otherwise say which one is missing and stop at the finding.
-
 ## 4. Draft rules
-
 - Write a specific, non-default rule ("tables when comparing options"); a generic one ("communicate clearly") is dropped.
 - Point to other skills and docs by path; never paste their text.
 - Add a section only when it holds such a rule; leave out empty sections instead of matching another file's shape.
@@ -71,14 +63,11 @@ they are installed; otherwise say which one is missing and stop at the finding.
 - Follow the prompt-engineering principles guide when the repo has one.
 
 ## 5. Report and gate
-
 Each promoted pattern is one `retro.md` step 5 finding: `recurrence` names `S`
 and the session ids, `home` takes the value from the table in § 3. The 5-finding cap and the one
 `Next` apply across all mined sessions. Step 6 builds only the approved
 `Next`. A new skill, script, or global rule runs in experiment mode, and is called an
 improvement only after a fresh session reruns the job.
-
 ## Not for
-
 - The user asks for one named skill → `create-skill` directly; nothing to mine.
 - A personal "mode" skill that holds the user's conventions → standing preferences go to global rules, the one home they already have.

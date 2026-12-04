@@ -1,15 +1,10 @@
 # Exercise the Change
-
 Tests prove the code does what the tests say. Running the changed path once, the way a user or client would, finds what the tests don't cover, and its evidence lets a reviewer skip checking out a small PR. Loaded by [check.md](check.md) step 6.
-
 ## When
-
 Exercise when the diff changes runtime behavior (a CLI, a hook, a script, an installed skill's effect), not only docs, tests, CI configuration, or comments. Otherwise report `not exercised: no runtime change`.
 
 Recipe, first match wins: the host's run skill (Claude Code: `/run`); run commands in `AGENTS.md` or the docs it points to. With neither, report `not exercised: no way to run it`. Never guess how to start the app.
-
 ## How
-
 1. A step only a human can do (a login, a key, a running service): ask in an attended session; unattended, skip it and list it as `needs <action>`.
 2. Start what the recipe names, in the background, and wait for readiness in one bounded shell loop. Ready means usable, not merely that a process answers: a health check can pass while migrations or seed data are still loading.
 3. Doctor: before driving, and again after any failed drive, run one read-only check that the instance is worth driving: it is up, it runs the build under test, and the port or socket belongs to this run. A failed doctor is `not exercised: <why>`, not a product failure.
@@ -18,15 +13,12 @@ Recipe, first match wins: the host's run skill (Claude Code: `/run`); run comman
 6. Record each command and its observation, then stop everything you started by its PID or handle, never by process name. Cleanup removes instances and scratch state, never the evidence.
 
 A run that did not reach the changed path is not evidence, whatever it printed.
-
 ## Outcomes
-
 - **Intended** → write the report.
 - **Wrong** → fix it with a test that fails without the fix, rerun the gates, exercise again. Still wrong → ask the owner, or report `wrong: <observed> vs <expected>` so the risk verdict sees it.
 - **Can't start** → `not exercised: <why>`.
 
 ## Report
-
 The PR body's `## Exercised` section, and the `output` proof of the check entry:
 
 ```markdown

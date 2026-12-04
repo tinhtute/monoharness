@@ -1,5 +1,4 @@
 # Playbook: check (manual review axes)
-
 Loaded by [check.md](check.md) step 5 for `full`, or `bounded` on a diff.
 
 - **Two axes, kept apart** — run them one after the other on `git diff <base>...HEAD`. Sub-agents only for `full` and only when asked (IF unspecified → ask once: single agent (Recommended) / two sub-agents), each briefed per `work-full.md` step 4 with its own axis's sources. They do not change the `judge:` declaration.
@@ -9,7 +8,6 @@ Loaded by [check.md](check.md) step 5 for `full`, or `bounded` on a diff.
 - Report under `Spec` and `Standards` headings without merging them; step 7 weighs both.
 
 ## Multi-model panel (opt-in)
-
 Off by default. Run it only when the owner asks for it by name and the mode is `full` or `high-risk`; never for `bounded`, `gate`, or on your own initiative. IF the owner has not named the models or a token budget → ask once; an unnamed budget means no panel.
 
 - **Size** — 2 to 3 reviewers, each an explicit `model` per `work-swarm.md`; at most one budget of 3× a single-agent review. A reviewer that exceeds its timebox is dropped.

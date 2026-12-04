@@ -1,5 +1,4 @@
 # Playbook: swarm
-
 1. `brainstorm` — frame the wave: the outcome, the shape (partition, race or review panel) and the done predicate; work one agent finishes in the session runs sequentially instead.
 2. `work full` — before spawning, load the `work` skill and read its `work-swarm.md` reference; separate per it: one owner per shared file, shared tooling lands first, one worktree per writer. An isolated worktree starts from the default branch and blocks rewrites of its base and local history, so each owner runs `git fetch` and switches to its own branch first; the PR owner's own-branch rebase and `--force-with-lease` rule (ADR 0020 decision 2) still holds.
 3. `work full` — spawn the wave in one message, in the background, an explicit model per role (its role table) and a full brief each (its brief template).

@@ -1,5 +1,4 @@
 # Playbook: perf
-
 Every fix ties to a measurement; reading source is not measuring.
 
 1. Capture a baseline on the real surface (benchmark, trace or profile; Claude Code `run` skill for an app or CLI). Before trusting any number: name what limits it, its unit, run count and variance, and rule out that it measured something other than the work. For a command-line workload, [bench.sh](../scripts/bench.sh) gives n, median, p90 and spread; you still name the limiter and check it timed the right thing.

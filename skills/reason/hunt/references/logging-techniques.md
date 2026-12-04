@@ -1,34 +1,22 @@
 # Logging Techniques for Debugging
-
 Every log answers a yes/no question about a hypothesis: "if this prints X before Y, hypothesis A holds; otherwise A is dead." A log that cannot rule a hypothesis in or out is noise.
-
 ## By Bug Class
-
 - Pure logic (off-by-one) → static reading.
 - Lifecycle/async/event-order → log while hypothesising.
 - Rendering → DevTools layers before logs.
 - Performance → before/after numbers: baseline, bisect, re-measure.
 
 ## Discriminating Content
-
 Log what discriminates between hypotheses: ordering (sequence number or timestamp), input identity key, branch taken, old-vs-new state transition, and error code plus context. Place logs at boundaries where behavior should be predictable (handler entry/exit, cache hit or miss with key, state setter with old value and caller, async callback entry, external API result) rather than in tight-loop interiors. Never log credentials, PII, or full request/response bodies.
-
 ## Tool Order and Tagging
-
 Prefer a debugger or REPL breakpoint when the environment supports one; one breakpoint beats ten logs. Otherwise add targeted logs at the boundaries that separate hypotheses. Never "log everything and grep".
 
 Tag every temporary log with one unique prefix per session, e.g. `[DEBUG-a4f2]`. Cleanup becomes a single `grep -rn '\[DEBUG-a4f2\]'` that must return nothing before you finish. Untagged logs survive; tagged logs die. Gate any diagnostics you intend to keep behind the project's debug flag.
-
 ## Performance Branch
-
 For slowness, latency, or memory growth, logs are usually the wrong tool. Establish a baseline measurement first (timing harness, `performance.now()`, profiler sample, query plan, memory footprint), bisect against it, fix, then re-measure and report before/after numbers.
-
 ## Races and Intermittent Failures
-
 For race conditions, flicker, or intermittent failures, also capture event identity, monotonic ordering, start and end (not just "it ran"), and thread/task/queue identity. If adding a log changes the behavior, that is evidence of a timing, lifecycle, or concurrency problem, not "logging side effects" to dismiss.
-
 ## Runner-Only Failures
-
 When a script fails only under a specific runner (make target, CI job, test harness, cron) but passes standalone, do not edit the script with debug hacks you might forget to remove. Inject tracing from the outside via the environment the runner already passes through:
 
 ```bash
@@ -40,9 +28,7 @@ set -x
 ```
 
 Run the failing pipeline as `BASH_ENV=/path/to/xtrace-env.sh make test` (or the runner's equivalent). Every bash the runner spawns appends `file:line`-stamped traces to one persistent file, surviving the runner's temp-dir cleanup, so the exact dying line is on record even when the failure needs the full pipeline to reproduce. Guard the injection with a sentinel variable if nested shells would re-source it, and delete the env file when done.
-
 ## Native App Freeze Mode
-
 Activate when a desktop or mobile native app reports beachball, not responding, tab-switch freeze, first-open lag, idle wake stall, overlay lockup, or a screenshot shows a frozen app.
 
 Evidence to collect before changing code:

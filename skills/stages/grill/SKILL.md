@@ -3,7 +3,6 @@ name: grill
 description: "Grill a fuzzy idea or a plan, one round of decisions at a time, until the Goal could lock. Writes nothing. Use for grill/interview/stress-test requests and before locking an unclear Goal."
 license: MIT
 argument-hint: "[raw] [idea, @file refs, or plan path]"
-compatibility: Designed for Claude Code
 metadata:
   version: "1.0.0"
 ---
