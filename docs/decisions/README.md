@@ -32,7 +32,7 @@ Exception: the owner explicitly requested ADRs 0015, 0016, 0020, 0021 and 0023 b
 | [0020](0020-orchestrate-and-autopilot.md) | Port orchestrate and autopilot as `mono` playbooks; merges only through Land, owners force-push only their own branch | Accepted; implemented in `fb9baaa` |
 | [0021](0021-consumer-verification-generator.md) | A consumer-repo verification generator is in scope; ADR 0017 covers only this repo's gates | Accepted decision; implementation pending (#292) |
 | [0022](0022-recall-replaces-watzup.md) | `recall` replaces `watzup`; transcript and source findings stay unverified leads | Accepted |
-| [0023](0023-typescript-bun-rewrite.md) | Rewrite `zharness` in TypeScript/Bun without changing its installer boundary | Accepted; implemented in PR #340 |
+| [0023](0023-typescript-bun-rewrite.md) | Rewrite `zhrn` in TypeScript/Bun without changing its installer boundary | Accepted; implemented in PR #340 |
 | [0024](0024-local-mcp-skill-mirror.md) | An optional local stdio MCP server mirrors the skills to Claude Code; skills.sh stays canonical | Proposed; accepted after the owner's interactive probe |
 
 ## Writing a new one

@@ -50,7 +50,7 @@ Create `docs/evals/failures.md` as a maintainer-owned, append-only markdown ledg
 repository, and change no playbook to require it.
 
 - **Ownership is local.** The ledger records failures observed in *this* repository's harness
-  work. It is not a shared registry, it is not synced, and `zharness install` / `update` does not
+  work. It is not a shared registry, it is not synced, and `zhrn install` / `update` does not
   scaffold it into a consumer repository. A consumer that wants one creates the path itself.
 - **Adoption stays optional, because the consumers are already conditional.** `check.md` steps 4
   and 10 are both written `IF … exists`, with "an absent file is not an error" stated inline. No
@@ -107,7 +107,7 @@ clause to a surface that decision deliberately left unwired.
   the file's existence, so removing it returns the repository to today's behavior with no playbook
   edit and no migration. This is the property that makes accepting the ADR cheap, and it is the
   reason the decision is reversible in a way ADR 0003's wiring would not have been.
-- Consumers of `zharness` see no change at all. No template, no embedded doc, and no installer
+- Consumers of `zhrn` see no change at all. No template, no embedded doc, and no installer
   path references the ledger.
 
 ## Authority

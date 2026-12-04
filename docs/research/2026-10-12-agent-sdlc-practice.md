@@ -1,4 +1,4 @@
-# Agent SDLC practice (to Oct 2026) vs the zharness workflow
+# Agent SDLC practice (to Oct 2026) vs the zhrn workflow
 
 Read-only research, 2026-10-12, weighted to sources from Aug-Oct 2026 and the
 current model generation (Claude Opus 5.5, released 2026-09-22; Claude 5 family;
@@ -35,7 +35,7 @@ Q3-2026 sources come first; the older ones are kept only where nothing newer rep
 
 ## Pattern map
 
-| Pattern (source) | zharness today | Gap | Action |
+| Pattern (source) | zhrn today | Gap | Action |
 |---|---|---|---|
 | State in files, not context (N1, N2, S1) | `## Log` + `## Current State` + one active plan | none | keep |
 | Done-condition written first (N1, S2) | `## Goal` with `acceptance:`; to-plan traceability | none | keep |

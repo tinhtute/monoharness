@@ -1,4 +1,4 @@
-# zharness TypeScript/Bun migration acceptance
+# zhrn TypeScript/Bun migration acceptance
 
 Completed acceptance record for [ADR 0023](../decisions/0023-typescript-bun-rewrite.md). The cutover landed in PR #340; this file is retained as migration evidence, not as a current implementation plan. For the current command contract read [`cli/docs/CONTRACT.md`](../../cli/docs/CONTRACT.md).
 
@@ -6,7 +6,7 @@ Completed acceptance record for [ADR 0023](../decisions/0023-typescript-bun-rewr
 
 These must hold in every implementation PR:
 
-1. `zharness` exposes exactly `install`, `update`, and `uninstall` plus root-level version/help behavior already in the contract.
+1. `zhrn` exposes exactly `install`, `update`, and `uninstall` plus root-level version/help behavior already in the contract.
 2. No orchestrator, lifecycle router, task database, background runtime, hosted state, or network use inside the binary.
 3. `--check` is read-only. `--all` does not mutate outside the registry behavior described by the contract.
 4. Unknown or consumer-owned bytes are never deleted or overwritten.
@@ -73,7 +73,7 @@ Required negative fixtures:
 
 ## Ownership and migration acceptance
 
-The implementation must read or migrate the Rust-era `.zharness/base/` state safely. Required behavior:
+The implementation must read or migrate the Rust-era `.zhrn/base/` state safely. Required behavior:
 
 | Scenario | Expected result |
 |---|---|
@@ -102,7 +102,7 @@ Merge policies must be explicit data, at minimum `whole-file`, `managed-block`, 
 | `uninstall` after clean install | managed files removed and working tree clean in the fixture |
 | `uninstall` with preexisting originals | proven originals restored |
 | `uninstall` with edited/unknown files | files retained with warning/report |
-| migration from Rust-written `.zharness/base` | all rows above pass in the migration fixture |
+| migration from Rust-written `.zhrn/base` | all rows above pass in the migration fixture |
 
 ## Packaging and runtime acceptance
 
@@ -125,7 +125,7 @@ The installer must:
 2. verify the asset checksum before extraction or installation;
 3. fail closed on missing checksum metadata, a missing asset entry, or checksum mismatch;
 4. print the verified version after installation;
-5. avoid any network access from the installed `zharness` binary itself.
+5. avoid any network access from the installed `zhrn` binary itself.
 
 Attestation/provenance is optional follow-up hardening. It does not replace checksum verification.
 
@@ -151,7 +151,7 @@ This sequence is complete: PR 10 cut over `cli/` to TypeScript/Bun and removed t
 
 - no orchestrator, engine, typed directive runtime, or state machine;
 - no AI-DLC skill system, plugin system, hook mesh, scopes, or agent roster;
-- no expansion of `zharness` beyond exactly three verbs;
+- no expansion of `zhrn` beyond exactly three verbs;
 - no lifecycle database or parallel control-plane state;
 - no changes to Land/merge authority or playbook behavior.
 

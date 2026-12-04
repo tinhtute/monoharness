@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The zharness CLI — mono-harness</title>
-  <meta name="description" content="The zharness v0.39.0 CLI: the TypeScript/Bun installer and updater for the markdown-first workflow harness.">
+  <title>The zhrn CLI — mono-harness</title>
+  <meta name="description" content="The zhrn v0.39.0 CLI: the TypeScript/Bun installer and updater for the markdown-first workflow harness.">
   <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,7 +30,7 @@
         <a href="workflow.html">Workflow</a>
         <a href="contributing.html">Contribute</a>
         <a href="https://github.com/tinhtute/monoharness" target="_blank" rel="noopener">GitHub ↗</a>
-        <a class="nav-cta" href="installation.html">zharness install</a>
+        <a class="nav-cta" href="installation.html">zhrn install</a>
       </div>
     </div>
   </nav>
@@ -39,13 +39,13 @@
     <article>
       <header class="page-head reveal">
         <p class="kicker">docs · cli</p>
-        <h1>The zharness CLI<i>.</i></h1>
+        <h1>The zhrn CLI<i>.</i></h1>
         <p class="lede">A Bun-compiled TypeScript binary that scaffolds, updates, and removes the managed markdown workflow doc set. It has no runtime dependencies and ships for macOS arm64 and Linux amd64/arm64.</p>
       </header>
 
       <div class="prose reveal">
         <h2>Architecture (v0.39.0)<i>.</i></h2>
-        <p><code>zharness</code> has been an installer and updater only since <code>v0.15</code>, which removed the runtime command surface and the derived database layer. <code>v0.39.0</code> is implemented in TypeScript and compiled by Bun. The three-verb surface and repository state layout remain stable across implementation rewrites, including compatibility with state written by the Rust implementation. State lives exclusively in git-committed markdown, and fail-closed safety guarantees live in repository pre-commit hooks.</p>
+        <p><code>zhrn</code> has been an installer and updater only since <code>v0.15</code>, which removed the runtime command surface and the derived database layer. <code>v0.39.0</code> is implemented in TypeScript and compiled by Bun. The three-verb surface and repository state layout remain stable across implementation rewrites, including compatibility with state written by the Rust implementation. State lives exclusively in git-committed markdown, and fail-closed safety guarantees live in repository pre-commit hooks.</p>
         <p>The CLI registers exactly three verbs: <code>install</code>, <code>update</code>, and <code>uninstall</code>. The root takes <code>--help</code> and <code>--version</code>; every verb takes <code>--root</code>.</p>
       </div>
 
@@ -69,7 +69,7 @@
           <div class="spec-idx">03</div>
           <div class="spec-scene"><code>-v, --version</code></div>
           <div class="spec-cell"><span class="badge">boolean</span></div>
-          <div class="spec-cell">Display the zharness binary version string.</div>
+          <div class="spec-cell">Display the zhrn binary version string.</div>
         </div>
       </div>
 
@@ -84,20 +84,20 @@
         </div>
         <div class="spec-row">
           <div class="spec-idx">01</div>
-          <div class="spec-scene"><code>zharness install</code></div>
-          <div class="spec-cell">Scaffolds the managed doc set (<code>WORKFLOW.md</code>, <code>PROJECT.md</code>, <code>AGENTS.md</code> block, ignore entry). Records a sha256 manifest in <code>.zharness/base/</code> and the repository in <code>~/.config/zharness/repos</code>. Idempotent.</div>
+          <div class="spec-scene"><code>zhrn install</code></div>
+          <div class="spec-cell">Scaffolds the managed doc set (<code>WORKFLOW.md</code>, <code>PROJECT.md</code>, <code>AGENTS.md</code> block, ignore entry). Records a sha256 manifest in <code>.zhrn/base/</code> and the repository in <code>~/.config/zhrn/repos</code>. Idempotent.</div>
           <div class="spec-cell"><code>0</code> success, <code>1</code> error</div>
         </div>
         <div class="spec-row">
           <div class="spec-idx">02</div>
-          <div class="spec-scene"><code>zharness update</code></div>
+          <div class="spec-scene"><code>zhrn update</code></div>
           <div class="spec-cell">Overwrites <code>WORKFLOW.md</code>; retires recorded legacy <code>docs/playbooks/</code> copies by hash; writes <code>PROJECT.md</code> only when absent; replaces the <code>AGENTS.md</code> block between its markers, refusing with a diff if the block was edited since the last write. Every refusal runs before the first write. Migrates a single 9-section active plan to 5 sections, <code>## Validation</code> bytes unchanged.</div>
           <div class="spec-cell"><code>0</code> success, <code>1</code> error, refusal, or drift (<code>--check</code>)</div>
         </div>
         <div class="spec-row">
           <div class="spec-idx">03</div>
-          <div class="spec-scene"><code>zharness uninstall</code></div>
-          <div class="spec-cell">Removes managed files whose bytes match what zharness last wrote; locally modified ones are kept and listed. Removes the repository from the registry.</div>
+          <div class="spec-scene"><code>zhrn uninstall</code></div>
+          <div class="spec-cell">Removes managed files whose bytes match what zhrn last wrote; locally modified ones are kept and listed. Removes the repository from the registry.</div>
           <div class="spec-cell"><code>0</code> success, <code>1</code> error</div>
         </div>
       </div>
@@ -127,7 +127,7 @@
           <div class="spec-idx">02.3</div>
           <div class="spec-scene"><code>update</code></div>
           <div class="spec-cell"><code>--all</code></div>
-          <div class="spec-cell">With <code>--check</code>: every repository in <code>~/.config/zharness/repos</code>.</div>
+          <div class="spec-cell">With <code>--check</code>: every repository in <code>~/.config/zhrn/repos</code>.</div>
         </div>
       </div>
 
@@ -141,32 +141,32 @@
           <div class="terminal-dots">
             <span class="terminal-dot"></span>
           </div>
-          <span class="terminal-title">bash — zharness cli workflow</span>
-          <button class="copy-btn" data-copy data-cmd="zharness install">COPY</button>
+          <span class="terminal-title">bash — zhrn cli workflow</span>
+          <button class="copy-btn" data-copy data-cmd="zhrn install">COPY</button>
         </div>
         <pre><code><span class="tok-cmt"># 1. Scaffold managed documentation into the repository</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">install</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">install</span>
 <span class="tok-out">installed  .monows/WORKFLOW.md</span>
 <span class="tok-out">installed  .monows/PROJECT.md</span>
 <span class="tok-out">installed  AGENTS.md (created)</span>
-<span class="tok-out">updated    .gitignore (+.zharness/)</span>
+<span class="tok-out">updated    .gitignore (+.zhrn/)</span>
 <span class="tok-out">exit: 0</span>
 
 <span class="tok-cmt"># 2. Report drift from this binary without writing</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">update</span> <span class="tok-kw">--check</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">update</span> <span class="tok-kw">--check</span>
 <span class="tok-out">drift    /path/to/repo</span>
 <span class="tok-out">  stale    .monows/WORKFLOW.md</span>
 <span class="tok-out">exit: 1</span>
 
 <span class="tok-cmt"># 3. Refresh the managed docs</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">update</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">update</span>
 <span class="tok-out">refreshed      .monows/WORKFLOW.md</span>
 <span class="tok-out">…</span>
 <span class="tok-out">update complete.</span>
 <span class="tok-out">exit: 0</span>
 
 <span class="tok-cmt"># 4. Safe uninstallation</span>
-<span class="tok-prm">$</span><span class="tok-cmd">zharness</span> <span class="tok-kw">uninstall</span>
+<span class="tok-prm">$</span><span class="tok-cmd">zhrn</span> <span class="tok-kw">uninstall</span>
 <span class="tok-out">uninstall complete — 2 managed file(s) removed, 1 kept:</span>
 <span class="tok-out">  .monows/PROJECT.md — locally modified; delete manually if intended</span>
 <span class="tok-out">exit: 0</span></code></pre>
@@ -179,10 +179,10 @@
 
       <div class="safety-list reveal">
         <div class="safety-item"><span class="s-key">.monows/plans/active/*.md</span><span class="s-val">Initiative plans containing requirements, phases, tasks, and append-only progress log.</span></div>
-        <div class="safety-item"><span class="s-key">skills/stages/*/references/</span><span class="s-val">Stage execution procedures, installed with the skills; <code>zharness</code> does not ship them.</span></div>
+        <div class="safety-item"><span class="s-key">skills/stages/*/references/</span><span class="s-val">Stage execution procedures, installed with the skills; <code>zhrn</code> does not ship them.</span></div>
         <div class="safety-item"><span class="s-key">docs/decisions/</span><span class="s-val">Immutable Architecture Decision Records (ADRs) numbered sequentially.</span></div>
         <div class="safety-item"><span class="s-key">docs/memory/</span><span class="s-val">Cross-session durable facts and preferences tracked in plain markdown.</span></div>
-        <div class="safety-item"><span class="s-key">.zharness/base/</span><span class="s-val">sha256 manifest of what zharness last wrote; guards the <code>AGENTS.md</code> block and scopes uninstall.</span></div>
+        <div class="safety-item"><span class="s-key">.zhrn/base/</span><span class="s-val">sha256 manifest of what zhrn last wrote; guards the <code>AGENTS.md</code> block and scopes uninstall.</span></div>
         <div class="safety-item"><span class="s-key">scripts/install-git-hooks.sh</span><span class="s-val">Fail-closed pre-commit validation hook (proof re-execution + independent judge separation).</span></div>
       </div>
     </article>

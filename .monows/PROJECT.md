@@ -2,10 +2,10 @@
 # brainstorm lock; keep the whole file at or under 50 lines)
 
 ## What is this project?
-- mono-harness: the source repository for `zharness`, a TypeScript/Bun
+- mono-harness: the source repository for `zhrn`, a TypeScript/Bun
   install/update/uninstall CLI, plus the independently installed SDLC skills,
   harness agents, workflow guards, evaluations, and public documentation site.
-- `zharness` scaffolds and maintains a markdown-first workflow harness in a
+- `zhrn` scaffolds and maintains a markdown-first workflow harness in a
   consumer git repository. It does not run the lifecycle, own a task database,
   or provide an orchestrator.
 
@@ -21,13 +21,13 @@
 
 ## What are the gate commands?
 - run from: the repository root
-- tests/types/package: `bash scripts/ci/test-zharness-ts.sh`
-- release smoke: `bash scripts/ci/test-zharness-ts-release.sh`
+- tests/types/package: `bash scripts/ci/test-zhrn-ts.sh`
+- release smoke: `bash scripts/ci/test-zhrn-ts-release.sh`
 - docs: `bash scripts/ci/verify-doc-links.sh`
 - hooks/guards: `bash scripts/ci/test-guards.sh`
 - agents: `bash scripts/ci/test-agent-models.sh`
 - lint/format: no separate repository-wide command; TypeScript typecheck runs in
-  `test-zharness-ts.sh`
+  `test-zhrn-ts.sh`
 
 ## Architecture in one breath
 - runtime shape: one Bun-compiled TypeScript binary whose entrypoint is
@@ -36,7 +36,7 @@
   behavior in `cli/src/installer/`, managed document projection in
   `cli/src/projection/`, and filesystem mutation through
   `cli/src/transaction/plan.ts`.
-- state: `.monows/plans/` for lifecycle history and `.zharness/base/` in
+- state: `.monows/plans/` for lifecycle history and `.zhrn/base/` in
   consumer repositories for installer bookkeeping. No SQLite or task database.
 - workflow procedures live in `skills/stages/<stage>/references/`; the embedded
   router source is `cli/docs/embedded/WORKFLOW.md`, mirrored byte-identically to

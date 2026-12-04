@@ -93,7 +93,7 @@ I searched the repo and found some files and then cached them and read them.
 **Purpose:** List where things are, with brief context.
 
 **Format:**
-- Cached file: `.zharness/cache/github/owner/repo/path:lineStart-lineEnd`
+- Cached file: `.zhrn/cache/github/owner/repo/path:lineStart-lineEnd`
 - Uncached path: `owner/repo:path`
 - Include GitHub URL when helpful: `https://github.com/owner/repo/blob/ref/path#L42-L56`
 
@@ -107,10 +107,10 @@ I searched the repo and found some files and then cached them and read them.
 ✅ **Good:**
 ```markdown
 ## Locations
-- `.zharness/cache/github/cli/cli/pkg/cmd/root/root.go:42-56` — main definition, returns *cobra.Command
+- `.zhrn/cache/github/cli/cli/pkg/cmd/root/root.go:42-56` — main definition, returns *cobra.Command
   - https://github.com/cli/cli/blob/trunk/pkg/cmd/root/root.go#L42-L56
-- `.zharness/cache/github/cli/cli/pkg/cmd/root/root_test.go:15-20` — test usage
-- `.zharness/cache/github/cli/cli/cmd/gh/main.go:8` — import statement
+- `.zhrn/cache/github/cli/cli/pkg/cmd/root/root_test.go:15-20` — test usage
+- `.zhrn/cache/github/cli/cli/cmd/gh/main.go:8` — import statement
 ```
 
 ✅ **Good (structure only):**
@@ -144,7 +144,7 @@ I searched the repo and found some files and then cached them and read them.
 ✅ **Good (code evidence):**
 ```markdown
 ## Evidence
-- `.zharness/cache/github/cli/cli/pkg/cmd/root/root.go:42-46` — function signature confirms return type
+- `.zhrn/cache/github/cli/cli/pkg/cmd/root/root.go:42-46` — function signature confirms return type
 
     42  func NewCmdRoot() *cobra.Command {
     43      cmd := &cobra.Command{
@@ -249,13 +249,13 @@ results). All examples follow the hooks pattern with dependency arrays. Cached 3
 representative examples for detailed citation.
 
 ## Locations
-- `.zharness/cache/github/facebook/react/packages/react/src/ReactHooks.js:150-165` — main hook implementation
+- `.zhrn/cache/github/facebook/react/packages/react/src/ReactHooks.js:150-165` — main hook implementation
   - https://github.com/facebook/react/blob/main/packages/react/src/ReactHooks.js#L150-L165
-- `.zharness/cache/github/facebook/react/packages/react-reconciler/src/ReactFiberHooks.js:1200-1250` — reconciler implementation
-- `.zharness/cache/github/facebook/react/packages/react-dom/src/client/ReactDOMComponent.js:89-95` — usage example
+- `.zhrn/cache/github/facebook/react/packages/react-reconciler/src/ReactFiberHooks.js:1200-1250` — reconciler implementation
+- `.zhrn/cache/github/facebook/react/packages/react-dom/src/client/ReactDOMComponent.js:89-95` — usage example
 
 ## Evidence
-- `.zharness/cache/github/facebook/react/packages/react/src/ReactHooks.js:150-155` — hook signature
+- `.zhrn/cache/github/facebook/react/packages/react/src/ReactHooks.js:150-155` — hook signature
 
     150  export function useEffect(
     151    create: () => (() => void) | void,

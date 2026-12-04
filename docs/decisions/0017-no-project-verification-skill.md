@@ -31,7 +31,7 @@ No new surface to maintain and no second description of the gates. The cost: the
 
 ## Non-goal: machine-enforced stop and escalation gates (issue #169)
 
-Decision (owner, 2026-10-25, reversible): prompt-level enforcement of `stop_if:` and `escalate_when:` is sufficient for the current risk model. The guarantee is the procedure in `work-full.md` step 4 (Stop gates); `zharness` has no task runtime and no hook observes task boundaries, so nothing checks at run time that an agent obeys it.
+Decision (owner, 2026-10-25, reversible): prompt-level enforcement of `stop_if:` and `escalate_when:` is sufficient for the current risk model. The guarantee is the procedure in `work-full.md` step 4 (Stop gates); `zhrn` has no task runtime and no hook observes task boundaries, so nothing checks at run time that an agent obeys it.
 
 Two kinds of test exist, and only one runs here:
 

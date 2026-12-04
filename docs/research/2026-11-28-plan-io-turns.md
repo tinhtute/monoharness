@@ -57,7 +57,7 @@ Sources: transcript measurement on this machine, 2026-11-28 (scratch scripts); `
 Sources: `skills/stages/check/references/check-risk.md` line 7; `skills/stages/retro/references/retro.md` line 18; `cli/docs/CONTRACT.md` lines 76 to 78; `cli/tests/skill_reference_resolution.rs` line 73; `skills/stages/work/references/work-swarm.md` line 64; installed skill directories listed and transcripts searched on this machine, 2026-11-28 (a scratch script); a scout report, 2026-11-28.
 
 - **A script ships inside its skill.** `npx skills add` copies a skill's `scripts/` with it. The installed `check` holds `panel-merge.py` and `risk-facts.sh`, the installed `retro` holds `session-digest.py`, and the installed `work` and `handoff` hold none. A reference calls it as "this skill's `scripts/...`".
-- **Repository scripts stay here.** `scripts/workflow/*.sh` stay in this repository, and `cli/docs/CONTRACT.md` calls them optional with no guarantee. `zharness install` ships no script.
+- **Repository scripts stay here.** `scripts/workflow/*.sh` stay in this repository, and `cli/docs/CONTRACT.md` calls them optional with no guarantee. `zhrn install` ships no script.
 - **References stay inside the skill.** `cli/tests/skill_reference_resolution.rs` keeps every reference inside its installed skill.
 - **One cross-skill call exists.** `skills/stages/work/references/work-swarm.md` line 64 runs the retro skill's `scripts/session-digest.py`. On this machine 8 shell calls ran it at the installed retro skill's path under `~/.claude/skills/` and returned no error. The match was on the command text and its result, and exit codes were not recorded. Other hosts are unchecked.
 - **Three routes when `work`, `check` and `handoff` all need one script.**

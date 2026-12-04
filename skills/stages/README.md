@@ -6,8 +6,8 @@ The lifecycle skill chain (`recall, brainstorm, to-plan, work, check, git, hando
 
 - **harness** — gone as a runtime since v0.15. Markdown plus git is the system of record; the archive trail lives in the root CHANGELOG and git history (`git show 3bab3c0:docs/plans/completed/` for the pre-prune plans).
 - **workflows** — the lifecycle contract itself: `Intent → Plan → Trace → Proof → Handoff/Resume`. Tool-independent; describes what must happen, not how.
-- **skills** — the 10 `SKILL.md` files under `skills/stages/`. The 6 spine skills (`brainstorm`, `to-plan`, `work`, `check`, `handoff`, `recall`) route to their own `references/{stage}.md`. Companions resolve within that skill; cross-stage transitions use host metadata and repository data paths use the consumer root. No binary sits between the skill and its references — `zharness` installs and updates the managed doc set and plays no part in running a stage.
-- **cli** — `zharness`, the TypeScript/Bun binary reduced to install / update / uninstall for the managed doc set. Lifecycle enforcement lives in repo scripts plus the pre-commit hook.
+- **skills** — the 10 `SKILL.md` files under `skills/stages/`. The 6 spine skills (`brainstorm`, `to-plan`, `work`, `check`, `handoff`, `recall`) route to their own `references/{stage}.md`. Companions resolve within that skill; cross-stage transitions use host metadata and repository data paths use the consumer root. No binary sits between the skill and its references — `zhrn` installs and updates the managed doc set and plays no part in running a stage.
+- **cli** — `zhrn`, the TypeScript/Bun binary reduced to install / update / uninstall for the managed doc set. Lifecycle enforcement lives in repo scripts plus the pre-commit hook.
 
 ## Lifecycle
 
@@ -40,11 +40,11 @@ A single bounded change needs one branch and one PR (or just a commit). Stack PR
 
 There is no binary in the execution path, so there is nothing to version-gate. Each spine skill reads its independently installed references. The host must expose all six workflow skills; a fresh repository clone alone does not supply that dependency. Missing required skills/references stop workflow execution with a dependency report, without a retained-procedure fallback.
 
-The old `preflight` readiness call and its `MIN_ZHARNESS_VERSION` documentation gate were deleted in v0.15. What `zharness` still does — `install` / `update` / `uninstall` — is scaffold the managed docs, fresh-overwriting WORKFLOW.md and conservatively retiring recorded legacy procedures, replacing the hash-guarded AGENTS.md block, and writing PROJECT.md only when absent, which is a setup concern, not a per-stage one.
+The old `preflight` readiness call and its `MIN_ZHRN_VERSION` documentation gate were deleted in v0.15. What `zhrn` still does — `install` / `update` / `uninstall` — is scaffold the managed docs, fresh-overwriting WORKFLOW.md and conservatively retiring recorded legacy procedures, replacing the hash-guarded AGENTS.md block, and writing PROJECT.md only when absent, which is a setup concern, not a per-stage one.
 
 ### Non-spine skills do not stop on a missing binary
 
-`git` owns no plan sections, and `grill` writes nothing until a lock is approved. A missing `zharness` binary is never a reason to refuse staging, committing, or grilling an intent. The 6 spine skills are the same: markdown plus git is the system of record.
+`git` owns no plan sections, and `grill` writes nothing until a lock is approved. A missing `zhrn` binary is never a reason to refuse staging, committing, or grilling an intent. The 6 spine skills are the same: markdown plus git is the system of record.
 
 ## Thin-Trigger Template
 
@@ -56,7 +56,7 @@ name: {skill-name}
 description: {what the skill does and when to use it — skills.sh discovery and triggering read this line}
 ---
 
-{Resolve the invocation mode when the stage has one, then} follow [references/{stage}.md](references/{stage}.md) inside this installed skill. Read `.monows/WORKFLOW.md` first if routing is unclear. Resolve cross-stage transitions through host skill metadata and repository data paths from the consumer root. Report a missing required skill or reference and stop; retained legacy procedures are not a fallback. `zharness` only manages repository docs and plays no part in running a stage.
+{Resolve the invocation mode when the stage has one, then} follow [references/{stage}.md](references/{stage}.md) inside this installed skill. Read `.monows/WORKFLOW.md` first if routing is unclear. Resolve cross-stage transitions through host skill metadata and repository data paths from the consumer root. Report a missing required skill or reference and stop; retained legacy procedures are not a fallback. `zhrn` only manages repository docs and plays no part in running a stage.
 
 Defer to: {one line naming the skills this stage hands off to or resumes from}
 ```

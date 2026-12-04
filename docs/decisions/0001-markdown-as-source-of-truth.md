@@ -15,8 +15,8 @@ A separate mechanism made this worse rather than better: an append-only changese
 Markdown is authoritative. `harness.db` is a derived index over it.
 
 - Every dual-write site writes the markdown first and derives the DB row from what it wrote. A failed markdown write produces no DB row (`harness-markdown-truth` R8).
-- `zharness db rebuild --yes` reconstructs the entire database from committed repository content alone — plan markdown under `docs/plans/`, memory entries under `docs/memory/` — with no read of any non-committed state (R10, and `durable-memory` R4).
-- The changeset layer is retired, not deprecated. `db changeset apply` and `db changeset status` no longer exist; `zharness db` offers only `rebuild` and `status`.
+- `zhrn db rebuild --yes` reconstructs the entire database from committed repository content alone — plan markdown under `docs/plans/`, memory entries under `docs/memory/` — with no read of any non-committed state (R10, and `durable-memory` R4).
+- The changeset layer is retired, not deprecated. `db changeset apply` and `db changeset status` no longer exist; `zhrn db` offers only `rebuild` and `status`.
 - `plan_index` tracks each active plan by path and SHA256, copying the column shape already used by `managed_docs` (`cli/internal/infrastructure/migrations.go:216`). Staleness is a three-way hash comparison, never a timestamp guess.
 
 ## Consequences

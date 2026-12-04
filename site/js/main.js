@@ -39,7 +39,7 @@
 
   /* 3. Terminal Typewriter Demo */
   var TERM_LINES = [
-    { cls: "t-cmd", text: "zharness install" },
+    { cls: "t-cmd", text: "zhrn install" },
     { cls: "t-ok", text: "✓ scaffolded docs/ · committed markdown is truth" },
     { cls: "t-cmd", text: "npx skills add tinhtute/monoharness" },
     { cls: "t-out", text: "● 17 skills mounted · zero resident daemons" },
@@ -103,7 +103,7 @@
   function bindCopy(btn) {
     if (!btn) return;
     btn.addEventListener("click", async function () {
-      var cmd = btn.getAttribute("data-cmd") || "zharness install";
+      var cmd = btn.getAttribute("data-cmd") || "zhrn install";
       var original = btn.textContent;
       try {
         await navigator.clipboard.writeText(cmd);

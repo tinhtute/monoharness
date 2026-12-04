@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by [0006](0006-v015-authority.md) — historical record, not a current runbook. The `ResolveActivePlan` resolver it ratifies was deleted in v0.15; the at-most-one-active-plan invariant is now dual-encoded in playbook guidance and `zharness_guard_at_most_one_active_plan` in ZGUARD-CORE. Accepted and implemented by commit `7a4195f`, phase `p0-single-active-plan` (`git show 3bab3c0:docs/plans/completed/harness-markdown-truth.md`).
+Superseded by [0006](0006-v015-authority.md) — historical record, not a current runbook. The `ResolveActivePlan` resolver it ratifies was deleted in v0.15; the at-most-one-active-plan invariant is now dual-encoded in playbook guidance and `zhrn_guard_at_most_one_active_plan` in ZGUARD-CORE. Accepted and implemented by commit `7a4195f`, phase `p0-single-active-plan` (`git show 3bab3c0:docs/plans/completed/harness-markdown-truth.md`).
 
 ## Context
 
@@ -15,12 +15,12 @@ A single function, `ResolveActivePlan`, is the only way to obtain the active pla
 - `cli/internal/application/plan_resolve.go:73` is the sole entry point. Every caller goes through it: `plan_query.go:68`, `plan_write.go:22`, `resume.go:156`, `plan_lifecycle.go:53`, `plan_lifecycle.go:94`, `validate.go:446`.
 - Zero plans returns `Stop{Code: "none"}` carrying the recovery `brainstorm lock`. More than one returns `Stop{Code: "ambiguous"}` carrying a bounded candidate list.
 - Disambiguation is a three-tier ladder and never reads a plan body. Tier 0 is the index and traces already in the agent's context. Tier 1 is the first ten frontmatter lines per candidate. Tier 2 is a bounded packet that declares what it omitted. When frontmatter is missing or unparseable, the ordering signal is `git log -1 --format=%cI -- <path>` — still never the body.
-- Exactly two commands move a plan out of `docs/plans/active/`: `zharness plan complete` and `zharness plan abandon`. There is no "select the active plan" command, because selection would make ambiguity survivable instead of fixable.
+- Exactly two commands move a plan out of `docs/plans/active/`: `zhrn plan complete` and `zhrn plan abandon`. There is no "select the active plan" command, because selection would make ambiguity survivable instead of fixable.
 - Plan creation fails when a non-empty active plan already exists, and the failure names the existing path.
 
 ## Consequences
 
-- The invariant enforced is **at most one** active plan, not exactly one. Zero is a valid idle state — it is the designed result of `plan complete` before the next plan is locked — and `zharness validate` produces no finding for it. Only `Stop{Code: "ambiguous"}` is a finding.
+- The invariant enforced is **at most one** active plan, not exactly one. Zero is a valid idle state — it is the designed result of `plan complete` before the next plan is locked — and `zhrn validate` produces no finding for it. Only `Stop{Code: "ambiguous"}` is a finding.
 - Playbooks branch on the Stop `code` rather than guessing. `docs/playbooks/work.md` step 1 does this explicitly and instructs the agent to stop rather than pick.
 - Ambiguity now has one message, one recovery, and one place to change it.
 - The dead `intervention` surface and the `next` command were removed rather than deprecated, since the resolver made them redundant.

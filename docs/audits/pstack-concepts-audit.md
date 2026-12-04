@@ -39,7 +39,7 @@ Bar for a recommendation: it must fix a problem mono-harness has already recorde
 
 **F1. The installed hook wrapper can go stale. VERIFIED.**
 - mono-harness: `create_pre_commit_hook` in setup/install-git-hooks.sh (now `scripts/install-git-hooks.sh`) writes a heredoc wrapper that extracts ZGUARD-CORE at run time. The wrapper's own call sequence is baked in at install time.
-- `install_hook_file` does replace a stale zharness hook, but only when someone re-runs the installer. `scripts/test-guards.sh` case R16 covers that replacement. Nothing runs the installer after the template changes.
+- `install_hook_file` does replace a stale zhrn hook, but only when someone re-runs the installer. `scripts/test-guards.sh` case R16 covers that replacement. Nothing runs the installer after the template changes.
 - Ledger: `docs/evals/failures.md` "2026-09-16 — an installed pre-commit wrapper can go stale against its own template", `coverage: uncovered`.
 - Mitigation: CI `hook-guard` re-runs the guard core on push, so a stale local wrapper delays rejection until CI. It does not bypass the guard.
 - pstack: `.pre-commit-config.yaml` has a single entry, `bun tools/generate.mjs --check`, with no generated wrapper. Its comment notes a different weakness: the hook reads the working tree, not the index.
