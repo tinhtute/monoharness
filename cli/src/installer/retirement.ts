@@ -4,6 +4,7 @@ import type { Operation } from '../transaction/plan'
 import { sha256 } from '../projection/merge-policies'
 import { KIND_FILE, ORIGIN_CREATED, ORIGIN_PREEXISTING, OwnershipLedger } from './ownership'
 import { originalFileNames, ORIGINAL_DIR, PLAYBOOK_DIR_TGT } from './paths'
+import { statePath } from './legacy'
 
 const RETIRED_NAMES = [
   'brainstorm-grill.md',
@@ -32,7 +33,7 @@ function readOriginal(root: string, path: string): OriginalEvidence {
   const found: { bytes: Uint8Array; relativePath: string }[] = []
   for (const name of originalFileNames(path)) {
     const relativePath = `${ORIGINAL_DIR}/${name}`
-    const absolute = join(root, relativePath)
+    const absolute = statePath(root, relativePath)
     if (existsSync(absolute)) found.push({ bytes: readFileSync(absolute), relativePath })
   }
   if (found.length === 0) return { bytes: undefined, paths: [], conflicting: false }

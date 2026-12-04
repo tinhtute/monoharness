@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_UNDER_TEST="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/install-zharness.sh"
+SCRIPT_UNDER_TEST="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/install-zhrn.sh"
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 
@@ -47,13 +47,22 @@ case "${1:-}/${2:-}" in
     ;;
   release/view)
     STUB_REQUIRED="--repo tinhtute/monoharness" require_args "$@"
-    STUB_REQUIRED="--json isImmutable" require_args "$@"
-    printf 'view-tag: %s\n' "${3:-}" >>"$STUB_CALLS_LOG"
-    if [ "${STUB_VIEW_MODE:-pass}" != "pass" ]; then
-      echo "stub gh: HTTP 502" >&2
-      exit 1
-    fi
-    echo "${STUB_IMMUTABLE:-true}"
+    case " $* " in
+      *" --json name "*)
+        # The release title a pinned tag resolves to; STUB_RELEASE_NAME overrides.
+        printf 'view-name: %s\n' "${3:-}" >>"$STUB_CALLS_LOG"
+        echo "${STUB_RELEASE_NAME:-zhrn ${3:-}}"
+        ;;
+      *)
+        STUB_REQUIRED="--json isImmutable" require_args "$@"
+        printf 'view-tag: %s\n' "${3:-}" >>"$STUB_CALLS_LOG"
+        if [ "${STUB_VIEW_MODE:-pass}" != "pass" ]; then
+          echo "stub gh: HTTP 502" >&2
+          exit 1
+        fi
+        echo "${STUB_IMMUTABLE:-true}"
+        ;;
+    esac
     ;;
   release/list)
     cat "$STUB_RELEASES_TSV"
@@ -81,9 +90,9 @@ case "${1:-}/${2:-}" in
     for target_asset in "${assets[@]}"; do
       [ "$target_asset" != "checksums.txt" ] || continue
       payload_dir="$(mktemp -d)"
-      printf '#!/usr/bin/env bash\necho "zharness 9.9.9-test"\n' >"$payload_dir/zharness"
-      chmod +x "$payload_dir/zharness"
-      tar -czf "${target_dir}/${target_asset}" -C "$payload_dir" zharness
+      printf '#!/usr/bin/env bash\necho "zhrn 9.9.9-test"\n' >"$payload_dir/zhrn"
+      chmod +x "$payload_dir/zhrn"
+      tar -czf "${target_dir}/${target_asset}" -C "$payload_dir" zhrn
       rm -rf "$payload_dir"
       wrote_asset=1 archive_asset="$target_asset"
     done
@@ -104,7 +113,7 @@ case "${1:-}/${2:-}" in
         printf '%064d  %s\n' 0 "$archive_asset" >"${target_dir}/checksums.txt"
         ;;
       foreign)
-        printf '%064d  zharness_other.tar.gz\n' 0 >"${target_dir}/checksums.txt"
+        printf '%064d  zhrn_other.tar.gz\n' 0 >"${target_dir}/checksums.txt"
         ;;
       *)
         echo "stub gh: unknown STUB_CHECKSUM_MODE" >&2
@@ -164,10 +173,10 @@ begin_scenario() {
 
 invoke_install() {
   (
-    # Install target first: a host zharness elsewhere on PATH would trip the
+    # Install target first: a host zhrn elsewhere on PATH would trip the
     # shadow check (exit 2) that S5 covers on its own.
     export PATH="$INSTALL_TARGET_DIR:$BIN_DIR:$PATH"
-    export ZHARNESS_INSTALL_DIR="$INSTALL_TARGET_DIR"
+    export ZHRN_INSTALL_DIR="$INSTALL_TARGET_DIR"
     bash "$SCRIPT_UNDER_TEST" "$@"
   )
 }
@@ -197,7 +206,8 @@ scenario_s2_stale_draft_installs_newest_published() {
   expect_eq "exit code" 0 "$exit_code" || failures=1
   expect_eq "exactly one download" 1 "$(count_downloads "$CALLS_LOG")" || failures=1
   expect_file_has "download targets newest published tag" "$CALLS_LOG" "downloaded-tag: v0.13.0" || failures=1
-  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  expect_file_has "lookup selects only zhrn releases" "$CALLS_LOG" 'startswith("zhrn ")' || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zhrn 9.9.9-test" || failures=1
   return "$failures"
 }
 
@@ -211,7 +221,7 @@ scenario_s3_no_draft_installs_newest_published() {
   expect_eq "exit code" 0 "$exit_code" || failures=1
   expect_eq "exactly one download" 1 "$(count_downloads "$CALLS_LOG")" || failures=1
   expect_file_has "download targets newest published tag regardless of row order" "$CALLS_LOG" "downloaded-tag: v0.13.0" || failures=1
-  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zhrn 9.9.9-test" || failures=1
   return "$failures"
 }
 
@@ -226,7 +236,8 @@ scenario_s4_explicit_tag_skips_resolution() {
   expect_file_lacks "zero release list calls" "$CALLS_LOG" "gh release list" || failures=1
   expect_eq "exactly one download" 1 "$(count_downloads "$CALLS_LOG")" || failures=1
   expect_file_has "downloads requested tag" "$CALLS_LOG" "downloaded-tag: v0.12.0" || failures=1
-  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  expect_file_has "pinned tag's release title checked" "$CALLS_LOG" "view-name: v0.12.0" || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zhrn 9.9.9-test" || failures=1
   return "$failures"
 }
 
@@ -236,8 +247,8 @@ scenario_s7_missing_checksums_fails_before_install() {
   STUB_CHECKSUM_MODE=missing invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
   expect_file_has "fails closed naming checksums" "$INSTALL_ERR" "does not include checksums.txt" || failures=1
-  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
-    printf '    assert: archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zharness" >&2
+  if [ -e "$INSTALL_TARGET_DIR/zhrn" ]; then
+    printf '    assert: archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zhrn" >&2
     failures=1
   fi
   return "$failures"
@@ -249,8 +260,8 @@ scenario_s8_checksum_mismatch_fails_before_install() {
   STUB_CHECKSUM_MODE=mismatch invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
   expect_file_has "fails closed on checksum mismatch" "$INSTALL_ERR" "checksum mismatch" || failures=1
-  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
-    printf '    assert: mismatched archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zharness" >&2
+  if [ -e "$INSTALL_TARGET_DIR/zhrn" ]; then
+    printf '    assert: mismatched archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zhrn" >&2
     failures=1
   fi
   return "$failures"
@@ -262,16 +273,16 @@ scenario_s9_missing_asset_checksum_row_fails_before_install() {
   STUB_CHECKSUM_MODE=foreign invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
   expect_file_has "fails closed when the asset row is absent" "$INSTALL_ERR" "exactly one entry" || failures=1
-  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
-    printf '    assert: unverified archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zharness" >&2
+  if [ -e "$INSTALL_TARGET_DIR/zhrn" ]; then
+    printf '    assert: unverified archive was not extracted\n      %s unexpectedly exists\n' "$INSTALL_TARGET_DIR/zhrn" >&2
     failures=1
   fi
   return "$failures"
 }
 
 installed_binary_absent() {
-  if [ -e "$INSTALL_TARGET_DIR/zharness" ]; then
-    printf '    assert: %s\n      %s unexpectedly exists\n' "$1" "$INSTALL_TARGET_DIR/zharness" >&2
+  if [ -e "$INSTALL_TARGET_DIR/zhrn" ]; then
+    printf '    assert: %s\n      %s unexpectedly exists\n' "$1" "$INSTALL_TARGET_DIR/zhrn" >&2
     return 1
   fi
 }
@@ -284,7 +295,7 @@ expect_old_gh_fallback() {
   expect_file_has "warns that attestation is not verified" "$INSTALL_ERR" "older than 2.76.0" || failures=1
   expect_file_has "checksum still verified" "$INSTALL_OUT" "verified sha256" || failures=1
   expect_file_lacks "no verify-asset call" "$CALLS_LOG" "verify-asset:" || failures=1
-  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zhrn 9.9.9-test" || failures=1
   return "$failures"
 }
 
@@ -294,10 +305,10 @@ expect_new_gh_verified() {
   STUB_GH_VERSION="$1" invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_eq "exit code" 0 "$exit_code" || failures=1
   expect_file_has "checksum still verified" "$INSTALL_OUT" "verified sha256" || failures=1
-  expect_file_has "verify-asset checks the downloaded asset" "$CALLS_LOG" "verify-asset: v0.13.0 zharness_" || failures=1
+  expect_file_has "verify-asset checks the downloaded asset" "$CALLS_LOG" "verify-asset: v0.13.0 zhrn_" || failures=1
   expect_file_has "release immutability queried for the tag" "$CALLS_LOG" "view-tag: v0.13.0" || failures=1
   expect_file_lacks "no old-gh warning" "$INSTALL_ERR" "older than 2.76.0" || failures=1
-  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zharness 9.9.9-test" || failures=1
+  expect_file_has "installed binary answers --version" "$INSTALL_OUT" "zhrn 9.9.9-test" || failures=1
   return "$failures"
 }
 
@@ -312,10 +323,10 @@ scenario_s16_gh_3_verifies_attestation() { begin_scenario "s16"; expect_new_gh_v
 scenario_s17_old_gh_required_attestation_refuses() {
   local failures=0 exit_code=0
   begin_scenario "s17"
-  ZHARNESS_REQUIRE_ATTESTATION=1 STUB_GH_VERSION=2.46.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  ZHRN_REQUIRE_ATTESTATION=1 STUB_GH_VERSION=2.46.0 invoke_install v0.13.0 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
   expect_file_has "names the required gh version" "$INSTALL_ERR" "2.76.0" || failures=1
-  expect_file_has "names the opt-in flag" "$INSTALL_ERR" "ZHARNESS_REQUIRE_ATTESTATION" || failures=1
+  expect_file_has "names the opt-in flag" "$INSTALL_ERR" "ZHRN_REQUIRE_ATTESTATION" || failures=1
   expect_eq "zero release download calls" 0 "$(count_downloads "$CALLS_LOG")" || failures=1
   installed_binary_absent "nothing installed" || failures=1
   return "$failures"
@@ -323,7 +334,7 @@ scenario_s17_old_gh_required_attestation_refuses() {
 
 scenario_s18_new_gh_required_attestation_installs() {
   begin_scenario "s18"
-  ZHARNESS_REQUIRE_ATTESTATION=1 expect_new_gh_verified 2.76.0
+  ZHRN_REQUIRE_ATTESTATION=1 expect_new_gh_verified 2.76.0
 }
 
 scenario_s19_verify_asset_failure_refuses() {
@@ -367,10 +378,22 @@ scenario_s21_new_gh_keeps_checksum_check() {
   return "$failures"
 }
 
+scenario_s23_pre_rename_tag_refuses() {
+  local failures=0 exit_code=0
+  begin_scenario "s23"
+  STUB_RELEASE_NAME="zharness 0.40.1" invoke_install cli/v0.40.1 >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
+  expect_ne "exit code must be non-zero" "$exit_code" "0" || failures=1
+  expect_file_has "names the rename" "$INSTALL_ERR" "renamed to zhrn in 0.41.0" || failures=1
+  expect_file_has "tells the user to install a zhrn release" "$INSTALL_ERR" "install a zhrn release" || failures=1
+  expect_eq "zero release download calls" 0 "$(count_downloads "$CALLS_LOG")" || failures=1
+  installed_binary_absent "nothing installed" || failures=1
+  return "$failures"
+}
+
 invoke_install_with_path() {
   (
     export PATH="$1:$BIN_DIR:/usr/bin:/bin"
-    export ZHARNESS_INSTALL_DIR="$INSTALL_TARGET_DIR"
+    export ZHRN_INSTALL_DIR="$INSTALL_TARGET_DIR"
     bash "$SCRIPT_UNDER_TEST" v0.13.0
   )
 }
@@ -379,13 +402,13 @@ scenario_s5_shadowed_binary_fails() {
   local failures=0 exit_code=0 stale_dir="$ROOT/s5-stale"
   begin_scenario "s5"
   mkdir -p "$stale_dir"
-  printf '#!/usr/bin/env bash\necho "zharness 0.0.1-stale"\n' >"$stale_dir/zharness"
-  chmod +x "$stale_dir/zharness"
+  printf '#!/usr/bin/env bash\necho "zhrn 0.0.1-stale"\n' >"$stale_dir/zhrn"
+  chmod +x "$stale_dir/zhrn"
   invoke_install_with_path "$stale_dir:$INSTALL_TARGET_DIR" >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_eq "exit code" 2 "$exit_code" || failures=1
-  expect_file_has "fails naming the shadowing binary" "$INSTALL_ERR" "error: zharness on PATH is $stale_dir/zharness (zharness 0.0.1-stale)" || failures=1
-  if [ ! -x "$INSTALL_TARGET_DIR/zharness" ]; then
-    printf '    assert: installed binary stays in place\n      %s missing or not executable\n' "$INSTALL_TARGET_DIR/zharness" >&2
+  expect_file_has "fails naming the shadowing binary" "$INSTALL_ERR" "error: zhrn on PATH is $stale_dir/zhrn (zhrn 0.0.1-stale)" || failures=1
+  if [ ! -x "$INSTALL_TARGET_DIR/zhrn" ]; then
+    printf '    assert: installed binary stays in place\n      %s missing or not executable\n' "$INSTALL_TARGET_DIR/zhrn" >&2
     failures=1
   fi
   return "$failures"
@@ -396,7 +419,7 @@ scenario_s6_unshadowed_binary_silent() {
   begin_scenario "s6"
   invoke_install_with_path "$INSTALL_TARGET_DIR" >"$INSTALL_OUT" 2>"$INSTALL_ERR" || exit_code=$?
   expect_eq "exit code" 0 "$exit_code" || failures=1
-  expect_file_lacks "no shadow error" "$INSTALL_ERR" "zharness on PATH" || failures=1
+  expect_file_lacks "no shadow error" "$INSTALL_ERR" "zhrn on PATH" || failures=1
   return "$failures"
 }
 
@@ -415,11 +438,11 @@ run_scenario() {
 }
 
 main() {
-  # Safety: every scenario installs into ZHARNESS_INSTALL_DIR. If the script
+  # Safety: every scenario installs into ZHRN_INSTALL_DIR. If the script
   # under test predates that override, S2-S4 would install into the real
   # ~/.local/bin and clobber the live binary - refuse instead.
-  if ! grep -q 'ZHARNESS_INSTALL_DIR' "$SCRIPT_UNDER_TEST"; then
-    echo "error: $(basename "$SCRIPT_UNDER_TEST") lacks ZHARNESS_INSTALL_DIR support; refusing to run (it would install into the real ~/.local/bin)" >&2
+  if ! grep -q 'ZHRN_INSTALL_DIR' "$SCRIPT_UNDER_TEST"; then
+    echo "error: $(basename "$SCRIPT_UNDER_TEST") lacks ZHRN_INSTALL_DIR support; refusing to run (it would install into the real ~/.local/bin)" >&2
     exit 2
   fi
   build_stub_gh
@@ -428,8 +451,8 @@ main() {
   run_scenario "S2 stale draft older than newest published -> install proceeds" scenario_s2_stale_draft_installs_newest_published
   run_scenario "S3 no drafts -> install newest published" scenario_s3_no_draft_installs_newest_published
   run_scenario "S4 explicit tag -> skip resolution, download requested tag" scenario_s4_explicit_tag_skips_resolution
-  run_scenario "S5 older zharness earlier on PATH -> fail (exit 2) with its path, binary stays installed" scenario_s5_shadowed_binary_fails
-  run_scenario "S6 installed zharness first on PATH -> no shadow error" scenario_s6_unshadowed_binary_silent
+  run_scenario "S5 older zhrn earlier on PATH -> fail (exit 2) with its path, binary stays installed" scenario_s5_shadowed_binary_fails
+  run_scenario "S6 installed zhrn first on PATH -> no shadow error" scenario_s6_unshadowed_binary_silent
   run_scenario "S7 missing checksums -> fail closed before extraction" scenario_s7_missing_checksums_fails_before_install
   run_scenario "S8 checksum mismatch -> fail closed before extraction" scenario_s8_checksum_mismatch_fails_before_install
   run_scenario "S9 no checksum row for asset -> fail closed before extraction" scenario_s9_missing_asset_checksum_row_fails_before_install
@@ -440,12 +463,13 @@ main() {
   run_scenario "S14 gh 2.76.0 -> verify-asset and isImmutable required, install" scenario_s14_gh_2_76_verifies_attestation
   run_scenario "S15 gh 2.100.0 -> attestation path (numeric compare)" scenario_s15_gh_2_100_verifies_attestation
   run_scenario "S16 gh 3.0.0 -> attestation path" scenario_s16_gh_3_verifies_attestation
-  run_scenario "S17 gh 2.46.0 + ZHARNESS_REQUIRE_ATTESTATION=1 -> refuse before download" scenario_s17_old_gh_required_attestation_refuses
-  run_scenario "S18 gh 2.76.0 + ZHARNESS_REQUIRE_ATTESTATION=1 -> install" scenario_s18_new_gh_required_attestation_installs
+  run_scenario "S17 gh 2.46.0 + ZHRN_REQUIRE_ATTESTATION=1 -> refuse before download" scenario_s17_old_gh_required_attestation_refuses
+  run_scenario "S18 gh 2.76.0 + ZHRN_REQUIRE_ATTESTATION=1 -> install" scenario_s18_new_gh_required_attestation_installs
   run_scenario "S19 gh 2.76.0, verify-asset fails -> refuse before install" scenario_s19_verify_asset_failure_refuses
   run_scenario "S20 gh 2.76.0, release not immutable -> refuse before install" scenario_s20_mutable_release_refuses
   run_scenario "S21 gh 2.76.0, checksum mismatch -> still refused" scenario_s21_new_gh_keeps_checksum_check
   run_scenario "S22 gh 2.76.0, gh release view fails -> refuse before install" scenario_s22_release_view_failure_refuses
+  run_scenario "S23 pinned pre-rename tag (release titled zharness) -> refuse before download" scenario_s23_pre_rename_tag_refuses
   printf 'summary: %d passed, %d failed\n' "$PASSED" "$FAILED"
   [ "$FAILED" -eq 0 ]
 }

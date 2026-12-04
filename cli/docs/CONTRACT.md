@@ -1,8 +1,8 @@
-# zharness contract — TypeScript/Bun CLI
+# zhrn contract — TypeScript/Bun CLI
 
 ## What the binary is
 
-`zharness` is an installer/updater binary. v0.15 deleted the lifecycle
+`zhrn` is an installer/updater binary. v0.15 deleted the lifecycle
 command surface and the derived-database layer from source. v0.24 rewrote
 the implementation from Go to Rust; ADR 0023 then moved the implementation
 to TypeScript/Bun without changing that surface. The binary registers exactly
@@ -23,7 +23,7 @@ independently installed workflow skills; the binary does not install skills.
 
 The version string is compile-time: the release workflow passes the bare
 version from the `cli/v...` tag to `cli/scripts/release.ts`, which defines
-`process.env.ZHARNESS_VERSION` in the compiled binary. Native release binaries
+`process.env.ZHRN_VERSION` in the compiled binary. Native release binaries
 are built with `bun build --compile`, without bytecode, and with consumer
 `.env` and `bunfig.toml` autoloading disabled.
 
@@ -31,11 +31,11 @@ are built with `bun build --compile`, without bytecode, and with consumer
 
 | Verb | Behavior |
 |---|---|
-| `install` | Projects the managed doc set (WORKFLOW, AGENTS block, PROJECT identity scaffold, ignore entries), records upstream hashes under `.zharness/base/`, and prints a deterministic read-only brownfield report. Idempotent; exits 0. |
-| `update` | Overwrites `WORKFLOW.md`; conservatively retires allowlisted legacy procedures using recorded hashes, ownership and saved originals (ADR 0015); writes `.monows/PROJECT.md` only when absent; replaces the marked `AGENTS.md` block unless its sha256 differs from the one recorded in `.zharness/base/manifest.json`, in which case it prints the diff, writes nothing, and exits non-zero (`--force` replaces it). `--check [--all]` reports drift read-only and exits 1 on drift. Other consumer files are untouched; retained retired files stop being active targets (ADRs 0011/0015). |
+| `install` | Projects the managed doc set (WORKFLOW, AGENTS block, PROJECT identity scaffold, ignore entries), records upstream hashes under `.zhrn/base/`, and prints a deterministic read-only brownfield report. Idempotent; exits 0. |
+| `update` | Overwrites `WORKFLOW.md`; conservatively retires allowlisted legacy procedures using recorded hashes, ownership and saved originals (ADR 0015); writes `.monows/PROJECT.md` only when absent; replaces the marked `AGENTS.md` block unless its sha256 differs from the one recorded in `.zhrn/base/manifest.json`, in which case it prints the diff, writes nothing, and exits non-zero (`--force` replaces it). `--check [--all]` reports drift read-only and exits 1 on drift. `install`, `update` and `uninstall` migrate a pre-rename (v0.40.x) layout in the same transaction: the old state directory moves to `.zhrn/`, the old AGENTS.md markers, `.gitignore` lines and manifest key are rewritten, and the old registry folds into `$XDG_CONFIG_HOME/zhrn/repos` on the first registry write; when both state directories exist they refuse and write nothing. Other consumer files are untouched; retained retired files stop being active targets (ADRs 0011/0015). |
 | `uninstall` | Removes managed files only. A file locally modified beyond both its base and upstream is left in place with a warning; consumer-owned bytes are never deleted (R12). |
 
-Shared flags: `--root <dir>` overrides the target repository (default: git toplevel of the working directory). The root command also registers `-v, --version`, which prints `zharness version <v>` and exits 0.
+Shared flags: `--root <dir>` overrides the target repository (default: git toplevel of the working directory). The root command also registers `-v, --version`, which prints `zhrn version <v>` and exits 0.
 
 ## Where the guarantees live now
 
@@ -68,7 +68,7 @@ covering anyone who bypasses local hooks.
 Tool allow/deny is the **host** agent runtime (Claude/Pi/Codex), not this
 binary. Default shape the host should own: READ files allowed; RUN TESTS
 inside a sandbox; WRITE inside the workspace; NETWORK scoped by task;
-DEPLOY and DELETE DATA require approval. zharness authorizes only
+DEPLOY and DELETE DATA require approval. zhrn authorizes only
 managed-doc `install`/`update`/`uninstall` and, via the hook, commits of
 clean Validation entries.
 
@@ -114,7 +114,7 @@ under the `cli/v...` tag instead of the bare version, and darwin/amd64 is no
 longer built (Apple discontinued x86_64 macOS and GitHub is retiring its
 Intel runners; Intel Macs run the arm64 binary under Rosetta 2). The three
 verbs, their flags, their exit codes, the bytes they write and the
-`.zharness/base/manifest.json` schema are unchanged — a manifest written by
+`.zhrn/base/manifest.json` schema are unchanged — a manifest written by
 Go v0.23.1 was read, updated and uninstalled by the Rust binary without a
 forced reinstall; the current TypeScript/Bun implementation keeps that
 Rust-era state compatibility. See the v0.24 section of the root `CHANGELOG.md`.

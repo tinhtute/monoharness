@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
+import { LOCK_DIR, RECOVERY_DIR, STATE_DIR, TEMP_PREFIX } from '../installer/paths'
 
 export type Operation =
   | {
@@ -199,7 +200,7 @@ function ensureParent(path: string): void {
 
 function atomicWrite(path: string, content: string | Uint8Array, mode?: number): void {
   ensureParent(path)
-  const temporary = join(dirname(path), `.zharness-tmp-${process.pid}-${randomUUID()}`)
+  const temporary = join(dirname(path), `${TEMP_PREFIX}${process.pid}-${randomUUID()}`)
   try {
     writeFileSync(temporary, content, mode === undefined ? {} : { mode })
     renameSync(temporary, path)
@@ -301,13 +302,13 @@ function releaseLock(lockDir: string): void {
 export function executeTransaction(root: string, operations: readonly Operation[]): TransactionResult {
   const resolvedRoot = resolve(root)
   const transactionId = randomUUID()
-  const zharnessState = join(resolvedRoot, '.zharness')
-  const lockDir = join(zharnessState, 'mutation.lock')
-  const recoveryDir = join(zharnessState, 'recovery', transactionId)
+  const stateDir = join(resolvedRoot, STATE_DIR)
+  const lockDir = join(resolvedRoot, LOCK_DIR)
+  const recoveryDir = join(resolvedRoot, RECOVERY_DIR, transactionId)
 
-  assertNoSymlinkInPath(resolvedRoot, '.zharness')
-  assertNoSymlinkInPath(resolvedRoot, '.zharness/recovery')
-  const stateExistedBeforeLock = lexicalExists(zharnessState)
+  assertNoSymlinkInPath(resolvedRoot, STATE_DIR)
+  assertNoSymlinkInPath(resolvedRoot, RECOVERY_DIR)
+  const stateExistedBeforeLock = lexicalExists(stateDir)
   acquireLock(lockDir, transactionId)
   try {
     validatePlan(resolvedRoot, operations)
@@ -315,7 +316,7 @@ export function executeTransaction(root: string, operations: readonly Operation[
     releaseLock(lockDir)
     if (!stateExistedBeforeLock) {
       try {
-        rmdirSync(zharnessState)
+        rmdirSync(stateDir)
       } catch {
         // Another writer may have populated it; preserving the state is safer.
       }

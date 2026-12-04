@@ -4,11 +4,11 @@ import { parseBaseManifest, serializeBaseManifest } from '../../../src/installer
 describe('base manifest', () => {
   test('parses the Rust manifest shape', () => {
     const parsed = parseBaseManifest(new TextEncoder().encode(JSON.stringify({
-      zharness_version: '0.24.0',
+      zhrn_version: '0.24.0',
       installed_at: '2026-01-01T00:00:00Z',
       files: [{ path: '.monows/WORKFLOW.md', sha256: 'abc' }],
     })))
-    expect(parsed.zharnessVersion).toBe('0.24.0')
+    expect(parsed.zhrnVersion).toBe('0.24.0')
     expect(parsed.files.get('.monows/WORKFLOW.md')).toBe('abc')
   })
 

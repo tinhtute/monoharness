@@ -9,9 +9,12 @@ import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import {
   AGENTS_TARGET,
   GITIGNORE_TARGET,
+  MANIFEST_FILE,
   originalFileNames,
   ORIGINAL_DIR,
+  OWNERSHIP_FILE,
   PROJECT_TARGET,
+  STATE_DIR,
   WORKFLOW_TARGET,
 } from './paths'
 import {
@@ -22,6 +25,7 @@ import {
   type OwnershipLedger,
 } from './ownership'
 import { register } from './registry'
+import { assertMigratable, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations, statePath } from './legacy'
 
 export interface InstallResult {
   readonly output: string
@@ -75,7 +79,7 @@ function renderBrownfieldReport(report: BrownfieldReport): string {
 }
 
 function hasOriginal(root: string, path: string): boolean {
-  return originalFileNames(path).some((name) => existsSync(join(root, ORIGINAL_DIR, name)))
+  return originalFileNames(path).some((name) => existsSync(statePath(root, `${ORIGINAL_DIR}/${name}`)))
 }
 
 function originalDestination(path: string): string {
@@ -113,11 +117,14 @@ function stateWriteOperation(path: string, content: string, root: string): Opera
 
 export function installProject(inputRoot: string, version = '0.0.0-dev'): InstallResult {
   const root = resolve(inputRoot)
+  assertMigratable(root)
   const report = detectBrownfield(root)
   let output = renderBrownfieldReport(report)
 
   const previous = loadBaseManifest(root)
   let ledger = loadOwnershipWithLegacySeed(root, [...previous.files.keys()], previous.files)
+  const gitignoreRaw = readTextIfExists(root, GITIGNORE_TARGET)
+  const gitignoreMigrated = migrateGitignore(gitignoreRaw, ledger)
   decideOrigins(root, ledger)
 
   const operations: Operation[] = []
@@ -146,7 +153,8 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
       : `kept       ${PROJECT_TARGET} (project-owned; never overwritten)\n`
   }
 
-  const agentsCurrentText = readTextIfExists(root, AGENTS_TARGET)
+  const agentsRawText = readTextIfExists(root, AGENTS_TARGET)
+  const agentsCurrentText = agentsRawText === undefined ? undefined : migrateAgentsText(agentsRawText).text
   const canonicalBlock = canonicalAgentsBlock(embeddedAgentsBody)
   let agentsNext: string
   if (agentsCurrentText === undefined) {
@@ -159,24 +167,24 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
       ? `updated    ${AGENTS_TARGET} (marked block refreshed)\n`
       : `current    ${AGENTS_TARGET} (block already up to date)\n`
   }
-  if (agentsCurrentText !== agentsNext) {
-    operations.push(fileOperation(AGENTS_TARGET, agentsNext, agentsCurrentText === undefined ? undefined : bytes(agentsCurrentText)))
+  if (agentsRawText !== agentsNext) {
+    operations.push(fileOperation(AGENTS_TARGET, agentsNext, readIfExists(root, AGENTS_TARGET)))
   }
   files.set(AGENTS_TARGET, sha256(bytes(canonicalBlock)))
 
-  const gitignoreCurrentText = readTextIfExists(root, GITIGNORE_TARGET) ?? ''
-  const gitignoreNext = ensureLines(gitignoreCurrentText, gitignoreWants)
-  if (gitignoreNext !== gitignoreCurrentText || readTextIfExists(root, GITIGNORE_TARGET) === undefined) {
+  const gitignoreNext = ensureLines(gitignoreMigrated ?? '', gitignoreWants)
+  if (gitignoreNext !== gitignoreRaw) {
     operations.push(fileOperation(GITIGNORE_TARGET, gitignoreNext, readIfExists(root, GITIGNORE_TARGET)))
-    output += `updated    ${GITIGNORE_TARGET} (+.zharness/)\n`
+    output += `updated    ${GITIGNORE_TARGET} (+${STATE_DIR}/)\n`
   } else {
     output += `current    ${GITIGNORE_TARGET} (entries present)\n`
   }
 
-  operations.push(stateWriteOperation('.zharness/base/ownership.tsv', ledger.serialize(), root))
-  operations.push(stateWriteOperation('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), root))
+  operations.push(stateWriteOperation(OWNERSHIP_FILE, ledger.serialize(), root))
+  operations.push(stateWriteOperation(MANIFEST_FILE, serializeBaseManifest(version, new Date().toISOString(), files), root))
 
-  const result = executeTransaction(root, operations)
+  const result = executeTransaction(root, relocateOperations(root, operations))
+  pruneLegacyState(root)
   const registryWarning = register(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
   return { output, operationsApplied: result.operationsApplied }

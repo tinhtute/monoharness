@@ -8,7 +8,7 @@ import { removeTempDirs, tempDir } from '../../helpers/tmp'
 afterAll(removeTempDirs)
 
 function fixtureRoot(): string {
-  return tempDir('zharness-transaction-test-')
+  return tempDir('zhrn-transaction-test-')
 }
 
 function sha256(content: string): string {
@@ -44,7 +44,7 @@ describe('transaction filesystem core', () => {
 
   test('rejects symlink traversal before mutation', () => {
     const root = fixtureRoot()
-    const outside = tempDir('zharness-transaction-outside-')
+    const outside = tempDir('zhrn-transaction-outside-')
     symlinkSync(outside, join(root, 'link'), 'dir')
     expect(() => executeTransaction(root, [
       { type: 'write', path: 'link/pwned.txt', content: 'bad' },
@@ -70,7 +70,7 @@ describe('transaction filesystem core', () => {
       { type: 'write', path: 'blocked/child.txt', content: 'fails' },
     ])).toThrow(/recovery evidence recorded/)
     expect(() => readFileSync(join(root, 'first.txt'))).toThrow()
-    const recovery = join(root, '.zharness', 'recovery')
+    const recovery = join(root, '.zhrn', 'recovery')
     const dirs = readdirSync(recovery)
     expect(dirs.length).toBe(1)
     const evidence = JSON.parse(readFileSync(join(recovery, dirs[0] as string, 'recovery.json'), 'utf8')) as { rollback: string }
@@ -81,7 +81,7 @@ describe('transaction filesystem core', () => {
   test('refuses a symlinked state directory before writing lock metadata', () => {
     const root = fixtureRoot()
     const outside = fixtureRoot()
-    symlinkSync(outside, join(root, '.zharness'))
+    symlinkSync(outside, join(root, '.zhrn'))
     expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'x' }])).toThrow(TransactionError)
     expect(readdirSync(outside)).toEqual([])
   })
@@ -93,15 +93,15 @@ describe('transaction filesystem core', () => {
     writeFileSync(outside, 'secret')
     symlinkSync(outside, join(root, 'target.txt'))
     expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'x' }])).toThrow(TransactionError)
-    expect(existsSync(join(root, '.zharness'))).toBe(false)
+    expect(existsSync(join(root, '.zhrn'))).toBe(false)
   })
 
 
   test('refuses a symlinked recovery directory before staging backups', () => {
     const root = fixtureRoot()
     const outside = fixtureRoot()
-    mkdirSync(join(root, '.zharness'))
-    symlinkSync(outside, join(root, '.zharness/recovery'))
+    mkdirSync(join(root, '.zhrn'))
+    symlinkSync(outside, join(root, '.zhrn/recovery'))
     writeFileSync(join(root, 'target.txt'), 'before')
     expect(() => executeTransaction(root, [{ type: 'write', path: 'target.txt', content: 'after' }])).toThrow(TransactionError)
     expect(readdirSync(outside)).toEqual([])
@@ -110,7 +110,7 @@ describe('transaction filesystem core', () => {
 
   test('refuses to mutate while the repository lock is held', () => {
     const root = fixtureRoot()
-    mkdirSync(join(root, '.zharness', 'mutation.lock'), { recursive: true })
+    mkdirSync(join(root, '.zhrn', 'mutation.lock'), { recursive: true })
     expect(() => executeTransaction(root, [
       { type: 'write', path: 'file.txt', content: 'bad' },
     ])).toThrow(/lock is already held/)
@@ -122,7 +122,7 @@ describe('transaction filesystem core', () => {
     executeTransaction(root, [
       { type: 'write', path: 'a.txt', content: 'a\n', expectAbsent: true },
     ])
-    expect(existsSync(join(root, '.zharness', 'recovery'))).toBe(false)
+    expect(existsSync(join(root, '.zhrn', 'recovery'))).toBe(false)
   })
 
   test('rejects duplicate targets in one operation plan', () => {
@@ -138,7 +138,7 @@ describe('transaction filesystem core', () => {
 describe('transaction lock contention between live writers', () => {
   test('a second writer fails cleanly while the first holds the lock, and the first completes', async () => {
     const root = fixtureRoot()
-    const scriptDir = tempDir('zharness-transaction-writer-')
+    const scriptDir = tempDir('zhrn-transaction-writer-')
     const script = join(scriptDir, 'writer.ts')
     const planModule = join(import.meta.dir, '..', '..', '..', 'src', 'transaction', 'plan.ts')
     const count = 2000
@@ -148,7 +148,7 @@ describe('transaction lock contention between live writers', () => {
       'executeTransaction(process.argv[2] as string, operations)',
       '',
     ].join('\n'))
-    const lock = join(root, '.zharness', 'mutation.lock')
+    const lock = join(root, '.zhrn', 'mutation.lock')
     const first = Bun.spawn([process.execPath, script, root], { stdout: 'pipe', stderr: 'pipe' })
     const deadline = Date.now() + 15000
     while (!existsSync(lock) && Date.now() < deadline) {
@@ -171,9 +171,9 @@ describe('transaction lock contention between live writers', () => {
     expect(exitCode).toBe(0)
     const written = readdirSync(join(root, 'a'))
     expect(written.length).toBe(count)
-    expect(written.filter((name) => name.startsWith('.zharness-tmp-'))).toEqual([])
+    expect(written.filter((name) => name.startsWith('.zhrn-tmp-'))).toEqual([])
     expect(readFileSync(join(root, 'a', `${count - 1}.txt`), 'utf8')).toBe(`a${count - 1}\n`)
     expect(existsSync(lock)).toBe(false)
-    expect(existsSync(join(root, '.zharness', 'recovery'))).toBe(false)
+    expect(existsSync(join(root, '.zhrn', 'recovery'))).toBe(false)
   }, 30000)
 })

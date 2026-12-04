@@ -1,4 +1,4 @@
-import { AGENTS_TARGET, BLOCK_BEGIN, BLOCK_END, GITIGNORE_MARKER, GITIGNORE_TARGET, PROJECT_TARGET, WORKFLOW_TARGET } from '../installer/paths'
+import { AGENTS_TARGET, BLOCK_BEGIN, BLOCK_END, GITIGNORE_MARKER, GITIGNORE_TARGET, PROJECT_TARGET, STATE_IGNORE_LINE, WORKFLOW_TARGET } from '../installer/paths'
 
 export type ManagedDocumentPolicy = 'whole-file' | 'managed-block' | 'managed-lines' | 'write-once' | 'keep-unknown'
 
@@ -16,7 +16,7 @@ export const managedDocuments: readonly ManagedDocumentDescriptor[] = [
   { destination: GITIGNORE_TARGET, policy: 'managed-lines', source: 'gitignore-lines' },
 ]
 
-export const gitignoreWants = [GITIGNORE_MARKER, '/.zharness/'] as const
+export const gitignoreWants = [GITIGNORE_MARKER, STATE_IGNORE_LINE] as const
 
 export function agentsSpan(content: string): { start: number; end: number } | undefined {
   const start = content.indexOf(BLOCK_BEGIN)

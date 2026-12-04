@@ -5,8 +5,9 @@ import { runCheck, ERR_DRIFT } from './installer/check'
 import { updateProject, UpdateError } from './installer/update'
 import { uninstallProject } from './installer/uninstall'
 import { spawnSync } from 'node:child_process'
+import { TOOL_NAME } from './installer/paths'
 
-const version = process.env.ZHARNESS_VERSION ?? '0.0.0-dev'
+const version = process.env.ZHRN_VERSION ?? '0.0.0-dev'
 
 function gitTopLevel(cwd: string): string {
   const result = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' })
@@ -17,22 +18,22 @@ function gitTopLevel(cwd: string): string {
 }
 
 function printHelp(): void {
-  console.log(`zharness ${version}
+  console.log(`${TOOL_NAME} ${version}
 
 Usage:
-  zharness install [--root <dir>]
-  zharness update [--root <dir>] [--check] [--all] [--force]
-  zharness uninstall [--root <dir>]
-  zharness --version
+  ${TOOL_NAME} install [--root <dir>]
+  ${TOOL_NAME} update [--root <dir>] [--check] [--all] [--force]
+  ${TOOL_NAME} uninstall [--root <dir>]
+  ${TOOL_NAME} --version
 
-zharness is an installer/updater. It does not run the lifecycle.`)
+${TOOL_NAME} is an installer/updater. It does not run the lifecycle.`)
 }
 
 const args = process.argv.slice(2)
 const first = args[0]
 
 if (first === '--version' || first === '-v') {
-  console.log(`zharness version ${version}`)
+  console.log(`${TOOL_NAME} version ${version}`)
   process.exit(0)
 }
 

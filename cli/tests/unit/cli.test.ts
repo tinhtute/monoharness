@@ -13,15 +13,15 @@ describe('cli skeleton', () => {
   test('prints the version', () => {
     const result = run(['--version'])
     expect(result.status).toBe(0)
-    expect(result.stdout).toBe('zharness version 0.0.0-dev\n')
+    expect(result.stdout).toBe('zhrn version 0.0.0-dev\n')
   })
 
   test('help lists exactly the installer verbs', () => {
     const result = run(['--help'])
     expect(result.status).toBe(0)
-    expect(result.stdout).toContain('zharness install')
-    expect(result.stdout).toContain('zharness update')
-    expect(result.stdout).toContain('zharness uninstall')
+    expect(result.stdout).toContain('zhrn install')
+    expect(result.stdout).toContain('zhrn update')
+    expect(result.stdout).toContain('zhrn uninstall')
     expect(result.stdout).not.toContain('orchestrate')
   })
 

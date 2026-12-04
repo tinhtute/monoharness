@@ -16,7 +16,7 @@ g() { git -C "$r" -c user.name=t -c user.email=t@t "$@"; }
 # new <name> <package version> <readme version>: a repo with one commit, no tag.
 new() {
   r="$tmp/$1"; mkdir -p "$r/cli"; git init -q -b master "$r"
-  printf '{\n  "name": "zharness",\n  "version": "%s"\n}\n' "$2" > "$r/cli/package.json"
+  printf '{\n  "name": "zhrn",\n  "version": "%s"\n}\n' "$2" > "$r/cli/package.json"
   printf 'Current release: v%s; see CHANGELOG.\n' "$3" > "$r/README.md"
   printf '# Changelog\n\n## [Unreleased]\n\n## [v0.1.0] — 2026-01-01\n\n- first (#1)\n' > "$r/CHANGELOG.md"
   g add -A; g commit -q -m init
@@ -29,7 +29,7 @@ pr() {
 }
 # bump <version>: package.json and README only.
 bump() {
-  printf '{\n  "name": "zharness",\n  "version": "%s"\n}\n' "$1" > "$r/cli/package.json"
+  printf '{\n  "name": "zhrn",\n  "version": "%s"\n}\n' "$1" > "$r/cli/package.json"
   printf 'Current release: v%s; see CHANGELOG.\n' "$1" > "$r/README.md"
 }
 # cut <version> <entry lines> [date]: bump, add a section, commit.
@@ -94,7 +94,7 @@ expect "a section with no date is not a release section" 1 'no dated "## \[v0.2.
 
 new relpr 0.1.0 0.1.0; g tag cli/v0.1.0; pr 7 "feat: seven"
 g switch -q -c rel; cut 0.2.0 '- seven (#7)'; g switch -q master
-g merge -q --no-ff rel -m "Merge pull request #9 from o/rel" -m "chore(release): zharness 0.2.0"
+g merge -q --no-ff rel -m "Merge pull request #9 from o/rel" -m "chore(release): zhrn 0.2.0"
 expect "the release pull request itself needs no entry" 0 '1 merged pull request\(s\) checked'
 
 pr 5 "chore(release): tweak the bump script"

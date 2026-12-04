@@ -253,14 +253,14 @@ g=$(mktemp)
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$1/scripts/install-git-hooks.sh" > "$g"
 # shellcheck disable=SC1090
 . "$g"
-for f in zharness_guard_plan_shape zharness_guard_append_only zharness_guard_baseline zhuards_guard_plans; do
+for f in zhrn_guard_plan_shape zhrn_guard_append_only zhrn_guard_baseline zhuards_guard_plans; do
 	type "$f" >/dev/null 2>&1 || { echo "the ZGUARD-CORE extraction lacks $f"; exit 3; }
 done
 cd "$2" || exit 3
 git add -A
 git diff --cached --quiet && { echo "nothing staged: the plan was not written"; exit 4; }
 d=$(mktemp -d)
-ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d"
+ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d"
 EOF
 tsre='[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'
 

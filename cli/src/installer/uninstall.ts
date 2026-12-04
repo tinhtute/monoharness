@@ -11,7 +11,11 @@ import {
   originalFileNames,
   ORIGINAL_DIR,
   OWNERSHIP_FILE,
+  BASE_DIR,
   PROJECT_TARGET,
+  RECOVERY_DIR,
+  STATE_DIR,
+  TOOL_NAME,
   WORKFLOW_TARGET,
 } from './paths'
 import {
@@ -24,6 +28,7 @@ import {
 } from './ownership'
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { unregister } from './registry'
+import { assertMigratable, LEGACY_GITIGNORE_WANTS, legacyAgentsSpan, pruneLegacyState, relocateOperations, statePath } from './legacy'
 
 const AGENTS_CREATED_HEADER = '# Agents'
 
@@ -33,7 +38,7 @@ export interface UninstallResult {
 }
 
 function readRegularFile(root: string, path: string): Uint8Array {
-  const absolute = join(root, path)
+  const absolute = statePath(root, path)
   const stat = lstatSync(absolute)
   if (stat.isSymbolicLink()) throw new Error(`refusing symlinked managed input: ${path}`)
   if (!stat.isFile()) throw new Error(`expected a regular file at managed input: ${path}`)
@@ -51,7 +56,7 @@ function lexicalExists(path: string): boolean {
 }
 
 function readIfExists(root: string, path: string): Uint8Array | undefined {
-  const absolute = join(root, path)
+  const absolute = statePath(root, path)
   return lexicalExists(absolute) ? readRegularFile(root, path) : undefined
 }
 
@@ -79,7 +84,7 @@ function readOriginal(root: string, path: string): OriginalEvidence {
   const found: { bytes: Uint8Array; relativePath: string }[] = []
   for (const name of originalFileNames(path)) {
     const relativePath = `${ORIGINAL_DIR}/${name}`
-    const absolute = join(root, relativePath)
+    const absolute = statePath(root, relativePath)
     if (lexicalExists(absolute)) found.push({ bytes: readRegularFile(root, relativePath), relativePath })
   }
   if (found.length === 0) return { bytes: undefined, paths: [], conflicting: false }
@@ -111,7 +116,7 @@ function dropLines(blob: string, lines: readonly string[]): string {
 // Best effort after the commit: skip any path with a symlinked or missing
 // component, and leave a directory that cannot be removed.
 function pruneEmptyStateDirectories(root: string): void {
-  for (const path of [ORIGINAL_DIR, '.zharness/base', '.zharness/recovery', '.zharness']) {
+  for (const path of [ORIGINAL_DIR, BASE_DIR, RECOVERY_DIR, STATE_DIR]) {
     const parts = path.split('/')
     try {
       const real = parts.every((_, index) => lstatSync(join(root, ...parts.slice(0, index + 1))).isDirectory())
@@ -134,9 +139,10 @@ function keep(output: string, kept: string[], path: string, reason: string): str
 
 export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): UninstallResult {
   const root = resolve(inputRoot)
+  assertMigratable(root)
   const manifestBytes = readIfExists(root, MANIFEST_FILE)
   const base = manifestBytes === undefined
-    ? { zharnessVersion: '', installedAt: '', files: new Map<string, string>() }
+    ? { zhrnVersion: '', installedAt: '', files: new Map<string, string>() }
     : parseBaseManifest(manifestBytes)
   const ownershipBytes = readIfExists(root, OWNERSHIP_FILE)
   const ledger = OwnershipLedger.parse(ownershipBytes === undefined ? '' : decodeUtf8Fatal(OWNERSHIP_FILE, ownershipBytes))
@@ -208,7 +214,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     }
   } else {
     const agentsText = decodeUtf8(agentsBytes)
-    const span = agentsText === undefined ? undefined : agentsSpan(agentsText)
+    const span = agentsText === undefined ? undefined : agentsSpan(agentsText) ?? legacyAgentsSpan(agentsText)
     if (agentsText === undefined) {
       bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, 'not valid UTF-8; remove the managed block manually')
     } else if (span === undefined) {
@@ -218,7 +224,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
         bodyOutput = keep(bodyOutput, kept, AGENTS_TARGET, originalDiffers(agentsOriginal.paths))
       }
     } else {
-      const currentBlock = agentsBlockOf(agentsText)?.replaceAll('\r\n', '\n')
+      const currentBlock = agentsText.slice(span.start, span.end).replaceAll('\r\n', '\n')
       const recordedBlockHash = files.get(AGENTS_TARGET)
       const blockEdited = currentBlock !== undefined && recordedBlockHash !== undefined && sha256(new TextEncoder().encode(currentBlock)) !== recordedBlockHash
       if (blockEdited || recordedBlockHash === undefined) {
@@ -266,9 +272,9 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   } else {
     const gitignoreText = decodeUtf8(gitignoreBytes)
     if (gitignoreText === undefined) {
-      bodyOutput = keep(bodyOutput, kept, GITIGNORE_TARGET, 'not valid UTF-8; remove zharness entries manually')
+      bodyOutput = keep(bodyOutput, kept, GITIGNORE_TARGET, `not valid UTF-8; remove ${TOOL_NAME} entries manually`)
     } else {
-      const ownedLines = nextLedger.ownedGitignoreLines(gitignoreWants)
+      const ownedLines = nextLedger.ownedGitignoreLines([...gitignoreWants, ...LEGACY_GITIGNORE_WANTS])
       const cleaned = dropLines(gitignoreText, ownedLines)
       if (cleaned !== gitignoreText) {
         if (cleaned.trim().length === 0 && nextLedger.get(KIND_FILE, GITIGNORE_TARGET) === ORIGIN_CREATED) {
@@ -277,7 +283,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
           removed += 1
         } else {
           operations.push({ type: 'write', path: GITIGNORE_TARGET, content: cleaned, expectedSha256: sha256(gitignoreBytes) })
-          bodyOutput += `restored   ${GITIGNORE_TARGET} (zharness entries removed)\n`
+          bodyOutput += `restored   ${GITIGNORE_TARGET} (${TOOL_NAME} entries removed)\n`
         }
       }
       resolved.add(GITIGNORE_TARGET)
@@ -294,20 +300,21 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     }
   }
   if (resolved.has(GITIGNORE_TARGET)) {
-    for (const line of gitignoreWants) nextLedger.remove(KIND_GITIGNORE, line)
+    for (const line of [...gitignoreWants, ...LEGACY_GITIGNORE_WANTS]) nextLedger.remove(KIND_GITIGNORE, line)
   }
 
   const manifestOperation = files.size === 0
-    ? removeFileOperation('.zharness/base/manifest.json', manifestBytes)
-    : stateWrite('.zharness/base/manifest.json', serializeBaseManifest(version, new Date().toISOString(), files), manifestBytes)
+    ? removeFileOperation(MANIFEST_FILE, manifestBytes)
+    : stateWrite(MANIFEST_FILE, serializeBaseManifest(version, new Date().toISOString(), files), manifestBytes)
   if (manifestOperation !== undefined) operations.push(manifestOperation)
   const ownershipOperation = nextLedger.isEmpty()
-    ? removeFileOperation('.zharness/base/ownership.tsv', ownershipBytes)
-    : stateWrite('.zharness/base/ownership.tsv', nextLedger.serialize(), ownershipBytes)
+    ? removeFileOperation(OWNERSHIP_FILE, ownershipBytes)
+    : stateWrite(OWNERSHIP_FILE, nextLedger.serialize(), ownershipBytes)
   if (ownershipOperation !== undefined) operations.push(ownershipOperation)
 
-  const result = executeTransaction(root, operations)
+  const result = executeTransaction(root, relocateOperations(root, operations))
   pruneEmptyStateDirectories(root)
+  pruneLegacyState(root)
   let output = retirement.output + bodyOutput
   const registryWarning = unregister(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`

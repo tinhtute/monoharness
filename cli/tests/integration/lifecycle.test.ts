@@ -10,11 +10,11 @@ const repoRoot = resolve(import.meta.dir, '..', '..')
 const cli = join(repoRoot, 'src', 'cli.ts')
 
 function fixtureRoot(): string {
-  return tempDir('zharness-ts-lifecycle-')
+  return tempDir('zhrn-ts-lifecycle-')
 }
 
 function configHome(): string {
-  return tempDir('zharness-ts-config-')
+  return tempDir('zhrn-ts-config-')
 }
 
 function run(args: string[], config: string) {
@@ -36,7 +36,7 @@ function install(root: string, config: string) {
 }
 
 function replaceManifestPath(root: string, oldPath: string, newPath: string): void {
-  const manifestPath = join(root, '.zharness/base/manifest.json')
+  const manifestPath = join(root, '.zhrn/base/manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ path: string; sha256: string }> }
   const entry = manifest.files.find((candidate) => candidate.path === oldPath)
   expect(entry).toBeDefined()
@@ -119,11 +119,11 @@ describe('install update uninstall lifecycle fixtures', () => {
     install(root, config)
     const workflow = join(root, '.monows/WORKFLOW.md')
     const before = readFileSync(workflow)
-    writeFileSync(join(root, '.zharness/base/manifest.json'), '{not json\n')
+    writeFileSync(join(root, '.zhrn/base/manifest.json'), '{not json\n')
 
     const update = run(['update', '--root', root], config)
     expect(update.status).toBe(1)
-    expect(update.stderr).toContain('parse .zharness/base/manifest.json')
+    expect(update.stderr).toContain('parse .zhrn/base/manifest.json')
     expect(readFileSync(workflow)).toEqual(before)
   })
 
@@ -191,13 +191,13 @@ describe('lifecycle evidence for lock, check and recovery', () => {
     const root = fixtureRoot()
     const config = configHome()
     // The managed writes land first; the later ledger write fails in the read-only state directory, forcing a rollback.
-    mkdirSync(join(root, '.zharness/base'), { recursive: true })
-    chmodSync(join(root, '.zharness/base'), 0o500)
+    mkdirSync(join(root, '.zhrn/base'), { recursive: true })
+    chmodSync(join(root, '.zhrn/base'), 0o500)
     const result = run(['install', '--root', root], config)
-    chmodSync(join(root, '.zharness/base'), 0o700)
+    chmodSync(join(root, '.zhrn/base'), 0o700)
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('recovery evidence recorded')
-    const recovery = join(root, '.zharness', 'recovery')
+    const recovery = join(root, '.zhrn', 'recovery')
     const ids = readdirSync(recovery)
     expect(ids.length).toBe(1)
     const id = ids[0] as string
@@ -207,13 +207,13 @@ describe('lifecycle evidence for lock, check and recovery', () => {
     expect(evidence.rollback).toBe('complete-or-not-needed')
     expect(evidence.error.length).toBeGreaterThan(0)
     const paths = evidence.operations.map((operation) => operation.path)
-    expect(paths.indexOf('.monows/WORKFLOW.md')).toBeLessThan(paths.indexOf('.zharness/base/ownership.tsv'))
+    expect(paths.indexOf('.monows/WORKFLOW.md')).toBeLessThan(paths.indexOf('.zhrn/base/ownership.tsv'))
     expect(existsSync(join(root, '.monows/WORKFLOW.md'))).toBe(false)
     expect(existsSync(join(root, '.monows/PROJECT.md'))).toBe(false)
     expect(existsSync(join(root, 'AGENTS.md'))).toBe(false)
     expect(existsSync(join(root, '.gitignore'))).toBe(false)
-    expect(readdirSync(join(root, '.zharness/base'))).toEqual([])
-    expect(existsSync(join(root, '.zharness/mutation.lock'))).toBe(false)
+    expect(readdirSync(join(root, '.zhrn/base'))).toEqual([])
+    expect(existsSync(join(root, '.zhrn/mutation.lock'))).toBe(false)
   })
 
   test('install and update output is byte-identical across two fresh runs', () => {
@@ -223,7 +223,7 @@ describe('lifecycle evidence for lock, check and recovery', () => {
       const current = run(['update', '--root', root], config)
       writeFileSync(join(root, '.monows/WORKFLOW.md'), 'edited\n')
       const refreshed = run(['update', '--root', root], config)
-      const managed = ['.monows/WORKFLOW.md', '.monows/PROJECT.md', 'AGENTS.md', '.gitignore', '.zharness/base/ownership.tsv'].map((path) => readFileSync(join(root, path)).toString('base64'))
+      const managed = ['.monows/WORKFLOW.md', '.monows/PROJECT.md', 'AGENTS.md', '.gitignore', '.zhrn/base/ownership.tsv'].map((path) => readFileSync(join(root, path)).toString('base64'))
       return { installed, current, refreshed, managed }
     })
     const [first, second] = results as [typeof results[0], typeof results[0]]

@@ -4,6 +4,7 @@ import type { Operation } from '../transaction/plan'
 import { sha256 } from '../projection/merge-policies'
 import { KIND_FILE, OwnershipLedger } from './ownership'
 import { ORIGINAL_DIR, originalFileNames, PROJECT_TARGET, safePath, WORKFLOW_TARGET } from './paths'
+import { statePath } from './legacy'
 
 export const PLANS_DIR = '.monows/plans'
 
@@ -35,7 +36,7 @@ function lexicalExists(path: string): boolean {
 function originalBackup(root: string, path: string): string[] {
   return originalFileNames(path)
     .map((name) => `${ORIGINAL_DIR}/${name}`)
-    .filter((relative) => lexicalExists(join(root, relative)))
+    .filter((relative) => lexicalExists(statePath(root, relative)))
 }
 
 export interface LayoutPlan {

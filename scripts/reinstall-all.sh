@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # reinstall-all.sh — Pull this repository and reinstall everything it ships on this
-# machine (skills, harness agents, git hooks, the zharness CLI), then prove it: every
+# machine (skills, harness agents, git hooks, the zhrn CLI), then prove it: every
 # tracked file of every skill is compared byte for byte with each installed copy, every
 # agent with its one, and one status table answers "is everything installed?".
 #
@@ -13,6 +13,9 @@
 # trashed from both skill directories first, but only when their SKILL.md still
 # carries the harness description, so a user's own skill of the same name is kept.
 # Add an entry to RETIRED_SKILLS whenever a CHANGELOG entry renames or drops a skill.
+# The CLI was renamed to zhrn in 0.41.0: a retired zharness binary on PATH is trashed
+# after zhrn installs, but only when its --version still says "zharness version", so
+# another tool of the same name is kept. A failed zhrn install keeps it and fails its row.
 #
 # Usage:
 #   bash scripts/reinstall-all.sh             # pull, retire, install, verify
@@ -67,7 +70,7 @@ restore() {
 trap restore EXIT
 
 usage() { echo "usage: $0 [--no-pull | --verify] [--autostash]" >&2; exit 2; }
-pull=1 install=1 autostash=0 stash_ref=""
+pull=1 install=1 autostash=0 stash_ref="" retired_bins="" zhrn_failed=0
 for arg in "$@"; do
   case "$arg" in
     --no-pull) pull=0 ;;
@@ -162,7 +165,32 @@ if [ "$install" = 1 ]; then
   step "skills ($SKILLS_SOURCE)" npx -y skills add "$SKILLS_SOURCE" -a "${SKILL_AGENTS[@]}" -g -y
   step "agents" env CLAUDE_DIR="$CLAUDE_DIR" bash scripts/install-agents.sh
   step "git hooks" bash scripts/install-git-hooks.sh --force
-  step "zharness" bash scripts/install-zharness.sh
+  # Every retired zharness binary on PATH, listed before the install or any trash
+  # changes what it sees; trashed only once zhrn installed, so a failed install
+  # never leaves the machine without a CLI.
+  retired_bins=""
+  while IFS= read -r bin; do
+    [ -n "$bin" ] || continue
+    case "$("$bin" --version 2>/dev/null || true)" in
+      "zharness version "*) retired_bins+="$bin"$'\n' ;;
+    esac
+  done <<<"$(type -ap zharness 2>/dev/null || true)"
+  if bash scripts/install-zhrn.sh >"$LOG" 2>&1; then
+    echo "  ✓ zhrn"
+    while IFS= read -r bin; do
+      [ -n "$bin" ] || continue
+      if ! command -v trash >/dev/null 2>&1; then
+        echo "error: retired binary $bin (renamed to zhrn in 0.41.0) is still on PATH and trash is not installed; remove it manually, then rerun" >&2
+        exit 2
+      fi
+      step "retired binary trashed: $bin" trash "$bin"
+    done <<<"$retired_bins"
+    retired_bins=""
+  else
+    echo "  ✗ zhrn failed:" >&2
+    tail -20 "$LOG" >&2
+    zhrn_failed=1
+  fi
 fi
 
 failed=0
@@ -201,7 +229,13 @@ hook="$(git rev-parse --path-format=absolute --git-path hooks)/pre-commit"
 if grep -q 'ZGUARD-CORE-BEGIN' "$hook" 2>/dev/null; then row 0 hook pre-commit
 else row 1 hook pre-commit "missing or not the guard hook"; fi
 
-if version="$(zharness --version 2>/dev/null)"; then row 0 cli "$version"
-else row 1 cli zharness "not on PATH"; fi
+if version="$(zhrn --version 2>/dev/null)"; then row 0 cli "$version"
+else row 1 cli zhrn "not on PATH"; fi
+if [ "${zhrn_failed:-0}" = 1 ]; then
+  row 1 cli "zhrn install" "failed; see the log above"
+  while IFS= read -r bin; do
+    [ -z "$bin" ] || row 1 retired "$bin" "kept: zhrn install failed"
+  done <<<"$retired_bins"
+fi
 
 exit "$failed"

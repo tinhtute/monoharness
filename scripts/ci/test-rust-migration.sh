@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # R5: a repository installed by the published Rust release (cli/v0.38.1)
-# migrates under the TypeScript zharness: update and uninstall exit 0, and the
-# git worktree is clean with no .zharness/ state left. Needs gh (GH_TOKEN in CI) and bun.
+# migrates under the TypeScript zhrn: update moves its legacy .zharness/ state to
+# .zhrn/, uninstall exits 0, and the git worktree is clean with neither .zhrn/ nor
+# .zharness/ left. The download is the published pre-rename asset, so its asset
+# and binary keep the old name. Needs gh (GH_TOKEN in CI) and bun.
 set -euo pipefail
 # Run from inside a Git hook, the caller's GIT_* would steer the fixture repo.
 # shellcheck disable=SC2046
@@ -41,9 +43,12 @@ git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -qm base
 
 fail=0
 "${ts[@]}" update --root "$repo" >"$work/update.log" 2>&1 || { cat "$work/update.log" >&2; echo "rust-migration: TS update failed on $tag state" >&2; fail=1; }
+[ -d "$repo/.zhrn" ] || { echo "rust-migration: TS update left no .zhrn/" >&2; fail=1; }
+[ ! -e "$repo/.zharness" ] || { echo "rust-migration: TS update left the legacy .zharness/" >&2; fail=1; }
 "${ts[@]}" uninstall --root "$repo" >"$work/uninstall.log" 2>&1 || { cat "$work/uninstall.log" >&2; echo "rust-migration: TS uninstall failed on $tag state" >&2; fail=1; }
 status=$(git -C "$repo" status --porcelain --untracked-files=all)
 [ -z "$status" ] || { printf 'rust-migration: worktree not clean after uninstall:\n%s\n' "$status" >&2; fail=1; }
+[ ! -e "$repo/.zhrn" ] || { echo "rust-migration: .zhrn/ left after uninstall" >&2; find "$repo/.zhrn" >&2; fail=1; }
 [ ! -e "$repo/.zharness" ] || { echo "rust-migration: .zharness/ left after uninstall" >&2; find "$repo/.zharness" >&2; fail=1; }
 [ "$fail" -eq 0 ] && echo "rust-migration: $tag state → TS update + uninstall OK ($asset)"
 exit "$fail"

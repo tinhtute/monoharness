@@ -30,7 +30,7 @@ function optionValue(name: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : undefined
 }
 
-const version = optionValue('--version') ?? process.env.ZHARNESS_VERSION ?? '0.0.0-dev'
+const version = optionValue('--version') ?? process.env.ZHRN_VERSION ?? '0.0.0-dev'
 const smoke = process.argv.includes('--smoke')
 const only = optionValue('--target') as Asset | undefined
 if (only !== undefined && !(only in targets)) {
@@ -40,7 +40,7 @@ if (only !== undefined && !(only in targets)) {
 function build(asset: Asset): string {
   const binaryDir = join(outputRoot, asset)
   mkdirSync(binaryDir, { recursive: true })
-  const outfile = join(binaryDir, 'zharness')
+  const outfile = join(binaryDir, 'zhrn')
   rmSync(outfile, { force: true })
   const result = run(process.execPath, [
     'build',
@@ -53,13 +53,13 @@ function build(asset: Asset): string {
     '--no-compile-autoload-dotenv',
     '--no-compile-autoload-bunfig',
     '--define',
-    `process.env.ZHARNESS_VERSION=${JSON.stringify(version)}`,
+    `process.env.ZHRN_VERSION=${JSON.stringify(version)}`,
   ])
   requireOk(result, `build ${asset}`)
 
-  const archive = join(outputRoot, `zharness_${asset}.tar.gz`)
+  const archive = join(outputRoot, `zhrn_${asset}.tar.gz`)
   rmSync(archive, { force: true })
-  requireOk(run('tar', ['-czf', archive, '-C', binaryDir, 'zharness']), `package ${asset}`)
+  requireOk(run('tar', ['-czf', archive, '-C', binaryDir, 'zhrn']), `package ${asset}`)
   return archive
 }
 
@@ -71,7 +71,7 @@ function smokeLinux(binary: string): void {
 
   const versionResult = run(binary, ['--version'])
   requireOk(versionResult, 'binary --version')
-  if (versionResult.stdout !== `zharness version ${version}\n`) {
+  if (versionResult.stdout !== `zhrn version ${version}\n`) {
     throw new Error(`unexpected binary version: ${JSON.stringify(versionResult.stdout)}`)
   }
 
@@ -81,10 +81,10 @@ function smokeLinux(binary: string): void {
     throw new Error(`unexpected linux binary format: ${fileResult.stdout}`)
   }
 
-  const repo = mkdtempSync(join(tmpdir(), 'zharness-ts-release-smoke-'))
-  const config = mkdtempSync(join(tmpdir(), 'zharness-ts-release-config-'))
+  const repo = mkdtempSync(join(tmpdir(), 'zhrn-ts-release-smoke-'))
+  const config = mkdtempSync(join(tmpdir(), 'zhrn-ts-release-config-'))
   try {
-    writeFileSync(join(repo, '.env'), `ZHARNESS_VERSION=poisoned\nXDG_CONFIG_HOME=/poisoned\n`)
+    writeFileSync(join(repo, '.env'), `ZHRN_VERSION=poisoned\nXDG_CONFIG_HOME=/poisoned\n`)
     writeFileSync(join(repo, 'bunfig.toml'), 'this is not valid toml ===\n')
     const env = { PATH: '/definitely/not/in/path', XDG_CONFIG_HOME: config, HOME: config }
     for (const args of [
@@ -110,7 +110,7 @@ mkdirSync(outputRoot, { recursive: true })
 const selected = (only === undefined ? Object.keys(targets) : [only]) as Asset[]
 for (const asset of selected) {
   const archive = build(asset)
-  const binary = join(outputRoot, asset, 'zharness')
+  const binary = join(outputRoot, asset, 'zhrn')
   const size = statSync(archive).size
   console.log(`${asset}: ${archive} (${size} bytes)`)
   if (smoke && asset === 'linux_amd64') smokeLinux(binary)

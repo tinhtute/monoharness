@@ -15,7 +15,7 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 # Two wrappers feed it pairs of plan-file contents:
 #   - pre-commit: staged blob vs HEAD blob ("reads staged bytes, trusts no marker")
 #   - CI job:     pushed HEAD blob vs parent blob
-# Guards implemented here (zharness v0.15 p1-hook-guard, review-hardened v2, R5 one-plan):
+# Guards implemented here (v0.15 p1-hook-guard, review-hardened v2, R5 one-plan):
 #   R2: re-execute every nested proof command of newly added ## Validation
 #       entries whose anchored verdict is APPROVED or APPROVE_WITH_REQUESTS
 #       (`sh -c`, 5-minute timeout each where timeout/gtimeout is available,
@@ -40,7 +40,7 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #   R4: an approvable new entry on a plan whose frontmatter names a lane must
 #       list every proof class that lane requires (check.md § Lane Matrix) in
 #       its `proof_classes:` line; a missing class rejects, naming it.
-#       zharness_lane_required_proof mirrors the matrix; test-guards.sh
+#       zhrn_lane_required_proof mirrors the matrix; test-guards.sh
 #       fails when the two disagree.
 #   R6: LANE-RAISE — R3/R4 judge an entry at the effective lane: the declared
 #       lane, raised to high-risk when the revision under test (the revspec
@@ -94,7 +94,7 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #       separate entry reading `baseline: <sha> <cmd> rc=<n>`
 #       (scripts/workflow/baseline.sh writes it); a `done` entry cannot carry
 #       its own baseline. Exempt when that `done` was already on the old side.
-#   FLOOR: entries already committed at ZHARNESS_GUARD_HISTORICAL_FLOOR are
+#   FLOOR: entries already committed at ZHRN_GUARD_HISTORICAL_FLOOR are
 #       never re-executed. A push whose before-SHA predates the v0.24 cutover
 #       makes the pre-cutover entries look new, and their proofs cannot run at
 #       this HEAD (the Go tree they build is deleted, and their phase ranges no
@@ -104,7 +104,7 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #       MERGE_HEAD parent's copy of the plan is old: it was committed and
 #       guarded on that side. A merge git commits by itself (clean `git merge`,
 #       `git pull`) runs pre-merge-commit before MERGE_HEAD exists; that hook
-#       derives the parents and passes them to zharness_guard_staged_commit
+#       derives the parents and passes them to zhrn_guard_staged_commit
 #       as arguments, never through the environment. Ranges keep no such
 #       rule: PR and pre-push start
 #       at the merge-base with the default branch, which already holds what a
@@ -117,11 +117,11 @@ HOOKS_DIR="$(cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path 
 #   moved a plan to completed/ with 4 of 7 phases still reading status:
 #   checked, contradicting its own Current State claim on a bare re-read.
 
-zharness_lane_of() {                       # <content-file>
+zhrn_lane_of() {                       # <content-file>
   awk '/^---$/{n++; next} n==1 && /^lane:/{sub(/^lane:[ \t]*/, ""); print; exit}' "$1"
 }
 
-zharness_dump_entries() {                  # <content-file> <outdir>
+zhrn_dump_entries() {                  # <content-file> <outdir>
   OUT="$2" awk '
     BEGIN { out = ENVIRON["OUT"] }
     $0 == "## Validation" {inv = 1; next}
@@ -148,7 +148,7 @@ zharness_dump_entries() {                  # <content-file> <outdir>
   ' "$1"
 }
 
-zharness_anchored_verdict() {              # <entry-body>
+zhrn_anchored_verdict() {              # <entry-body>
   # R1: the entry's verdict lives on its own first line — the unindented
   # bullet that starts the entry. A verdict token quoted deeper in the body
   # (sub-bullet, prose, quoted prior review) must not select or shadow it.
@@ -157,35 +157,35 @@ zharness_anchored_verdict() {              # <entry-body>
     | grep -oE '(APPROVED|APPROVE_WITH_REQUESTS|REQUEST_CHANGES)' | head -1 || true
 }
 
-zharness_entry_proofs() {                  # <entry-body>
+zhrn_entry_proofs() {                  # <entry-body>
   printf '%s\n' "$1" \
     | grep -oE '^[[:space:]]{2,}- `[^`]+`' \
     | sed -E 's/^[[:space:]]*-[[:space:]]*`//; s/`[[:space:]]*$//' \
     | grep -v '^$' || true
 }
 
-zharness_entry_has_same_session() {        # <entry-body>, backticks stripped first
+zhrn_entry_has_same_session() {        # <entry-body>, backticks stripped first
   printf '%s\n' "$1" | sed 's/[`]//g' | grep -q 'judge:[[:blank:]]*same-session'
 }
 
-zharness_entry_has_full_mode() {           # first line only, backticks stripped
+zhrn_entry_has_full_mode() {           # first line only, backticks stripped
   # Same first-line rule as verdicts: a quoted `mode: full` in a sub-bullet
   # of a gate entry must not look like the entry's own mode.
   printf '%s\n' "$1" | head -1 | sed 's/[`]//g' | grep -qE 'mode:[[:blank:]]*full|[[:space:]]mode[[:blank:]]+full'
 }
 
-zharness_entry_field() {                   # <entry-body> <field> -> first sub-bullet value
+zhrn_entry_field() {                   # <entry-body> <field> -> first sub-bullet value
   # Only a `  - <field>:` sub-bullet counts; prose or a quoted review naming the
   # field elsewhere in the entry cannot supply it.
   printf '%s\n' "$1" | sed 's/[`]//g' \
     | sed -n -E "s/^[[:space:]]{2,}- $2:[[:blank:]]*([^[:space:]]+).*/\\1/p" | head -1
 }
 
-zharness_judge_bounds() {                  # <base> <head> -> "<lower>\t<upper>"; 1 = unresolved
+zhrn_judge_bounds() {                  # <base> <head> -> "<lower>\t<upper>"; 1 = unresolved
   local lower upper
   if [ "$2" = ":" ]; then
     upper=$(git rev-parse --verify --quiet "HEAD^{commit}" 2>/dev/null) || return 1
-    lower=$(git merge-base "${ZHARNESS_DEFAULT_BRANCH:-origin/master}" HEAD 2>/dev/null) || return 1
+    lower=$(git merge-base "${ZHRN_DEFAULT_BRANCH:-origin/master}" HEAD 2>/dev/null) || return 1
   else
     lower=$(git rev-parse --verify --quiet "$1^{commit}" 2>/dev/null) || return 1
     upper=$(git rev-parse --verify --quiet "$2^{commit}" 2>/dev/null) || return 1
@@ -193,14 +193,14 @@ zharness_judge_bounds() {                  # <base> <head> -> "<lower>\t<upper>"
   printf '%s\t%s\n' "$lower" "$upper"
 }
 
-zharness_judge_allowlist() {               # <rev> -> `judges` names from <rev>:models.json
+zhrn_judge_allowlist() {               # <rev> -> `judges` names from <rev>:models.json
   # No jq: the guard must run on a stock machine. The array may span lines.
   git show "$1:models.json" 2>/dev/null | tr -d '\n' \
     | sed -n 's/.*"judges"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' \
     | tr ',' '\n' | tr -d ' \t"' | grep -E '^[A-Za-z0-9._-]+$' || true
 }
 
-zharness_judge_model_allowed() {           # <model> <allowlist>
+zhrn_judge_model_allowed() {           # <model> <allowlist>
   # `opus` matches `opus`, `claude-opus`, `claude-opus-5-5`, `claude-opus-4.1`;
   # never `claude-opus-x` or `opusx`.
   local a
@@ -211,7 +211,7 @@ zharness_judge_model_allowed() {           # <model> <allowlist>
   return 1
 }
 
-zharness_judged_sha_in_range() {           # <sha> <lower> <upper>
+zhrn_judged_sha_in_range() {           # <sha> <lower> <upper>
   local sha pid
   sha=$(git rev-parse --verify --quiet "$1^{commit}" 2>/dev/null) || return 1
   if git merge-base --is-ancestor "$sha" "$3" 2>/dev/null; then
@@ -228,18 +228,18 @@ zharness_judged_sha_in_range() {           # <sha> <lower> <upper>
     git patch-id --stable 2>/dev/null | cut -d' ' -f1 | grep -Fxq "$pid"
 }
 
-zharness_entry_judge_problems() {          # <entry-body> [<lower> <upper> <allowlist>] -> problems
+zhrn_entry_judge_problems() {          # <entry-body> [<lower> <upper> <allowlist>] -> problems
   local body="$1" model sha
   printf '%s\n' "$body" | sed 's/[`]//g' | grep -qE '^[[:space:]]{2,}- judge:[[:blank:]]*independent([[:space:]]|$)' ||
     echo "no \`judge: independent\` sub-bullet"
-  model=$(zharness_entry_field "$body" judge_model)
-  sha=$(zharness_entry_field "$body" judged_sha)
+  model=$(zhrn_entry_field "$body" judge_model)
+  sha=$(zhrn_entry_field "$body" judged_sha)
   if [ -z "$model" ]; then
     echo "no \`judge_model:\` sub-bullet"
   elif [ $# -ge 4 ]; then
     if [ -z "$4" ]; then
       echo "models.json at $2 lists no judges (failed closed)"
-    elif ! zharness_judge_model_allowed "$model" "$4"; then
+    elif ! zhrn_judge_model_allowed "$model" "$4"; then
       echo "judge_model '$model' is not a judge in models.json at $2: $(printf '%s' "$4" | tr '\n' ' ')"
     fi
   fi
@@ -247,12 +247,12 @@ zharness_entry_judge_problems() {          # <entry-body> [<lower> <upper> <allo
     echo "no \`judged_sha:\` sub-bullet"
   elif ! printf '%s\n' "$sha" | grep -qE '^[0-9a-f]{7,40}$'; then
     echo "judged_sha '$sha' is not a commit SHA"
-  elif [ $# -ge 4 ] && ! zharness_judged_sha_in_range "$sha" "$2" "$3"; then
+  elif [ $# -ge 4 ] && ! zhrn_judged_sha_in_range "$sha" "$2" "$3"; then
     echo "judged_sha '$sha' is not in the range $2..$3"
   fi
 }
 
-zharness_lane_required_proof() {          # <lane> -> classes; unknown lane -> 1
+zhrn_lane_required_proof() {          # <lane> -> classes; unknown lane -> 1
   # Mirror of check.md § Lane Matrix "Required proof" column.
   case "$1" in
     tiny) echo "output" ;;
@@ -262,7 +262,7 @@ zharness_lane_required_proof() {          # <lane> -> classes; unknown lane -> 1
   esac
 }
 
-zharness_effective_lane() {               # <declared-lane> <policy-file>; changed paths on stdin
+zhrn_effective_lane() {               # <declared-lane> <policy-file>; changed paths on stdin
   # R6 LANE-RAISE: mirror of check-risk.md § Checks "Always-review paths".
   # A declared lane below high-risk is raised when any changed path matches
   # a built-in risky path or an AGENTS.md `Always-review paths:` glob. In a
@@ -289,28 +289,28 @@ zharness_effective_lane() {               # <declared-lane> <policy-file>; chang
   echo "$lane"
 }
 
-zharness_changed_paths() {                # <base> <head> from zharness_guard_revspec; 1 = no range
+zhrn_changed_paths() {                # <base> <head> from zhrn_guard_revspec; 1 = no range
   # ":" as the head means the index: staged paths plus every commit since the
   # default branch, so an earlier commit on the branch still raises the lane.
   local base="$1" head="$2" fork
   if [ "$head" = ":" ]; then
     git diff --cached --name-only "$base" 2>/dev/null || return 1
-    fork=$(git merge-base "${ZHARNESS_DEFAULT_BRANCH:-origin/master}" HEAD 2>/dev/null) || return 1
+    fork=$(git merge-base "${ZHRN_DEFAULT_BRANCH:-origin/master}" HEAD 2>/dev/null) || return 1
     git diff --name-only "$fork" HEAD 2>/dev/null || return 1
   else
     git diff --name-only "$base" "$head" 2>/dev/null || return 1
   fi
 }
 
-zharness_lane_policy() {                    # <base> <head> <out-file>: AGENTS.md at both ends
+zhrn_lane_policy() {                    # <base> <head> <out-file>: AGENTS.md at both ends
   local h="$2"
   [ "$h" = ":" ] && h=""
   { git show "$1:AGENTS.md" 2>/dev/null; git show "$h:AGENTS.md" 2>/dev/null; } > "$3"
 }
 
-zharness_entry_missing_proof() {           # <lane> <entry-body> -> missing classes
+zhrn_entry_missing_proof() {           # <lane> <entry-body> -> missing classes
   local req declared c missing=""
-  req=$(zharness_lane_required_proof "$1") || return 0
+  req=$(zhrn_lane_required_proof "$1") || return 0
   declared=$(printf '%s\n' "$2" | sed 's/[`]//g' \
     | grep -E '^[[:space:]]{2,}- proof_classes:' | head -1 \
     | sed -E 's/^.*proof_classes:[[:space:]]*//; s/\(.*//' | tr ',' ' ' || true)
@@ -320,7 +320,7 @@ zharness_entry_missing_proof() {           # <lane> <entry-body> -> missing clas
   printf '%s' "${missing# }"
 }
 
-zharness_run_proof() {                     # <command>
+zhrn_run_proof() {                     # <command>
   # The 300s bound is defensive, not load-bearing. Resolve the wrapper at call
   # time so the guard's verdict depends on the proof's own exit code: GNU
   # `timeout` where present, coreutils `gtimeout` on macOS, otherwise run the
@@ -336,7 +336,7 @@ zharness_run_proof() {                     # <command>
   fi
 }
 
-zharness_proof_is_trivial() {              # <command>; 0 = cannot fail
+zhrn_proof_is_trivial() {              # <command>; 0 = cannot fail
   # Every segment is a builtin that always succeeds. A segment with a pipe is
   # real (`echo x | grep -q y`), so it counts as non-trivial.
   printf '%s\n' "$1" | awk '{
@@ -353,22 +353,22 @@ zharness_proof_is_trivial() {              # <command>; 0 = cannot fail
   } END { exit real ? 1 : 0 }'
 }
 
-zharness_proof_runs_cargo_test() {         # <command>
+zhrn_proof_runs_cargo_test() {         # <command>
   printf '%s\n' "$1" | grep -qE '(^|[^[:alnum:]_-])cargo([[:space:]]+\+[^[:space:]]+)?[[:space:]]+test([[:space:]]|$)'
 }
 
-zharness_cargo_tests_passed() {            # <output> -> sum of "N passed" over libtest summaries
+zhrn_cargo_tests_passed() {            # <output> -> sum of "N passed" over libtest summaries
   printf '%s\n' "$1" | awk '/^test result: /{for (i = 2; i <= NF; i++) if ($i ~ /^passed;?$/) n += $(i - 1)} END {print n + 0}'
 }
 
-zharness_hollow_tests() {                  # <base> <head>; ":" = index + branch commits -> path: fn
+zhrn_hollow_tests() {                  # <base> <head>; ":" = index + branch commits -> path: fn
   # A Rust #[test] added in the range whose body holds only whitespace or
   # comments. Attributes between #[test] and fn (#[should_panic], ...) are allowed.
   local base="$1" head="$2" fork
   {
     if [ "$head" = ":" ]; then
       git diff --cached -U0 "$base" -- '*.rs' 2>/dev/null
-      fork=$(git merge-base "${ZHARNESS_DEFAULT_BRANCH:-origin/master}" HEAD 2>/dev/null) &&
+      fork=$(git merge-base "${ZHRN_DEFAULT_BRANCH:-origin/master}" HEAD 2>/dev/null) &&
         git diff -U0 "$fork" HEAD -- '*.rs' 2>/dev/null
     else
       git diff -U0 "$base" "$head" -- '*.rs' 2>/dev/null
@@ -396,7 +396,7 @@ zharness_hollow_tests() {                  # <base> <head>; ":" = index + branch
     }' | sort -u
 }
 
-zharness_bun_test_paths() {                # <base> <head>; ":" = index -> changed Bun test files
+zhrn_bun_test_paths() {                # <base> <head>; ":" = index -> changed Bun test files
   # Bun's discovery patterns: *.test.*, *_test.*, *.spec.*, *_spec.* (js/ts/jsx/tsx).
   if [ "$2" = ":" ]; then
     git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR -M "$1" 2>/dev/null
@@ -405,13 +405,13 @@ zharness_bun_test_paths() {                # <base> <head>; ":" = index -> chang
   fi | grep -E '(^|/)[^/]+[._](test|spec)\.[cm]?[jt]sx?$' | grep -vE '(^|/)node_modules/'
 }
 
-zharness_guard_bun_hollow_tests() {        # <base> <head>; ":" = index
+zhrn_guard_bun_hollow_tests() {        # <base> <head>; ":" = index
   # R7 for Bun: a property of the range, not of a Validation entry (Q18). A
   # range that changes no test file returns before bun is needed.
   local base="$1" head="$2" root scratch out rc checker=scripts/workflow/bun-hollow-tests.ts
   # A first commit has no HEAD: compare against the empty tree.
   git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1 || base=$(git hash-object -t tree /dev/null)
-  [ -n "$(zharness_bun_test_paths "$base" "$head")" ] || return 0
+  [ -n "$(zhrn_bun_test_paths "$base" "$head")" ] || return 0
   root=$(git rev-parse --show-toplevel) || return 1
   scratch=$(mktemp -d)
   # The checker comes from the revision under test, as the guard core does.
@@ -439,7 +439,7 @@ zharness_guard_bun_hollow_tests() {        # <base> <head>; ":" = index
   return 1
 }
 
-zharness_guard_historical_floor_hashes() {  # <root> <path> <out-file> <floor>
+zhrn_guard_historical_floor_hashes() {  # <root> <path> <out-file> <floor>
   # Append the sha256 of every Validation entry present in <path> at <floor>.
   # A floor that does not resolve, or a path absent there, appends nothing and
   # the guard behaves exactly as it did before this exemption existed. The
@@ -463,7 +463,7 @@ zharness_guard_historical_floor_hashes() {  # <root> <path> <out-file> <floor>
   fi
   if [ -s "$blob" ]; then
     mkdir -p "$scratch/e"
-    zharness_dump_entries "$blob" "$scratch/e"
+    zhrn_dump_entries "$blob" "$scratch/e"
     for efile in "$scratch"/e/e*.txt; do
       [ -f "$efile" ] || continue
       sha256sum "$efile" | cut -d' ' -f1 >> "$out"
@@ -472,7 +472,7 @@ zharness_guard_historical_floor_hashes() {  # <root> <path> <out-file> <floor>
   rm -rf "$scratch"
 }
 
-zharness_guard_merge_parent_hashes() {     # <path> <out-file>
+zhrn_guard_merge_parent_hashes() {     # <path> <out-file>
   # MERGE: while a merge is being committed, append the sha256 of every
   # Validation entry in <path> at each MERGE_HEAD parent. Those entries were
   # committed, and guarded, on the merged-in side; HEAD's copy alone would make
@@ -481,7 +481,7 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
   # the staged event calls this: a range already starts at the merge-base.
   # A merge git commits by itself writes MERGE_HEAD only after its
   # pre-merge-commit hook, which passes the parents it derives as arguments to
-  # zharness_guard_staged_commit; zhuards_guard_plans holds them in the local
+  # zhrn_guard_staged_commit; zhuards_guard_plans holds them in the local
   # _zh_merge_parents. Never read from the environment: an exported variable
   # would exempt every later plain commit without a write under .git.
   local path="$1" mh p scratch efile parents
@@ -496,10 +496,10 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
   scratch=$(mktemp -d)
   while IFS= read -r p; do
     p=$(git rev-parse --verify --quiet "${p}^{commit}" 2>/dev/null) || continue
-    zharness_guard_old_blob "$p" "$path" "$scratch/parent.md"
+    zhrn_guard_old_blob "$p" "$path" "$scratch/parent.md"
     [ -s "$scratch/parent.md" ] || continue
     rm -rf "$scratch/e" && mkdir -p "$scratch/e"
-    zharness_dump_entries "$scratch/parent.md" "$scratch/e"
+    zhrn_dump_entries "$scratch/parent.md" "$scratch/e"
     for efile in "$scratch"/e/e*.txt; do
       [ -f "$efile" ] || continue
       sha256sum "$efile" | cut -d' ' -f1 >> "$2"
@@ -508,7 +508,7 @@ zharness_guard_merge_parent_hashes() {     # <path> <out-file>
   rm -rf "$scratch"
 }
 
-zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base> <head>]
+zhrn_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base> <head>]
   local path="$1" old="$2" new="$3" failed=0 rc_cmd cmd out body verdict cmds scratch h efile header line missing lane paths hollow=""
   # Old-side entry hashes live in a file, not an associative array: `local -A`
   # needs bash 4+, and macOS ships bash 3.2 as /bin/bash. There the declaration
@@ -520,8 +520,8 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
 
   scratch=$(mktemp -d)
   mkdir -p "$scratch/o" "$scratch/n"
-  zharness_dump_entries "$old" "$scratch/o"
-  zharness_dump_entries "$new" "$scratch/n"
+  zhrn_dump_entries "$old" "$scratch/o"
+  zhrn_dump_entries "$new" "$scratch/n"
 
   oldhashes="$scratch/oldhashes.txt"
   : > "$oldhashes"
@@ -532,31 +532,31 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
   # FLOOR: entries already committed at the historical floor are exempt. The
   # floor is the PR #97 merge, the last commit at which every pre-cutover
   # Validation entry was already committed.
-  zharness_guard_historical_floor_hashes \
+  zhrn_guard_historical_floor_hashes \
     "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" "$path" "$oldhashes" 4cd86cf
   if [ $# -ge 5 ] && [ "$5" = ":" ]; then
-    zharness_guard_merge_parent_hashes "$path" "$oldhashes"
+    zhrn_guard_merge_parent_hashes "$path" "$oldhashes"
   fi
 
   # R6: without a revision range (fixtures) only the declared lane applies.
-  lane=$(zharness_lane_of "$new")
+  lane=$(zhrn_lane_of "$new")
   if [ $# -ge 5 ] && [ -n "$lane" ]; then
-    zharness_lane_policy "$4" "$5" "$scratch/policy.md"
-    if paths=$(zharness_changed_paths "$4" "$5"); then
-      lane=$(printf '%s\n' "$paths" | zharness_effective_lane "$lane" "$scratch/policy.md")
+    zhrn_lane_policy "$4" "$5" "$scratch/policy.md"
+    if paths=$(zhrn_changed_paths "$4" "$5"); then
+      lane=$(printf '%s\n' "$paths" | zhrn_effective_lane "$lane" "$scratch/policy.md")
     else
       echo "⚠️  R6 LANE-RAISE: no changed-path range for $4..$5; judging $path as high-risk (fail closed)." >&2
       lane=high-risk
     fi
   fi
   # R7: hollow tests are a property of the range, read once per plan file.
-  if [ $# -ge 5 ]; then hollow=$(zharness_hollow_tests "$4" "$5"); fi
+  if [ $# -ge 5 ]; then hollow=$(zhrn_hollow_tests "$4" "$5"); fi
   # R8: judge bounds and the allowlist are properties of the range too.
   local jbounds="" jlower="" jupper="" jallow="" jprob
-  if [ $# -ge 5 ] && jbounds=$(zharness_judge_bounds "$4" "$5"); then
+  if [ $# -ge 5 ] && jbounds=$(zhrn_judge_bounds "$4" "$5"); then
     jlower=$(printf '%s' "$jbounds" | cut -f1)
     jupper=$(printf '%s' "$jbounds" | cut -f2)
-    jallow=$(zharness_judge_allowlist "$jlower")
+    jallow=$(zhrn_judge_allowlist "$jlower")
   fi
   for efile in "$scratch"/n/e*.txt; do
     [ -f "$efile" ] || continue
@@ -565,7 +565,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
     body=$(cat "$efile")
     header=$(head -1 "$efile")
 
-    if [ "$lane" = "high-risk" ] && zharness_entry_has_same_session "$body"; then
+    if [ "$lane" = "high-risk" ] && zhrn_entry_has_same_session "$body"; then
       failed=$((failed + 1))
       echo "" >&2
       echo "❌ R3 JUDGE GUARD REJECTED: $path" >&2
@@ -576,7 +576,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
       continue
     fi
 
-    if zharness_entry_has_full_mode "$body" && zharness_entry_has_same_session "$body"; then
+    if zhrn_entry_has_full_mode "$body" && zhrn_entry_has_same_session "$body"; then
       failed=$((failed + 1))
       echo "" >&2
       echo "❌ H3 FULL-JUDGE GUARD REJECTED: $path" >&2
@@ -586,14 +586,14 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
       continue
     fi
 
-    verdict=$(zharness_anchored_verdict "$body")
-    if [ -n "$verdict" ] && { [ "$lane" = "high-risk" ] || zharness_entry_has_full_mode "$body"; }; then
+    verdict=$(zhrn_anchored_verdict "$body")
+    if [ -n "$verdict" ] && { [ "$lane" = "high-risk" ] || zhrn_entry_has_full_mode "$body"; }; then
       if [ $# -lt 5 ]; then
-        jprob=$(zharness_entry_judge_problems "$body")
+        jprob=$(zhrn_entry_judge_problems "$body")
       elif [ -z "$jbounds" ]; then
         jprob="no judge range resolves for $4..$5 (failed closed)"
       else
-        jprob=$(zharness_entry_judge_problems "$body" "$jlower" "$jupper" "$jallow")
+        jprob=$(zhrn_entry_judge_problems "$body" "$jlower" "$jupper" "$jallow")
       fi
       if [ -n "$jprob" ]; then
         failed=$((failed + 1))
@@ -610,7 +610,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
       *) continue ;;
     esac
 
-    cmds=$(zharness_entry_proofs "$body")
+    cmds=$(zhrn_entry_proofs "$body")
     if [ -z "$cmds" ]; then
       failed=$((failed + 1))
       echo "" >&2
@@ -620,12 +620,12 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
       continue
     fi
 
-    missing=$(zharness_entry_missing_proof "$lane" "$body")
+    missing=$(zhrn_entry_missing_proof "$lane" "$body")
     if [ -n "$missing" ]; then
       failed=$((failed + 1))
       echo "" >&2
       echo "❌ R4 PROOF-CLASS GUARD REJECTED: $path" >&2
-      echo "   lane $lane requires proof: $(zharness_lane_required_proof "$lane")" >&2
+      echo "   lane $lane requires proof: $(zhrn_lane_required_proof "$lane")" >&2
       echo "   missing from proof_classes: $missing" >&2
       echo "   offending entry starts: $header" >&2
       continue
@@ -642,7 +642,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
     fi
 
     while IFS= read -r cmd; do
-      if zharness_proof_is_trivial "$cmd"; then
+      if zhrn_proof_is_trivial "$cmd"; then
         failed=$((failed + 1))
         echo "" >&2
         echo "❌ R7 HOLLOW-PROOF GUARD REJECTED: $path" >&2
@@ -650,7 +650,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
         continue
       fi
       echo "🧪 re-executing proof [$header]: $cmd"
-      out=$(zharness_run_proof "$cmd") && rc_cmd=0 || rc_cmd=$?
+      out=$(zhrn_run_proof "$cmd") && rc_cmd=0 || rc_cmd=$?
       if [ "${rc_cmd:-0}" -ne 0 ]; then
         failed=$((failed + 1))
         echo "" >&2
@@ -659,7 +659,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
         echo "   exit: $rc_cmd" >&2
         echo "   output tail:" >&2
         printf '%s\n' "$out" | tail -10 >&2
-      elif zharness_proof_runs_cargo_test "$cmd" && [ "$(zharness_cargo_tests_passed "$out")" -eq 0 ]; then
+      elif zhrn_proof_runs_cargo_test "$cmd" && [ "$(zhrn_cargo_tests_passed "$out")" -eq 0 ]; then
         failed=$((failed + 1))
         echo "" >&2
         echo "❌ R7 HOLLOW-PROOF GUARD REJECTED: $path" >&2
@@ -674,7 +674,7 @@ zharness_guard_entries_of_file() {         # <path> <old-file> <new-file> [<base
   [ "$failed" -eq 0 ]
 }
 
-zharness_guard_at_most_one_active_plan() { # <repo-root> [worktree|staged]
+zhrn_guard_at_most_one_active_plan() { # <repo-root> [worktree|staged]
   # R5: at most one non-empty file under .monows/plans/active/. Zero is idle.
   # No associative arrays — bash 3.2 safe (same constraint as the hash file).
   # In staged mode the index is the subject: the commit is what gets published,
@@ -706,7 +706,7 @@ zharness_guard_at_most_one_active_plan() { # <repo-root> [worktree|staged]
   return 0
 }
 
-zharness_guard_completed_plan_phases_done() { # <path> <content-file>
+zhrn_guard_completed_plan_phases_done() { # <path> <content-file>
   # A plan whose Current State declares lifecycle_status: completed must show
   # every phase status: done in ## Phases and Verification — otherwise the
   # plan contradicts its own closing claim on a bare re-read. No section found
@@ -735,24 +735,24 @@ zharness_guard_completed_plan_phases_done() { # <path> <content-file>
   return 0
 }
 
-zharness_guard_revspec() {                 # <staged|push|pr> -> "<base>\t<head>"
+zhrn_guard_revspec() {                 # <staged|push|pr> -> "<base>\t<head>"
   # The single source of the revision under test (ADR 0009). No call site
   # computes its own HEAD~1: a two-commit push, a squash-merge or a rebase
   # makes that window skip the very entries the guard exists to re-execute.
   # ":" as the head means the index.
-  local event="$1" base="" head="" default_branch="${ZHARNESS_DEFAULT_BRANCH:-origin/master}"
+  local event="$1" base="" head="" default_branch="${ZHRN_DEFAULT_BRANCH:-origin/master}"
   case "$event" in
     staged)
       printf 'HEAD\t:\n'
       return 0
       ;;
     push)
-      head="${ZHARNESS_HEAD_SHA:-HEAD}"
-      base="${ZHARNESS_BEFORE_SHA:-}"
+      head="${ZHRN_HEAD_SHA:-HEAD}"
+      base="${ZHRN_BEFORE_SHA:-}"
       ;;
     pr)
-      head="${ZHARNESS_HEAD_SHA:-HEAD}"
-      base=$(git merge-base "${ZHARNESS_BASE_REF:-}" "$head" 2>/dev/null) || base=""
+      head="${ZHRN_HEAD_SHA:-HEAD}"
+      base=$(git merge-base "${ZHRN_BASE_REF:-}" "$head" 2>/dev/null) || base=""
       ;;
     *)
       echo "❌ REVSPEC GUARD: unknown event '$event'" >&2
@@ -770,14 +770,14 @@ zharness_guard_revspec() {                 # <staged|push|pr> -> "<base>\t<head>
   fi
   if [ -z "$base" ]; then
     echo "❌ REVSPEC GUARD FAILED CLOSED: no base revision resolves for event '$event'." >&2
-    echo "   tried: ZHARNESS_BEFORE_SHA/ZHARNESS_BASE_REF, then merge-base with $default_branch." >&2
+    echo "   tried: ZHRN_BEFORE_SHA/ZHRN_BASE_REF, then merge-base with $default_branch." >&2
     echo "   the checkout needs full history (actions/checkout fetch-depth: 0) to validate this range." >&2
     return 1
   fi
   printf '%s\t%s\n' "$base" "$head"
 }
 
-zharness_guard_plan_paths() {              # <base> <head>
+zhrn_guard_plan_paths() {              # <base> <head>
   # Both namespaces. A plan closing out moves active/ -> completed/, and the
   # entries it lands in that same commit are exactly the ones an active/-only
   # selector never sees (ADR 0009). -M resolves a rename to its destination.
@@ -790,7 +790,7 @@ zharness_guard_plan_paths() {              # <base> <head>
   fi
 }
 
-zharness_guard_rename_source() {           # <base> <head> <path> -> rename source, if any
+zhrn_guard_rename_source() {           # <base> <head> <path> -> rename source, if any
   if [ "$2" = ":" ]; then
     git -c core.quotePath=false diff --cached --name-status -M "$1" 2>/dev/null
   else
@@ -798,7 +798,7 @@ zharness_guard_rename_source() {           # <base> <head> <path> -> rename sour
   fi | awk -F '\t' -v p="$3" '$1 ~ /^R/ && $3 == p && !n++ { print $2 }'
 }
 
-zharness_guard_old_blob() {                # <base> <path> <out-file> [<head>]
+zhrn_guard_old_blob() {                # <base> <path> <out-file> [<head>]
   # A plan moved active/ -> completed/ keeps its identity: compare against the
   # predecessor path so a closure re-executes its new entries, not every entry
   # the plan ever recorded. With <head>, a rename git detects in base..head
@@ -808,7 +808,7 @@ zharness_guard_old_blob() {                # <base> <path> <out-file> [<head>]
   # old side, which re-executes everything — the conservative direction.
   local base="$1" path="$2" out="$3" alt src=""
   if git show "$base:$path" > "$out" 2>/dev/null; then return 0; fi
-  if [ $# -ge 4 ]; then src=$(zharness_guard_rename_source "$base" "$4" "$path") || src=""; fi
+  if [ $# -ge 4 ]; then src=$(zhrn_guard_rename_source "$base" "$4" "$path") || src=""; fi
   if [ -n "$src" ] && git show "$base:$src" > "$out" 2>/dev/null; then return 0; fi
   set -- ".harness/plans/${path#.monows/plans/}" "docs/plans/${path#.monows/plans/}"
   case "$path" in
@@ -822,7 +822,7 @@ zharness_guard_old_blob() {                # <base> <path> <out-file> [<head>]
   : > "$out"
 }
 
-zharness_plan_shape_problems() {           # <plan-file> -> one problem per line
+zhrn_plan_shape_problems() {           # <plan-file> -> one problem per line
   awk '
     /^## / { in_goal = ($0 ~ /^## Goal[[:space:]]*$/); if (in_goal) goal = 1; ap = 0; next }
     !in_goal { next }
@@ -847,9 +847,9 @@ zharness_plan_shape_problems() {           # <plan-file> -> one problem per line
     }' "$1"
 }
 
-zharness_guard_plan_shape() {              # <path> <content-file>
+zhrn_guard_plan_shape() {              # <path> <content-file>
   local probs
-  probs=$(zharness_plan_shape_problems "$2")
+  probs=$(zhrn_plan_shape_problems "$2")
   [ -z "$probs" ] && return 0
   echo "❌ PLAN-SHAPE GUARD REJECTED: $1" >&2
   printf '%s\n' "$probs" | sed 's/^/   /' >&2
@@ -857,7 +857,7 @@ zharness_guard_plan_shape() {              # <path> <content-file>
   return 1
 }
 
-zharness_append_only_problems() {          # <old-file> <new-file> <compaction-candidate 0|1>
+zhrn_append_only_problems() {          # <old-file> <new-file> <compaction-candidate 0|1>
   COMP="$3" awk '
     function flush() {
       if (sec != "" && cur != "") { sub(/[[:space:]]+$/, "", cur); E[f, sec, ++N[f, sec]] = cur }
@@ -905,7 +905,7 @@ zharness_append_only_problems() {          # <old-file> <new-file> <compaction-c
     }' "$1" "$2"
 }
 
-zharness_guard_append_only() {             # <path> <old-file> <new-file> <base>
+zhrn_guard_append_only() {             # <path> <old-file> <new-file> <base>
   local comp=0 probs
   case "$1" in
     .monows/plans/completed/*)
@@ -913,7 +913,7 @@ zharness_guard_append_only() {             # <path> <old-file> <new-file> <base>
         awk '/^---$/{n++; next} n==1 && /^status:[[:blank:]]*completed[[:blank:]]*$/{f=1} END{exit !f}' "$3" &&
         grep -qE '^[[:space:]]*- lifecycle_status:[[:blank:]]*completed[[:blank:]]*$' "$3"; then comp=1; fi ;;
   esac
-  probs=$(zharness_append_only_problems "$2" "$3" "$comp")
+  probs=$(zhrn_append_only_problems "$2" "$3" "$comp")
   [ -z "$probs" ] && return 0
   echo "❌ APPEND-ONLY GUARD REJECTED: $1" >&2
   printf '%s\n' "$probs" | cut -c1-200 | sed 's/^/   /' >&2
@@ -921,7 +921,7 @@ zharness_guard_append_only() {             # <path> <old-file> <new-file> <base>
   return 1
 }
 
-zharness_guard_baseline() {                # <path> <old-file> <new-file>
+zhrn_guard_baseline() {                # <path> <old-file> <new-file>
   local first
   first=$(awk '
     $0 == "## Log" { on = 1; next }
@@ -944,7 +944,7 @@ zhuards_guard_plans() {                    # <path-list-space-separated> <base> 
   # shadows anything a caller's environment holds under that name.
   local plans="$1" base="$2" head="$3" tmp="$4" f rc=0 _zh_merge_parents="${5-}"
   for f in $plans; do
-    zharness_guard_old_blob "$base" "$f" "$tmp/old.md" "$head"
+    zhrn_guard_old_blob "$base" "$f" "$tmp/old.md" "$head"
     if [ "$head" = ":" ]; then
       git show ":$f" > "$tmp/new.md"
     else
@@ -952,16 +952,16 @@ zhuards_guard_plans() {                    # <path-list-space-separated> <base> 
     fi
     case "$f" in
       .monows/plans/active/*.md)
-        if [ -s "$tmp/new.md" ] && ! zharness_guard_plan_shape "$f" "$tmp/new.md"; then rc=1; fi
-        if [ -s "$tmp/new.md" ] && ! zharness_guard_baseline "$f" "$tmp/old.md" "$tmp/new.md"; then rc=1; fi ;;
+        if [ -s "$tmp/new.md" ] && ! zhrn_guard_plan_shape "$f" "$tmp/new.md"; then rc=1; fi
+        if [ -s "$tmp/new.md" ] && ! zhrn_guard_baseline "$f" "$tmp/old.md" "$tmp/new.md"; then rc=1; fi ;;
     esac
-    if [ -s "$tmp/old.md" ] && ! zharness_guard_append_only "$f" "$tmp/old.md" "$tmp/new.md" "$base"; then rc=1; fi
-    if ! zharness_guard_entries_of_file "$f" "$tmp/old.md" "$tmp/new.md" "$base" "$head"; then rc=1; fi
+    if [ -s "$tmp/old.md" ] && ! zhrn_guard_append_only "$f" "$tmp/old.md" "$tmp/new.md" "$base"; then rc=1; fi
+    if ! zhrn_guard_entries_of_file "$f" "$tmp/old.md" "$tmp/new.md" "$base" "$head"; then rc=1; fi
   done
   return $rc
 }
 
-zharness_guard_staged_commit() {           # <dir-for-temp> [<merge-parent>...]
+zhrn_guard_staged_commit() {           # <dir-for-temp> [<merge-parent>...]
   # The pre-commit hook's staged plan-guard pass as one entry point, for the
   # pre-merge-commit hook. The merge parents arrive as arguments, never from
   # the environment. Needs ROOT. The pre-commit wrapper keeps its own copy of
@@ -969,22 +969,22 @@ zharness_guard_staged_commit() {           # <dir-for-temp> [<merge-parent>...]
   local tmpdir="$1" revspec gbase ghead plans f failed=0
   shift
   echo "🔍 Plan guards on staged plans..."
-  revspec=$(zharness_guard_revspec staged) || return 1
+  revspec=$(zhrn_guard_revspec staged) || return 1
   gbase=$(printf '%s' "$revspec" | cut -f1)
   ghead=$(printf '%s' "$revspec" | cut -f2)
-  plans=$(zharness_guard_plan_paths "$gbase" "$ghead")
+  plans=$(zhrn_guard_plan_paths "$gbase" "$ghead")
   [ -n "$plans" ] && printf 'staged plans:\n%s\n' "$plans"
-  zharness_guard_at_most_one_active_plan "$ROOT" staged || failed=1
+  zhrn_guard_at_most_one_active_plan "$ROOT" staged || failed=1
   if [ -n "$plans" ] && ! zhuards_guard_plans "$plans" "$gbase" "$ghead" "$tmpdir" "$*"; then failed=1; fi
   if [ -n "$plans" ]; then
     while IFS= read -r f; do
       case "$f" in .monows/plans/completed/*) ;; *) continue ;; esac
       git show ":$f" > "$tmpdir/completed.md"
-      zharness_guard_completed_plan_phases_done "$f" "$tmpdir/completed.md" || failed=1
+      zhrn_guard_completed_plan_phases_done "$f" "$tmpdir/completed.md" || failed=1
     done <<< "$plans"
   fi
-  zharness_guard_staged_secrets "$ROOT" || failed=1
-  zharness_guard_bun_hollow_tests "$gbase" "$ghead" || failed=1
+  zhrn_guard_staged_secrets "$ROOT" || failed=1
+  zhrn_guard_bun_hollow_tests "$gbase" "$ghead" || failed=1
   if [ "$failed" -gt 0 ]; then
     echo ""
     echo "❌ Plan guards rejected this commit."
@@ -994,7 +994,7 @@ zharness_guard_staged_commit() {           # <dir-for-temp> [<merge-parent>...]
   echo "✅ Plan guards passed"
 }
 
-zharness_guard_staged_secrets() {          # <repo-root>
+zhrn_guard_staged_secrets() {          # <repo-root>
   # SECRETS: reject staged value-shaped secrets and secret-bearing filenames.
   # Reports file:line and the pattern name only; the matched value is never
   # printed. *.example/*.sample/*.template files are fixtures by convention:
@@ -1067,20 +1067,20 @@ USAGE
 function create_pre_commit_hook() {
   local hook_file="$HOOKS_DIR/pre-commit"
   local force="$1"
-  local new="$hook_file.tmp-zharness"
+  local new="$hook_file.tmp-zhrn"
 
   cat > "$new" << 'HOOK_EOF'
 #!/bin/bash
 # Pre-commit hook: validate changed skills + v0.15 fail-closed guards (R2/R3)
 
-export ZHARNESS_HOOK_SOURCE
+export ZHRN_HOOK_SOURCE
 ROOT="$(git rev-parse --show-toplevel)"
 export ROOT
-ZHARNESS_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
+ZHRN_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
 # The guard core is re-extracted on every run, but this wrapper is baked in at
 # install time. Compare it with its template so a wrapper edit cannot stay
 # inert in an old install (failures.md, 2026-09-16).
-if [ -f "$ZHARNESS_HOOK_SOURCE" ] && ! awk '/^function create_pre_commit_hook/{f=1} f&&/<< .HOOK_EOF.$/{on=1;next} on&&$0=="HOOK_EOF"{exit} on' "$ZHARNESS_HOOK_SOURCE" | cmp -s - "$0"; then
+if [ -f "$ZHRN_HOOK_SOURCE" ] && ! awk '/^function create_pre_commit_hook/{f=1} f&&/<< .HOOK_EOF.$/{on=1;next} on&&$0=="HOOK_EOF"{exit} on' "$ZHRN_HOOK_SOURCE" | cmp -s - "$0"; then
   echo "❌ installed pre-commit hook is stale against scripts/install-git-hooks.sh"
   echo "Re-install it: bash scripts/install-git-hooks.sh --force"
   exit 1
@@ -1088,7 +1088,7 @@ fi
 _zhtmp=$(mktemp -d)
 # Enforce from the staged installer bytes when the installer itself is part of
 # this commit; otherwise fall back to the worktree copy.
-GUARD_SRC="$ZHARNESS_HOOK_SOURCE"
+GUARD_SRC="$ZHRN_HOOK_SOURCE"
 if git diff --cached --name-only -- scripts/install-git-hooks.sh | grep -q . 2>/dev/null; then
   git show ":scripts/install-git-hooks.sh" > "$_zhtmp/src.sh" || {
     echo "❌ cannot resolve staged guard source"; exit 1;
@@ -1098,7 +1098,7 @@ fi
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$GUARD_SRC" > "$_zhtmp/guard.sh" || {
   echo "❌ guard core extraction failed from $GUARD_SRC"; exit 1;
 }
-grep -q '^zharness_guard_entries_of_file()' "$_zhtmp/guard.sh" || { echo "❌ guard core incomplete"; exit 1; }
+grep -q '^zhrn_guard_entries_of_file()' "$_zhtmp/guard.sh" || { echo "❌ guard core incomplete"; exit 1; }
 # shellcheck disable=SC1090
 source "$_zhtmp/guard.sh"
 
@@ -1106,17 +1106,17 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir" "$_zhtmp"' EXIT
 
 echo "🔍 Plan guards on staged plans..."
-revspec=$(zharness_guard_revspec staged) || exit 1
+revspec=$(zhrn_guard_revspec staged) || exit 1
 gbase=$(printf '%s' "$revspec" | cut -f1)
 ghead=$(printf '%s' "$revspec" | cut -f2)
-plans=$(zharness_guard_plan_paths "$gbase" "$ghead")
+plans=$(zhrn_guard_plan_paths "$gbase" "$ghead")
 [ -n "$plans" ] && printf 'staged plans:\n%s\n' "$plans"
 guard_failed=0
-if ! zharness_guard_at_most_one_active_plan "$ROOT" staged; then
+if ! zhrn_guard_at_most_one_active_plan "$ROOT" staged; then
   guard_failed=1
 fi
 # Worktree state is reported, not gated: only the index becomes the commit.
-if ! zharness_guard_at_most_one_active_plan "$ROOT" worktree >/dev/null 2>&1; then
+if ! zhrn_guard_at_most_one_active_plan "$ROOT" worktree >/dev/null 2>&1; then
   echo "ℹ️  note: more than one non-empty .monows/plans/active/*.md in the worktree (unstaged; not gating)."
 fi
 if [ -n "$plans" ] && ! zhuards_guard_plans "$plans" "$gbase" "$ghead" "$tmpdir"; then
@@ -1127,14 +1127,14 @@ if [ -n "$plans" ]; then
   while IFS= read -r f; do
     case "$f" in .monows/plans/completed/*) ;; *) continue ;; esac
     git show ":$f" > "$tmpdir/completed.md"
-    zharness_guard_completed_plan_phases_done "$f" "$tmpdir/completed.md" || guard_failed=1
+    zhrn_guard_completed_plan_phases_done "$f" "$tmpdir/completed.md" || guard_failed=1
   done <<< "$plans"
 fi
-if ! zharness_guard_staged_secrets "$ROOT"; then
+if ! zhrn_guard_staged_secrets "$ROOT"; then
   guard_failed=1
 fi
 # R7 for Bun tests runs on every commit, plan or no plan (Q18).
-if ! zharness_guard_bun_hollow_tests "$gbase" "$ghead"; then
+if ! zhrn_guard_bun_hollow_tests "$gbase" "$ghead"; then
   guard_failed=1
 fi
 
@@ -1206,13 +1206,14 @@ function install_hook_file() {             # <new> <hook-file> <force>
       echo "✅ $name hook up to date"
       return 0
     fi
-    if ! grep -q '^ZHARNESS_HOOK_SOURCE=' "$hook_file"; then
+    if ! grep -q '^ZHRN_HOOK_SOURCE=' "$hook_file" && # BRIDGE-zhrn-0.41: drop the next line
+      ! grep -q '^ZHARNESS_HOOK_SOURCE=' "$hook_file"; then # BRIDGE-zhrn-0.41: a hook from before the rename is ours
       rm -f "$new"
       echo "❌ a foreign $name hook exists at $hook_file"
       echo "Use --force to overwrite"
       return 1
     fi
-    echo "🔄 replacing stale zharness $name hook"
+    echo "🔄 replacing stale zhrn $name hook"
   fi
 
   mv "$new" "$hook_file" || return 1
@@ -1223,7 +1224,7 @@ function install_hook_file() {             # <new> <hook-file> <force>
 function create_pre_push_hook() {
   local hook_file="$HOOKS_DIR/pre-push"
   local force="$1"
-  local new="$hook_file.tmp-zharness"
+  local new="$hook_file.tmp-zhrn"
 
   cat > "$new" << 'HOOK_EOF'
 #!/bin/bash
@@ -1232,10 +1233,10 @@ function create_pre_push_hook() {
 # a time, so a later commit that breaks an earlier entry's proof passes every
 # local commit and fails only in CI. The range catches it before the push.
 
-export ZHARNESS_HOOK_SOURCE
+export ZHRN_HOOK_SOURCE
 ROOT="$(git rev-parse --show-toplevel)"
 export ROOT
-ZHARNESS_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
+ZHRN_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
 refs=$(cat)
 zero=0000000000000000000000000000000000000000
 head_sha=$(git rev-parse HEAD)
@@ -1243,11 +1244,11 @@ _zhtmp=$(mktemp -d)
 trap 'rm -rf "$_zhtmp"' EXIT
 # Enforce from the installer bytes being pushed, as CI does from its checkout.
 git show "$head_sha:scripts/install-git-hooks.sh" > "$_zhtmp/src.sh" 2>/dev/null ||
-  cp "$ZHARNESS_HOOK_SOURCE" "$_zhtmp/src.sh" || { echo "❌ cannot resolve guard source"; exit 1; }
+  cp "$ZHRN_HOOK_SOURCE" "$_zhtmp/src.sh" || { echo "❌ cannot resolve guard source"; exit 1; }
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$_zhtmp/src.sh" > "$_zhtmp/guard.sh" || {
   echo "❌ guard core extraction failed"; exit 1;
 }
-grep -q '^zharness_guard_revspec()' "$_zhtmp/guard.sh" || { echo "❌ guard core incomplete"; exit 1; }
+grep -q '^zhrn_guard_revspec()' "$_zhtmp/guard.sh" || { echo "❌ guard core incomplete"; exit 1; }
 # shellcheck disable=SC1090
 source "$_zhtmp/guard.sh"
 
@@ -1255,14 +1256,14 @@ failed=0
 while read -r local_ref local_sha remote_ref _ <&3; do
   [ -n "$local_sha" ] && [ "$local_sha" != "$zero" ] || continue
   case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
-  revspec=$(ZHARNESS_BASE_REF="${ZHARNESS_DEFAULT_BRANCH:-origin/master}" \
-    ZHARNESS_HEAD_SHA="$local_sha" zharness_guard_revspec pr) || { failed=1; continue; }
+  revspec=$(ZHRN_BASE_REF="${ZHRN_DEFAULT_BRANCH:-origin/master}" \
+    ZHRN_HEAD_SHA="$local_sha" zhrn_guard_revspec pr) || { failed=1; continue; }
   gbase=$(printf '%s' "$revspec" | cut -f1)
   ghead=$(printf '%s' "$revspec" | cut -f2)
   # R7 for Bun is a property of the range, not of a plan.
-  if declare -F zharness_guard_bun_hollow_tests >/dev/null &&
-    ! zharness_guard_bun_hollow_tests "$gbase" "$ghead"; then failed=1; fi
-  plans=$(zharness_guard_plan_paths "$gbase" "$ghead")
+  if declare -F zhrn_guard_bun_hollow_tests >/dev/null &&
+    ! zhrn_guard_bun_hollow_tests "$gbase" "$ghead"; then failed=1; fi
+  plans=$(zhrn_guard_plan_paths "$gbase" "$ghead")
   [ -n "$plans" ] || continue
   # Proofs execute in this worktree, so the range must end at what is checked out.
   if [ "$local_sha" != "$head_sha" ]; then
@@ -1280,7 +1281,7 @@ while read -r local_ref local_sha remote_ref _ <&3; do
   while IFS= read -r f; do
     case "$f" in .monows/plans/completed/*) ;; *) continue ;; esac
     git show "$ghead:$f" > "$_zhtmp/completed.md"
-    zharness_guard_completed_plan_phases_done "$f" "$_zhtmp/completed.md" || failed=1
+    zhrn_guard_completed_plan_phases_done "$f" "$_zhtmp/completed.md" || failed=1
   done <<< "$plans"
 done 3<<< "$refs"
 
@@ -1299,7 +1300,7 @@ HOOK_EOF
 function create_pre_merge_commit_hook() {
   local hook_file="$HOOKS_DIR/pre-merge-commit"
   local force="$1"
-  local new="$hook_file.tmp-zharness"
+  local new="$hook_file.tmp-zhrn"
 
   cat > "$new" << 'HOOK_EOF'
 #!/bin/bash
@@ -1315,15 +1316,15 @@ function create_pre_merge_commit_hook() {
 #     with `git merge --no-commit` and `git commit`, where MERGE_HEAD exists.
 # A fast-forward makes no commit and runs no hook.
 # Trust: the derived parents have the trust level of MERGE_HEAD. They reach
-# the guard core as arguments to zharness_guard_staged_commit, never through
+# the guard core as arguments to zhrn_guard_staged_commit, never through
 # the environment, so forging them needs a write under .git, as forging
 # MERGE_HEAD does; both only widen this local exemption. CI's hook-guard job,
 # which guards the PR range from the merge-base, stays the authority.
 
 ROOT="$(git rev-parse --show-toplevel)"
 export ROOT
-ZHARNESS_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
-export ZHARNESS_HOOK_SOURCE
+ZHRN_HOOK_SOURCE="$ROOT/scripts/install-git-hooks.sh"
+export ZHRN_HOOK_SOURCE
 parents=""
 set -f
 # shellcheck disable=SC2086 # split the action into words on purpose
@@ -1351,7 +1352,7 @@ _zhtmp=$(mktemp -d)
 trap 'rm -rf "$_zhtmp"' EXIT
 # Enforce from the staged installer bytes when the merge brings in an installer
 # change, as pre-commit does; otherwise from the worktree copy.
-GUARD_SRC="$ZHARNESS_HOOK_SOURCE"
+GUARD_SRC="$ZHRN_HOOK_SOURCE"
 if git diff --cached --name-only -- scripts/install-git-hooks.sh | grep -q . 2>/dev/null; then
   git show ":scripts/install-git-hooks.sh" > "$_zhtmp/src.sh" || { echo "❌ cannot resolve staged guard source"; exit 1; }
   GUARD_SRC="$_zhtmp/src.sh"
@@ -1359,8 +1360,8 @@ fi
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' "$GUARD_SRC" > "$_zhtmp/guard.sh" || {
   echo "❌ guard core extraction failed from $GUARD_SRC"; exit 1;
 }
-if ! grep -q '^zharness_guard_staged_commit()' "$_zhtmp/guard.sh"; then
-  echo "❌ pre-merge-commit: the guard core has no zharness_guard_staged_commit."
+if ! grep -q '^zhrn_guard_staged_commit()' "$_zhtmp/guard.sh"; then
+  echo "❌ pre-merge-commit: the guard core has no zhrn_guard_staged_commit."
   echo "Conclude this merge with git merge --no-commit and git commit."
   exit 1
 fi
@@ -1368,7 +1369,7 @@ fi
 source "$_zhtmp/guard.sh"
 mkdir "$_zhtmp/t"
 # shellcheck disable=SC2086 # one argument per parent
-zharness_guard_staged_commit "$_zhtmp/t" $parents || exit 1
+zhrn_guard_staged_commit "$_zhtmp/t" $parents || exit 1
 
 # Skills a merge brings in are validated as pre-commit validates them.
 failed=0

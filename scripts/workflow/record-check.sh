@@ -30,9 +30,9 @@ shift $((OPTIND - 1))
 failed=0
 rc=0
 out=""
-# Same resolver as zharness_run_proof in scripts/install-git-hooks.sh
+# Same resolver as zhrn_run_proof in scripts/install-git-hooks.sh
 # (ZGUARD-CORE): GNU timeout, else coreutils gtimeout, else unbounded.
-zharness_run_proof() {
+zhrn_run_proof() {
 	if command -v timeout >/dev/null 2>&1; then
 		timeout "$TIMEOUT" sh -c "$1" 2>&1
 	elif command -v gtimeout >/dev/null 2>&1; then
@@ -44,7 +44,7 @@ zharness_run_proof() {
 }
 for cmd in "$@"; do
 	printf '🧪 proof: %s\n' "$cmd"
-	out=$(zharness_run_proof "$cmd") && rc=0 || rc=$?
+	out=$(zhrn_run_proof "$cmd") && rc=0 || rc=$?
 	if [ "${rc:-0}" -ne 0 ]; then
 		failed=$((failed + 1))
 		printf '❌ FAIL (exit %s)\n' "$rc"

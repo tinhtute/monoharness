@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { GITIGNORE_MARKER, GITIGNORE_TARGET, originalFileNames, ORIGINAL_DIR, OWNERSHIP_FILE } from './paths'
+import { GITIGNORE_TARGET, originalFileNames, ORIGINAL_DIR, OWNERSHIP_FILE } from './paths'
+import { LEGACY_GITIGNORE_WANTS, statePath } from './legacy'
 
 export const ORIGIN_CREATED = 'created_by_installer'
 export const ORIGIN_PREEXISTING = 'preexisting'
@@ -21,7 +22,7 @@ function sha256(bytes: Uint8Array): string {
 
 function readOriginal(root: string, path: string): Uint8Array | undefined {
   for (const name of originalFileNames(path)) {
-    const candidate = join(root, ORIGINAL_DIR, name)
+    const candidate = statePath(root, `${ORIGINAL_DIR}/${name}`)
     if (existsSync(candidate)) return readFileSync(candidate)
   }
   return undefined
@@ -66,7 +67,7 @@ export class OwnershipLedger {
 
   static load(root: string): OwnershipLedger {
     try {
-      return OwnershipLedger.parse(decodeUtf8Fatal(OWNERSHIP_FILE, readFileSync(join(root, OWNERSHIP_FILE))))
+      return OwnershipLedger.parse(decodeUtf8Fatal(OWNERSHIP_FILE, readFileSync(statePath(root, OWNERSHIP_FILE))))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return OwnershipLedger.empty()
       throw error
@@ -74,7 +75,7 @@ export class OwnershipLedger {
   }
 
   static exists(root: string): boolean {
-    return existsSync(join(root, OWNERSHIP_FILE))
+    return existsSync(statePath(root, OWNERSHIP_FILE))
   }
 
   set(kind: string, name: string, origin: string): void {
@@ -162,7 +163,8 @@ export class OwnershipLedger {
     }
   }
 
-  seedLegacyGitignore(root: string, wants: readonly string[] = [GITIGNORE_MARKER, '/.zharness/']): void {
+  // Ledgerless installs predate the rename, so their ignore lines carry the legacy names.
+  seedLegacyGitignore(root: string, wants: readonly string[] = LEGACY_GITIGNORE_WANTS): void {
     const original = readOriginal(root, GITIGNORE_TARGET)
     const text = original === undefined ? '' : new TextDecoder().decode(original)
     for (const want of wants) {

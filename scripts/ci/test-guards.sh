@@ -12,15 +12,15 @@ unset $(git rev-parse --local-env-vars)
 GUARD=$(mktemp)
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' \
 	scripts/install-git-hooks.sh > "$GUARD"
-grep -q '^zharness_guard_entries_of_file()' "$GUARD" || {
+grep -q '^zhrn_guard_entries_of_file()' "$GUARD" || {
 	echo "FAIL - guard core extraction failed"; exit 1; }
-grep -q '^zharness_guard_at_most_one_active_plan()' "$GUARD" || {
+grep -q '^zhrn_guard_at_most_one_active_plan()' "$GUARD" || {
 	echo "FAIL - R5 one-plan guard missing from core"; exit 1; }
-grep -q '^zharness_guard_completed_plan_phases_done()' "$GUARD" || {
+grep -q '^zhrn_guard_completed_plan_phases_done()' "$GUARD" || {
 	echo "FAIL - PHASE-DONE guard missing from core"; exit 1; }
-grep -q '^zharness_guard_revspec()' "$GUARD" || {
+grep -q '^zhrn_guard_revspec()' "$GUARD" || {
 	echo "FAIL - revision selector missing from core"; exit 1; }
-grep -q '^zharness_guard_plan_paths()' "$GUARD" || {
+grep -q '^zhrn_guard_plan_paths()' "$GUARD" || {
 	echo "FAIL - plan path selector missing from core"; exit 1; }
 # shellcheck disable=SC1090
 source "$GUARD"
@@ -47,7 +47,7 @@ addgoal() { # <plan-file> — insert $GOAL after the frontmatter
 
 # S1 / R1: a verdict token quoted in a sub-bullet cannot shadow the
 # entry's own first-line verdict (the guard-v3 first-line rule).
-v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` (mode: gate)
+v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` (mode: gate)
   - quoted prior review: verdict: REQUEST_CHANGES
   - `test -d .`')
 [ "$v" = "APPROVED" ] &&
@@ -55,7 +55,7 @@ v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROV
 	bad "S1 expected APPROVED, got '$v'"
 
 # R1 converse: a genuine first-line REQUEST_CHANGES still wins.
-v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — review verdict: REQUEST_CHANGES
+v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — review verdict: REQUEST_CHANGES
   - quoted earlier: verdict: APPROVED
   - `false`')
 [ "$v" = "REQUEST_CHANGES" ] &&
@@ -63,19 +63,19 @@ v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — review verdict: REQU
 	bad "S1 converse expected REQUEST_CHANGES, got '$v'"
 
 # R1 grammar: both verdict token forms are recognized.
-v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict: `APPROVE_WITH_REQUESTS`')
+v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict: `APPROVE_WITH_REQUESTS`')
 [ "$v" = "APPROVE_WITH_REQUESTS" ] &&
 	ok "R1 colon form recognized" ||
 	bad "R1 colon form expected APPROVE_WITH_REQUESTS, got '$v'"
 
-v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` (no colon)')
+v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` (no colon)')
 [ "$v" = "APPROVED" ] &&
 	ok "R1 backtick form recognized" ||
 	bad "R1 backtick form expected APPROVED, got '$v'"
 
 # R1: no verdict token on the first line -> empty (entry ignored), even
 # when the body prose mentions one.
-v=$(zharness_anchored_verdict '- `2026-08-28T00:00:00Z` — narrative entry
+v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — narrative entry
   - sub-bullet mentions verdict: APPROVED')
 [ -z "$v" ] &&
 	ok "R1 verdictless first line yields no verdict despite body prose" ||
@@ -103,7 +103,7 @@ lane: high-risk
 
 - after validation
 EOF
-zharness_dump_entries "$tmp/plan.md" "$tmp/out"
+zhrn_dump_entries "$tmp/plan.md" "$tmp/out"
 count=$(ls "$tmp/out" | wc -l | tr -d '[:space:]')
 [ "$count" -eq 2 ] &&
 	ok "S2 undated entry split as its own entry (2 entries)" ||
@@ -145,7 +145,7 @@ lane: high-risk
   - judged_sha: 0123abcd
   - `echo sabotaged-proof && false`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-fail.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-fail.md" 2>/dev/null; then
 	bad "S3 fail-case must reject"
 else
 	ok "S3 fail-case (sabotaged proof) rejects"
@@ -168,7 +168,7 @@ lane: high-risk
   - judged_sha: 0123abcd
   - `test -d .`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-pass.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-pass.md" 2>/dev/null; then
 	ok "S3 pass-case accepts"
 else
 	bad "S3 pass-case must accept"
@@ -189,7 +189,7 @@ lane: high-risk
   - judge: `same-session`
   - `test -d .`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-judge.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-judge.md" 2>/dev/null; then
 	bad "S3 same-session on high-risk lane must reject"
 else
 	ok "S3 same-session judge on high-risk lane rejects"
@@ -209,7 +209,7 @@ lane: normal
   - proof_classes: output, unit, integration
   - `test -d .`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-full-ss.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-full-ss.md" 2>/dev/null; then
 	bad "H3 mode full + same-session must reject"
 else
 	ok "H3 mode full + same-session rejects"
@@ -229,7 +229,7 @@ lane: normal
   - proof_classes: output, unit, integration
   - `test -d .`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-gate-ss.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-gate-ss.md" 2>/dev/null; then
 	ok "H3 mode gate + same-session on normal lane accepts"
 else
 	bad "H3 mode gate + same-session must accept"
@@ -250,7 +250,7 @@ lane: normal
   - prior close quoted: mode: full
   - `test -d .`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-gate-quote-full.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-gate-quote-full.md" 2>/dev/null; then
 	ok "H3 quoted mode-full in a gate sub-bullet still accepts"
 else
 	bad "H3 quoted mode-full in body must not reject a gate entry"
@@ -275,7 +275,7 @@ lane: high-risk
   - judged_sha: 0123abcd
   - `echo undated-sabotage && false`
 EOF
-if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-undated-fail.md" 2>/dev/null; then
+if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-undated-fail.md" 2>/dev/null; then
 	bad "S2 undated APPROVED entry must be re-executed (fail-case must reject)"
 else
 	ok "S2 undated APPROVED entry is now guarded (fail-case rejects)"
@@ -292,10 +292,10 @@ for lane in tiny normal high-risk; do
 	row=$(printf '%s\n' "$matrix" | awk -F'|' -v l="\`$lane\`" '{g=$2; gsub(/ /,"",g)} g==l')
 	doc=$(printf '%s\n' "$row" | awk -F'|' '{print $3}' | tr -d '`,' | xargs)
 	judge=$(printf '%s\n' "$row" | awk -F'|' '{print $6}' | tr -d '`' | xargs)
-	[ "$doc" = "$(zharness_lane_required_proof "$lane")" ] &&
+	[ "$doc" = "$(zhrn_lane_required_proof "$lane")" ] &&
 		ok "LANE $lane required proof matches guard ($doc)" ||
-		bad "LANE $lane doc proof '$doc' != guard '$(zharness_lane_required_proof "$lane")'"
-	req=$(zharness_lane_required_proof "$lane" | sed 's/ /, /g')
+		bad "LANE $lane doc proof '$doc' != guard '$(zhrn_lane_required_proof "$lane")'"
+	req=$(zhrn_lane_required_proof "$lane" | sed 's/ /, /g')
 	for kind in pos miss ss; do
 		classes="$req"; j=independent
 		[ "$kind" = miss ] && classes=$(printf '%s' "$req" | sed -E 's/(, )?[a-z]+$//')
@@ -303,17 +303,17 @@ for lane in tiny normal high-risk; do
 		printf -- '---\nlane: %s\n---\n\n## Validation\n\n- `2026-08-27T00:00:00Z` — older entry, already on record\n  - `test -d .`\n\n- `2026-09-03T00:00:00Z` — phase `main` — verdict: APPROVED — mode: gate\n  - `test -d .`\n  - proof_classes: %s\n  - judge: %s\n  - judge_model: fable\n  - judged_sha: 0123abcd\n' \
 			"$lane" "$classes" "$j" > "$tmp/lane-$kind.md"
 	done
-	zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-pos.md" >/dev/null 2>&1 &&
+	zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-pos.md" >/dev/null 2>&1 &&
 		ok "LANE $lane positive case accepts" || bad "LANE $lane positive case must accept"
-	if err=$(zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-miss.md" 2>&1 >/dev/null); then
+	if err=$(zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-miss.md" 2>&1 >/dev/null); then
 		bad "LANE $lane missing-proof case must reject"
 	else
-		want=$(zharness_lane_required_proof "$lane" | awk '{print $NF}')
+		want=$(zhrn_lane_required_proof "$lane" | awk '{print $NF}')
 		printf '%s' "$err" | grep -q "missing from proof_classes: $want" &&
 			ok "LANE $lane missing proof rejects naming '$want'" ||
 			bad "LANE $lane rejection does not name '$want': $err"
 	fi
-	if zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-ss.md" >/dev/null 2>&1; then
+	if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-ss.md" >/dev/null 2>&1; then
 		got="same-session allowed"
 	else
 		got=independent
@@ -331,11 +331,11 @@ mk_final() {
 mk_final normal gate "$tmp/path-normal.md"
 mk_final high-risk full "$tmp/path-hr.md"
 mk_final normal full "$tmp/path-explicit.md"
-zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-normal.md" >/dev/null 2>&1 &&
+zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-normal.md" >/dev/null 2>&1 &&
 	ok "PATH normal single-phase final gate (same-session) accepts" || bad "PATH normal final gate must accept"
-zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-hr.md" >/dev/null 2>&1 &&
+zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-hr.md" >/dev/null 2>&1 &&
 	bad "PATH high-risk final full must require independent judge" || ok "PATH high-risk final full requires independent judge"
-zharness_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-explicit.md" >/dev/null 2>&1 &&
+zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-explicit.md" >/dev/null 2>&1 &&
 	bad "PATH explicit full must require independent judge" || ok "PATH explicit full requires independent judge"
 
 # S4 portability: the pre-commit hook's shebang is `#!/bin/bash`, which on
@@ -400,7 +400,7 @@ EOF
 	legacy_run() {                            # <new-file>; echoes the guard exit code
 		"$LEGACY_BASH" -c '
 			source "$1" || exit 90
-			zharness_guard_entries_of_file p.md "$2" "$3" >/dev/null 2>&1
+			zhrn_guard_entries_of_file p.md "$2" "$3" >/dev/null 2>&1
 		' _ "$GUARD" "$tmp/legacy-old.md" "$1"
 		echo $?
 	}
@@ -449,7 +449,7 @@ lane: normal
   - proof_classes: output, unit, integration
   - `test -d .`
 EOF
-s5out=$(zharness_guard_entries_of_file p.md "$tmp/tail-old.md" "$tmp/tail-new.md" 2>&1)
+s5out=$(zhrn_guard_entries_of_file p.md "$tmp/tail-old.md" "$tmp/tail-new.md" 2>&1)
 s5rc=$?
 [ "$s5rc" -eq 0 ] &&
 	ok "S5 appending to a trailing Validation section is accepted" ||
@@ -465,25 +465,25 @@ fi
 # do not count. No `local -A`.
 r5=$(mktemp -d)
 mkdir -p "$r5/.monows/plans/active"
-if zharness_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
 	ok "R5 zero active plans accepted"
 else
 	bad "R5 zero must accept"
 fi
 printf 'one\n' > "$r5/.monows/plans/active/one.md"
-if zharness_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
 	ok "R5 one active plan accepted"
 else
 	bad "R5 one must accept"
 fi
 printf 'two\n' > "$r5/.monows/plans/active/two.md"
-if zharness_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
 	bad "R5 two active plans must reject"
 else
 	ok "R5 two active plans rejected"
 fi
 : > "$r5/.monows/plans/active/two.md"
-if zharness_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
 	ok "R5 empty second file does not count"
 else
 	bad "R5 empty second file must not reject"
@@ -532,10 +532,10 @@ cat >> "$s6/.monows/plans/completed/p.md" <<'EOF'
   - `false`
 EOF
 git -C "$s6" add -A >/dev/null
-s6rev=$( cd "$s6" && zharness_guard_revspec staged )
+s6rev=$( cd "$s6" && zhrn_guard_revspec staged )
 s6base=$(printf '%s' "$s6rev" | cut -f1)
 s6head=$(printf '%s' "$s6rev" | cut -f2)
-s6paths=$( cd "$s6" && zharness_guard_plan_paths "$s6base" "$s6head" )
+s6paths=$( cd "$s6" && zhrn_guard_plan_paths "$s6base" "$s6head" )
 [ "$s6paths" = ".monows/plans/completed/p.md" ] &&
 	ok "S6 selector sees a plan renamed into completed/" ||
 	bad "S6 selector returned '$s6paths', want .monows/plans/completed/p.md"
@@ -569,8 +569,8 @@ cat >> "$s6b/.monows/plans/active/p.md" <<'EOF'
   - `false`
 EOF
 git -C "$s6b" add -A >/dev/null
-s6brev=$( cd "$s6b" && zharness_guard_revspec staged )
-s6bpaths=$( cd "$s6b" && zharness_guard_plan_paths "$(printf '%s' "$s6brev" | cut -f1)" "$(printf '%s' "$s6brev" | cut -f2)" )
+s6brev=$( cd "$s6b" && zhrn_guard_revspec staged )
+s6bpaths=$( cd "$s6b" && zhrn_guard_plan_paths "$(printf '%s' "$s6brev" | cut -f1)" "$(printf '%s' "$s6brev" | cut -f2)" )
 s6btmp=$(mktemp -d)
 s6bout=$( cd "$s6b" && zhuards_guard_plans "$s6bpaths" "$(printf '%s' "$s6brev" | cut -f1)" "$(printf '%s' "$s6brev" | cut -f2)" "$s6btmp" 2>&1 )
 s6brc=$?
@@ -599,8 +599,8 @@ cat >> "$s6c/.monows/plans/active/p.md" <<'EOF'
   - `false`
 EOF
 git -C "$s6c" add -A >/dev/null
-s6crev=$( cd "$s6c" && zharness_guard_revspec staged )
-s6cpaths=$( cd "$s6c" && zharness_guard_plan_paths "$(printf '%s' "$s6crev" | cut -f1)" "$(printf '%s' "$s6crev" | cut -f2)" )
+s6crev=$( cd "$s6c" && zhrn_guard_revspec staged )
+s6cpaths=$( cd "$s6c" && zhrn_guard_plan_paths "$(printf '%s' "$s6crev" | cut -f1)" "$(printf '%s' "$s6crev" | cut -f2)" )
 s6ctmp=$(mktemp -d)
 s6cout=$( cd "$s6c" && zhuards_guard_plans "$s6cpaths" "$(printf '%s' "$s6crev" | cut -f1)" "$(printf '%s' "$s6crev" | cut -f2)" "$s6ctmp" 2>&1 )
 s6crc=$?
@@ -633,12 +633,12 @@ printf 'unrelated\n' > "$s7/other.txt"
 git -C "$s7" add -A >/dev/null && git -C "$s7" commit -qm "unrelated follow-up"
 s7head=$(git -C "$s7" rev-parse HEAD)
 
-s7prev=$( cd "$s7" && zharness_guard_plan_paths "$s7head~1" "$s7head" )
+s7prev=$( cd "$s7" && zhrn_guard_plan_paths "$s7head~1" "$s7head" )
 [ -z "$s7prev" ] &&
 	ok "S7 the single-commit window is blind to the earlier commit's plan" ||
 	bad "S7 fixture is not exercising the gap: HEAD~1 window saw '$s7prev'"
 
-s7paths=$( cd "$s7" && zharness_guard_plan_paths "$s7base" "$s7head" )
+s7paths=$( cd "$s7" && zhrn_guard_plan_paths "$s7base" "$s7head" )
 [ "$s7paths" = ".monows/plans/active/p.md" ] &&
 	ok "S7 the range selector sees the plan across both commits" ||
 	bad "S7 range selector returned '$s7paths'"
@@ -651,21 +651,21 @@ s7rc=$?
 	bad "S7 range guard must reject, exited $s7rc"
 
 # revspec resolves that same range from the push event's before-SHA.
-s7rev=$( cd "$s7" && ZHARNESS_BEFORE_SHA="$s7base" ZHARNESS_HEAD_SHA="$s7head" \
-	zharness_guard_revspec push )
+s7rev=$( cd "$s7" && ZHRN_BEFORE_SHA="$s7base" ZHRN_HEAD_SHA="$s7head" \
+	zhrn_guard_revspec push )
 [ "$s7rev" = "$(printf '%s\t%s' "$s7base" "$s7head")" ] &&
 	ok "revspec push resolves the event's before-SHA as the base" ||
 	bad "revspec push returned '$s7rev'"
 
 # Fail closed: no before-SHA, no default branch to fall back to.
-s7fc=$( cd "$s7" && ZHARNESS_BEFORE_SHA="" ZHARNESS_HEAD_SHA="$s7head" \
-	ZHARNESS_DEFAULT_BRANCH=origin/does-not-exist zharness_guard_revspec push 2>&1 )
+s7fc=$( cd "$s7" && ZHRN_BEFORE_SHA="" ZHRN_HEAD_SHA="$s7head" \
+	ZHRN_DEFAULT_BRANCH=origin/does-not-exist zhrn_guard_revspec push 2>&1 )
 s7fcrc=$?
 [ "$s7fcrc" -ne 0 ] && printf '%s' "$s7fc" | grep -q "FAILED CLOSED" &&
 	ok "revspec with no resolvable base fails closed instead of guessing" ||
 	bad "revspec must fail closed, exited $s7fcrc (out: $s7fc)"
 
-if ( cd "$s7" && zharness_guard_revspec bogus ) >/dev/null 2>&1; then
+if ( cd "$s7" && zhrn_guard_revspec bogus ) >/dev/null 2>&1; then
 	bad "revspec must reject an unknown event"
 else
 	ok "revspec rejects an unknown event"
@@ -685,7 +685,7 @@ chmod u+w "$hg/scripts/install-git-hooks.sh"
 printf 'seed\n' > "$hg/seed.txt"
 git -C "$hg" add -A >/dev/null && git -C "$hg" commit -qm base
 hgbase=$(git -C "$hg" rev-parse HEAD)
-awk '{print} /^zharness_run_proof\(\) \{/{print "  return 0"}' scripts/install-git-hooks.sh \
+awk '{print} /^zhrn_run_proof\(\) \{/{print "  return 0"}' scripts/install-git-hooks.sh \
 	> "$hg/scripts/install-git-hooks.sh"
 gplan "$hg/.monows/plans/active/p.md" 'MARKER-HG; false'
 git -C "$hg" add -A >/dev/null && git -C "$hg" commit -qm "neuter R2 + failing proof"
@@ -698,10 +698,10 @@ awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' \
 	zhuards_guard_plans .monows/plans/active/p.md "$hgbase" "$hghead" "$hgtmp" ) >/dev/null 2>&1 &&
 	ok "HG fixture: the neutered head guard accepts the failing proof" ||
 	bad "HG fixture is not exercising the gap: the head guard rejected"
-( cd "$hg" && ZHARNESS_BEFORE_SHA="$hgbase" ZHARNESS_HEAD_SHA="$hghead" bash "$HG" push ) >/dev/null 2>&1 &&
+( cd "$hg" && ZHRN_BEFORE_SHA="$hgbase" ZHRN_HEAD_SHA="$hghead" bash "$HG" push ) >/dev/null 2>&1 &&
 	bad "HG push: a commit that neuters its own guard must be rejected" ||
 	ok "HG push: the base-pinned guard rejects the neutered commit"
-( cd "$hg" && ZHARNESS_BASE_REF="$hgbase" ZHARNESS_HEAD_SHA="$hghead" bash "$HG" pr ) >/dev/null 2>&1 &&
+( cd "$hg" && ZHRN_BASE_REF="$hgbase" ZHRN_HEAD_SHA="$hghead" bash "$HG" pr ) >/dev/null 2>&1 &&
 	bad "HG pr: a commit that neuters its own guard must be rejected" ||
 	ok "HG pr: the base-pinned guard rejects the neutered commit"
 
@@ -711,13 +711,47 @@ git -C "$hg" reset -q --hard "$hgbase"
 printf '# honest edit\n' >> "$hg/scripts/install-git-hooks.sh"
 gplan "$hg/.monows/plans/active/p.md" MARKER-HG-OK
 git -C "$hg" add -A >/dev/null && git -C "$hg" commit -qm "honest edit"
-hgout=$( cd "$hg" && ZHARNESS_BEFORE_SHA="$hgbase" ZHARNESS_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 )
+hgout=$( cd "$hg" && ZHRN_BEFORE_SHA="$hgbase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 )
 hgrc=$?
 [ "$hgrc" -eq 0 ] && printf '%s' "$hgout" | grep -q '== base guard' &&
 	printf '%s' "$hgout" | grep -q '== head guard' &&
 	ok "HG an honest installer edit passes both base and head guards" ||
 	bad "HG honest edit expected rc 0 with both guards, got $hgrc (out: $hgout)"
 rm -rf "$hg" "$hgtmp"
+
+# BRIDGE-zhrn-0.41 BEGIN
+# HG bridge (one release): a base core from before the rename
+# defines the old function prefix and reads the old env names; CI passes only
+# ZHRN_*. The head guard aliases it and maps the env, so it still guards.
+hgo=$(mktemp -d)
+gfix "$hgo"
+mkdir -p "$hgo/scripts"
+sed 's/zhrn_/zharness_/g; s/ZHRN_/ZHARNESS_/g' scripts/install-git-hooks.sh > "$hgo/scripts/install-git-hooks.sh" # BRIDGE-zhrn-0.41
+grep -q '^zharness_guard_revspec()' "$hgo/scripts/install-git-hooks.sh" && # BRIDGE-zhrn-0.41
+	! grep -q '^zhrn_guard_revspec()' "$hgo/scripts/install-git-hooks.sh" &&
+	ok "HG bridge fixture: the base core carries only the old prefix" ||
+	bad "HG bridge fixture: the base core is not old-prefix"
+printf 'seed\n' > "$hgo/seed.txt"
+git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm base
+hgobase=$(git -C "$hgo" rev-parse HEAD)
+cp scripts/install-git-hooks.sh "$hgo/scripts/install-git-hooks.sh"
+chmod u+w "$hgo/scripts/install-git-hooks.sh"
+gplan "$hgo/.monows/plans/active/p.md" MARKER-HGO-OK
+git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm "rename the core"
+hgoout=$( cd "$hgo" && ZHRN_BEFORE_SHA="$hgobase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 )
+hgorc=$?
+[ "$hgorc" -eq 0 ] && printf '%s' "$hgoout" | grep -q "^guarding range $hgobase\.\." &&
+	printf '%s' "$hgoout" | grep -q '== base guard' && printf '%s' "$hgoout" | grep -q '== head guard' &&
+	ok "HG bridge: an old-prefix base core guards the ZHRN_* range and passes" ||
+	bad "HG bridge: old-prefix base expected rc 0 over $hgobase.., got $hgorc (out: $hgoout)"
+git -C "$hgo" reset -q --hard "$hgobase"
+gplan "$hgo/.monows/plans/active/p.md" 'MARKER-HGO; false'
+git -C "$hgo" add -A >/dev/null && git -C "$hgo" commit -qm "failing proof"
+( cd "$hgo" && ZHRN_BEFORE_SHA="$hgobase" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push ) >/dev/null 2>&1 &&
+	bad "HG bridge: an old-prefix base core must still reject a failing proof" ||
+	ok "HG bridge: an old-prefix base core still rejects a failing proof"
+rm -rf "$hgo"
+# BRIDGE-zhrn-0.41 END
 
 # S8: the index is what becomes the commit, so the one-active-plan gate reads
 # staged blobs. An unstaged second plan is worktree noise, not a claim.
@@ -727,25 +761,25 @@ mkdir -p "$s8/.monows/plans/active"
 printf 'one\n' > "$s8/.monows/plans/active/one.md"
 git -C "$s8" add -A >/dev/null && git -C "$s8" commit -qm one
 printf 'two\n' > "$s8/.monows/plans/active/two.md"
-if zharness_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
 	ok "S8 an unstaged second plan does not gate the commit"
 else
 	bad "S8 staged mode must ignore an unstaged worktree file"
 fi
-if zharness_guard_at_most_one_active_plan "$s8" 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$s8" 2>/dev/null; then
 	bad "S8 worktree mode must still see the second file (advisory)"
 else
 	ok "S8 worktree mode still reports the second file"
 fi
 git -C "$s8" add -A >/dev/null
-if zharness_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
 	bad "S8 two staged plans must reject"
 else
 	ok "S8 two staged plans rejected"
 fi
 : > "$s8/.monows/plans/active/two.md"
 git -C "$s8" add -A >/dev/null
-if zharness_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
+if zhrn_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
 	ok "S8 an empty staged second file does not count"
 else
 	bad "S8 empty staged second file must not reject"
@@ -770,7 +804,7 @@ cat > "$pd/all-done.md" <<'EOF'
 
 - lifecycle_status: completed
 EOF
-if zharness_guard_completed_plan_phases_done p.md "$pd/all-done.md" 2>/dev/null; then
+if zhrn_guard_completed_plan_phases_done p.md "$pd/all-done.md" 2>/dev/null; then
 	ok "PHASE-DONE all phases done + completed accepts"
 else
 	bad "PHASE-DONE all phases done + completed must accept"
@@ -791,7 +825,7 @@ cat > "$pd/mixed.md" <<'EOF'
 
 - lifecycle_status: completed
 EOF
-pd_out=$(zharness_guard_completed_plan_phases_done p.md "$pd/mixed.md" 2>&1)
+pd_out=$(zhrn_guard_completed_plan_phases_done p.md "$pd/mixed.md" 2>&1)
 pd_rc=$?
 if [ "$pd_rc" -ne 0 ]; then
 	ok "PHASE-DONE mixed statuses under completed rejects"
@@ -813,7 +847,7 @@ cat > "$pd/in-progress.md" <<'EOF'
 
 - lifecycle_status: in-progress
 EOF
-if zharness_guard_completed_plan_phases_done p.md "$pd/in-progress.md" 2>/dev/null; then
+if zhrn_guard_completed_plan_phases_done p.md "$pd/in-progress.md" 2>/dev/null; then
 	ok "PHASE-DONE non-completed lifecycle is a no-op regardless of phase status"
 else
 	bad "PHASE-DONE non-completed lifecycle must not reject"
@@ -857,8 +891,14 @@ hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_w
 	bad "R16 re-install over a current hook failed"
 sed -i.bak 's/zhuards_guard_plans "$plans" "$gbase" "$ghead" "$tmpdir"/zhuards_guard_plans "$plans" staged "$tmpdir"/' "$hk/.git/hooks/pre-commit"
 hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_want" ] &&
-	ok "R16 stale zharness hook is replaced without --force" ||
-	bad "R16 stale zharness hook was kept"
+	ok "R16 stale zhrn hook is replaced without --force" ||
+	bad "R16 stale zhrn hook was kept"
+# BRIDGE-zhrn-0.41 BEGIN
+sed -i.bak 's/^ZHRN_HOOK_SOURCE=/ZHARNESS_HOOK_SOURCE=/' "$hk/.git/hooks/pre-commit" # BRIDGE-zhrn-0.41
+hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_want" ] &&
+	ok "R16 a hook from before the rename is replaced without --force" ||
+	bad "R16 a hook from before the rename was kept"
+# BRIDGE-zhrn-0.41 END
 printf '#!/bin/sh\necho foreign\n' > "$hk/.git/hooks/pre-commit"
 if hk_install; then
 	bad "R16 foreign hook must make the installer exit non-zero"
@@ -964,13 +1004,13 @@ EOF
 	git add -A && git commit -qm after
 )
 : > "$ftmp/hashes"
-zharness_guard_historical_floor_hashes "$ftmp/repo" .monows/plans/active/p.md "$ftmp/hashes" "$(cat "$ftmp/floor")"
+zhrn_guard_historical_floor_hashes "$ftmp/repo" .monows/plans/active/p.md "$ftmp/hashes" "$(cat "$ftmp/floor")"
 [ "$(wc -l < "$ftmp/hashes" | tr -d " ")" = 1 ] &&
 	ok "FLOOR emits the floor commit's entry hashes" ||
 	bad "FLOOR expected 1 hash, got $(wc -l < "$ftmp/hashes")"
 
 : > "$ftmp/hashes2"
-zharness_guard_historical_floor_hashes "$ftmp/repo" .monows/plans/active/p.md "$ftmp/hashes2" deadbeef
+zhrn_guard_historical_floor_hashes "$ftmp/repo" .monows/plans/active/p.md "$ftmp/hashes2" deadbeef
 [ ! -s "$ftmp/hashes2" ] &&
 	ok "FLOOR unresolvable floor appends nothing" ||
 	bad "FLOOR unresolvable floor appended $(wc -l < "$ftmp/hashes2") hash(es)"
@@ -1000,7 +1040,7 @@ printf 'Pass the token in a header.\n' > "$stmp/doc.md"
 cred="u:pw"
 printf 'DB=postgres://%s@localhost/db\n' "$cred" > "$stmp/.env.example"
 git -C "$stmp" add app.cfg doc.md .env.example
-out=$(zharness_guard_staged_secrets "$stmp" 2>&1); rc=$?
+out=$(zhrn_guard_staged_secrets "$stmp" 2>&1); rc=$?
 [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'app.cfg:1' &&
 	ok "SECRETS staged AWS key rejected by file:line" ||
 	bad "SECRETS expected rejection naming app.cfg:1, got rc=$rc: $out"
@@ -1011,12 +1051,12 @@ printf '%s' "$out" | grep -qE 'doc\.md|\.env\.example' &&
 	bad "SECRETS false positive on doc prose or an .example file" ||
 	ok "SECRETS prose mentioning token and .example files pass"
 git -C "$stmp" rm -q --cached app.cfg
-zharness_guard_staged_secrets "$stmp" >/dev/null 2>&1 &&
+zhrn_guard_staged_secrets "$stmp" >/dev/null 2>&1 &&
 	ok "SECRETS clean index accepted" ||
 	bad "SECRETS clean index rejected"
 printf 'X=1\n' > "$stmp/.env"
 git -C "$stmp" add .env
-zharness_guard_staged_secrets "$stmp" 2>&1 | grep -q '\.env' &&
+zhrn_guard_staged_secrets "$stmp" 2>&1 | grep -q '\.env' &&
 	ok "SECRETS staged .env filename rejected" ||
 	bad "SECRETS staged .env not rejected"
 git -C "$stmp" rm -q --cached .env
@@ -1024,7 +1064,7 @@ printf '++x\n+++ %s\n' "$key" > "$stmp/plus.txt"
 printf 'k=%s\n' "$key" > "$stmp/é.txt"
 printf 'bin\000k=%s\n' "$key" > "$stmp/blob.bin"
 git -C "$stmp" add plus.txt é.txt blob.bin
-out=$(zharness_guard_staged_secrets "$stmp" 2>&1)
+out=$(zhrn_guard_staged_secrets "$stmp" 2>&1)
 printf '%s' "$out" | grep -q 'plus.txt:2' &&
 	ok "SECRETS added line starting ++ scanned with correct line number" ||
 	bad "SECRETS ++ line missed or misnumbered: $out"
@@ -1037,19 +1077,19 @@ printf '%s' "$out" | grep -q 'blob.bin:1' &&
 git -C "$stmp" rm -q --cached plus.txt é.txt blob.bin
 printf 'k=%s\n' "$key" > "$stmp/cfg.example"
 git -C "$stmp" add cfg.example
-zharness_guard_staged_secrets "$stmp" 2>&1 | grep -q 'cfg.example:1' &&
+zhrn_guard_staged_secrets "$stmp" 2>&1 | grep -q 'cfg.example:1' &&
 	ok "SECRETS .example still rejects an AWS key" ||
 	bad "SECRETS .example exemption let an AWS key through"
 git -C "$stmp" rm -q --cached cfg.example
 printf 'k=%s\n' "$key" > "$stmp/err.cfg"
 git -C "$stmp" add err.cfg
 git -C "$stmp" config diff.algorithm nosuch
-zharness_guard_staged_secrets "$stmp" >/dev/null 2>&1 &&
+zhrn_guard_staged_secrets "$stmp" >/dev/null 2>&1 &&
 	bad "SECRETS invalid diff.algorithm made the guard fail open" ||
 	ok "SECRETS git error (invalid diff.algorithm) fails closed"
 git -C "$stmp" config --unset diff.algorithm
 git -C "$stmp" config diff.orderFile "$stmp/nosuch-order"
-zharness_guard_staged_secrets "$stmp" >/dev/null 2>&1 &&
+zhrn_guard_staged_secrets "$stmp" >/dev/null 2>&1 &&
 	bad "SECRETS missing diff.orderFile made the guard fail open" ||
 	ok "SECRETS git error (missing diff.orderFile) fails closed"
 git -C "$stmp" config --unset diff.orderFile
@@ -1062,7 +1102,7 @@ git -C "$stmp" add ctx.txt
 printf '*.txt diff=hide\n' > "$stmp/.git/info/attributes"
 git -C "$stmp" config diff.interHunkContext 10
 git -C "$stmp" config diff.hide.textconv 'sed s/AKIA/XXXX/'
-zharness_guard_staged_secrets "$stmp" 2>&1 | grep -q 'ctx.txt:7' &&
+zhrn_guard_staged_secrets "$stmp" 2>&1 | grep -q 'ctx.txt:7' &&
 	ok "SECRETS ignores textconv and interHunkContext; line number exact" ||
 	bad "SECRETS textconv/interHunkContext hid or misnumbered the key"
 git -C "$stmp" reset -q ctx.txt; rm -f "$stmp/.git/info/attributes"
@@ -1071,13 +1111,13 @@ git -C "$stmp" add link
 git -C "$stmp" -c user.name=t -c user.email=t@t commit -qm link
 rm "$stmp/link"; printf 'k=%s\n' "$key" > "$stmp/link"
 git -C "$stmp" add link
-zharness_guard_staged_secrets "$stmp" 2>&1 | grep -q 'link:1' &&
+zhrn_guard_staged_secrets "$stmp" 2>&1 | grep -q 'link:1' &&
 	ok "SECRETS symlink replaced by a file (type change) scanned" ||
 	bad "SECRETS type change bypassed the scan"
 git -C "$stmp" reset -q link
 printf 'k=%s\n' "$key" > "$stmp/:(literal)magic.cfg"
 git -C "$stmp" add -- ":(literal):(literal)magic.cfg"
-zharness_guard_staged_secrets "$stmp" 2>&1 | grep -q 'magic.cfg:1' &&
+zhrn_guard_staged_secrets "$stmp" 2>&1 | grep -q 'magic.cfg:1' &&
 	ok "SECRETS filename with pathspec magic scanned literally" ||
 	bad "SECRETS pathspec-magic filename bypassed the scan"
 printf 'a\n' > "$stmp/old.txt"
@@ -1086,7 +1126,7 @@ git -C "$stmp" -c user.name=t -c user.email=t@t commit -qm base
 git -C "$stmp" mv old.txt new.txt
 printf 'k=%s\n' "$key" >> "$stmp/new.txt"
 git -C "$stmp" add new.txt
-zharness_guard_staged_secrets "$stmp" 2>&1 | grep -q 'new.txt:2' &&
+zhrn_guard_staged_secrets "$stmp" 2>&1 | grep -q 'new.txt:2' &&
 	ok "SECRETS renamed file scanned at its new path" ||
 	bad "SECRETS renamed file missed"
 rm -rf "$stmp"
@@ -1116,26 +1156,26 @@ rm -rf "$st"
 # lane to high-risk, so R3/R4 judge it as high-risk (check-risk.md).
 lr=$(mktemp -d)
 printf '# x\n\n## Unattended Shipping\n\n- Always-review paths: tools/hooks/**, scripts/ci/**\n' > "$lr/AGENTS.md"
-l=$(printf '%s\n' docs/a.md .github/workflows/ci.yml | zharness_effective_lane normal "$lr/AGENTS.md")
+l=$(printf '%s\n' docs/a.md .github/workflows/ci.yml | zhrn_effective_lane normal "$lr/AGENTS.md")
 [ "$l" = "high-risk" ] && ok "R6 CI workflow raises normal to high-risk" ||
 	bad "R6 CI workflow expected high-risk, got '$l'"
-l=$(printf '%s\n' scripts/ci/test-guards.sh | zharness_effective_lane tiny "$lr/AGENTS.md")
+l=$(printf '%s\n' scripts/ci/test-guards.sh | zhrn_effective_lane tiny "$lr/AGENTS.md")
 [ "$l" = "high-risk" ] && ok "R6 AGENTS.md always-review glob raises tiny" ||
 	bad "R6 AGENTS.md glob expected high-risk, got '$l'"
-l=$(printf '%s\n' cli/Cargo.lock | zharness_effective_lane normal "$lr/none.md")
+l=$(printf '%s\n' cli/Cargo.lock | zhrn_effective_lane normal "$lr/none.md")
 [ "$l" = "high-risk" ] && ok "R6 lockfile raises without AGENTS.md" ||
 	bad "R6 lockfile expected high-risk, got '$l'"
-l=$(printf '%s\n' docs/a.md skills/x/SKILL.md | zharness_effective_lane normal "$lr/AGENTS.md")
+l=$(printf '%s\n' docs/a.md skills/x/SKILL.md | zhrn_effective_lane normal "$lr/AGENTS.md")
 [ "$l" = "normal" ] && ok "R6 docs-only diff keeps declared lane" ||
 	bad "R6 docs-only expected normal, got '$l'"
-l=$(printf '' | zharness_effective_lane "" "$lr/AGENTS.md")
+l=$(printf '' | zhrn_effective_lane "" "$lr/AGENTS.md")
 [ -z "$l" ] && ok "R6 no lane stays no lane" ||
 	bad "R6 no lane expected empty, got '$l'"
 printf -- '- Always-review paths: a/**\n- Always-review paths: b/**\n' > "$lr/two.md"
-l=$(printf '%s\n' b/x | zharness_effective_lane normal "$lr/two.md")
+l=$(printf '%s\n' b/x | zhrn_effective_lane normal "$lr/two.md")
 [ "$l" = "high-risk" ] && ok "R6 a second Always-review paths line counts" ||
 	bad "R6 second policy line expected high-risk, got '$l'"
-l=$(printf '%s\n' db/schema.sql | zharness_effective_lane normal "$lr/none.md")
+l=$(printf '%s\n' db/schema.sql | zhrn_effective_lane normal "$lr/none.md")
 [ "$l" = "high-risk" ] && ok "R6 schema file raises" || bad "R6 schema expected high-risk, got '$l'"
 rm -rf "$lr"
 
@@ -1150,7 +1190,7 @@ r6case() {                                  # <extra-path> -> guard rc
 			mkdir -p .monows/plans/active docs && cp "$tmp/r6-old.md" .monows/plans/active/p.md &&
 			printf '# x\n' > AGENTS.md && git add -A && git commit -qm base &&
 			cp "$tmp/r6-new.md" .monows/plans/active/p.md && mkdir -p "$(dirname "$1")" && printf 'y\n' >> "$1" && git add -A &&
-			mkdir g && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
+			mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
 	) >/dev/null 2>&1
 	rc=$?
 	rm -rf "$d"
@@ -1175,7 +1215,7 @@ r6branch() {                                # <default-branch> -> guard rc
 			git add -A && git commit -qm base && git checkout -qb feat &&
 			printf 'y\n' > .github/ci.yml && git add -A && git commit -qm ci &&
 			cp "$tmp/r6-new.md" .monows/plans/active/p.md && printf 'y\n' > docs/a.md && git add -A &&
-			mkdir g && ZHARNESS_DEFAULT_BRANCH="$1" zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
+			mkdir g && ZHRN_DEFAULT_BRANCH="$1" zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
 	) >/dev/null 2>&1
 	rc=$?
 	rm -rf "$d"
@@ -1188,16 +1228,16 @@ r6branch no-such-ref && bad "R6 must fail closed to high-risk when no default br
 
 # R7 HOLLOW-PROOF (issue #211): a proof that cannot fail is rejected.
 for c in 'true' ':' 'exit 0' '/bin/true' 'echo ok' 'printf done && true' 'echo a; exit'; do
-	zharness_proof_is_trivial "$c" && ok "R7 trivial: $c" || bad "R7 must call '$c' trivial"
+	zhrn_proof_is_trivial "$c" && ok "R7 trivial: $c" || bad "R7 must call '$c' trivial"
 done
 for c in 'false' 'test -d .' 'echo x | grep -q x' 'echo a && false' 'cd cli && cargo test' 'truecheck'; do
-	zharness_proof_is_trivial "$c" && bad "R7 must not call '$c' trivial" || ok "R7 real: $c"
+	zhrn_proof_is_trivial "$c" && bad "R7 must not call '$c' trivial" || ok "R7 real: $c"
 done
-zharness_proof_runs_cargo_test 'cd cli && cargo test --test x' && ok "R7 sees cargo test" ||
+zhrn_proof_runs_cargo_test 'cd cli && cargo test --test x' && ok "R7 sees cargo test" ||
 	bad "R7 must see a cargo test proof"
-zharness_proof_runs_cargo_test 'cargo testx; mycargo test' && bad "R7 must not see cargo test in 'cargo testx; mycargo test'" ||
+zhrn_proof_runs_cargo_test 'cargo testx; mycargo test' && bad "R7 must not see cargo test in 'cargo testx; mycargo test'" ||
 	ok "R7 ignores lookalike commands"
-n=$(zharness_cargo_tests_passed 'test result: ok. 2 passed; 0 failed; 0 ignored
+n=$(zhrn_cargo_tests_passed 'test result: ok. 2 passed; 0 failed; 0 ignored
 running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored')
 [ "$n" = 2 ] && ok "R7 sums libtest passes across summaries" || bad "R7 expected 2 passed, got '$n'"
@@ -1207,7 +1247,7 @@ r7entry() { # <proof> -> plan file with one new APPROVED entry
 }
 printf -- '---\nlane: normal\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n' > "$tmp/r7-old.md"
 r7entry true
-r7out=$(zharness_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" 2>&1) &&
+r7out=$(zhrn_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" 2>&1) &&
 	bad "R7 an entry citing \`true\` must be rejected" ||
 	{ printf '%s' "$r7out" | grep -q "R7 HOLLOW-PROOF" && ok "R7 an entry citing \`true\` is rejected" ||
 		bad "R7 \`true\` rejected for the wrong reason: $r7out"; }
@@ -1217,10 +1257,10 @@ mkdir -p "$tmp/bin"
 printf '#!/bin/sh\necho "running ${FAKE_PASSED} tests"\necho "test result: ok. ${FAKE_PASSED} passed; 0 failed; 0 ignored"\n' > "$tmp/bin/cargo"
 chmod +x "$tmp/bin/cargo"
 r7entry 'cargo test no_such_filter'
-PATH="$tmp/bin:$PATH" FAKE_PASSED=0 zharness_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" >/dev/null 2>&1 &&
+PATH="$tmp/bin:$PATH" FAKE_PASSED=0 zhrn_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" >/dev/null 2>&1 &&
 	bad "R7 a cargo test proof that passed 0 tests must be rejected" ||
 	ok "R7 a cargo test proof that passed 0 tests is rejected"
-PATH="$tmp/bin:$PATH" FAKE_PASSED=3 zharness_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" >/dev/null 2>&1 &&
+PATH="$tmp/bin:$PATH" FAKE_PASSED=3 zhrn_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" >/dev/null 2>&1 &&
 	ok "R7 a cargo test proof that passed tests is accepted" ||
 	bad "R7 a cargo test proof that passed 3 tests must be accepted"
 
@@ -1234,7 +1274,7 @@ r7range() { # <rust-source> -> guard rc
 			mkdir -p .monows/plans/active src && cp "$tmp/r7-old.md" .monows/plans/active/p.md &&
 			printf 'pub fn f() -> u8 { 1 }\n' > src/lib.rs && git add -A && git commit -qm base &&
 			cp "$tmp/r7-new.md" .monows/plans/active/p.md && printf '%s\n' "$1" >> src/lib.rs && git add -A &&
-			mkdir g && PATH="$tmp/bin:$PATH" FAKE_PASSED=1 ZHARNESS_DEFAULT_BRANCH=master \
+			mkdir g && PATH="$tmp/bin:$PATH" FAKE_PASSED=1 ZHRN_DEFAULT_BRANCH=master \
 			zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
 	) >/dev/null 2>&1
 	rc=$?
@@ -1266,10 +1306,10 @@ fn audit_real_inline() { assert_eq!(crate::f(), 1); }' && ok "R7 a one-line test
 # R7 for Bun tests (Q4/Q5/Q18): every staged range that adds a test()/it()
 # with no real assertion is rejected, plan or no plan. The checker parses with
 # the TypeScript compiler from cli/node_modules (symlinked into each fixture);
-# ZHARNESS_TEST_TS_ROOT names another dir holding node_modules/typescript.
+# ZHRN_TEST_TS_ROOT names another dir holding node_modules/typescript.
 r7repo=$PWD
 r7ts=""
-for c in "${ZHARNESS_TEST_TS_ROOT:-}" "$r7repo/cli" "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/cli"; do
+for c in "${ZHRN_TEST_TS_ROOT:-}" "$r7repo/cli" "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/cli"; do
 	[ -n "$c" ] && [ -f "$c/node_modules/typescript/package.json" ] && { r7ts=$c; break; }
 done
 r7bun() { # <new body of tests/a.test.ts, or - to edit only src.ts> [<base body>] [nochecker] -> guard rc; output in $r7bunout
@@ -1282,7 +1322,7 @@ r7bun() { # <new body of tests/a.test.ts, or - to edit only src.ts> [<base body>
 			{ [ -z "${2:-}" ] || printf '%s\n' "$2" > tests/a.test.ts; } &&
 			git add -A && git commit -qm base &&
 			if [ "$1" = "-" ]; then printf 'export const x = 2;\n' > src.ts; else printf '%s\n' "$1" > tests/a.test.ts; fi &&
-			git add -A && zharness_guard_bun_hollow_tests HEAD : 2>&1
+			git add -A && zhrn_guard_bun_hollow_tests HEAD : 2>&1
 	)
 	rc=$?
 	rm -rf "$d"
@@ -1361,7 +1401,7 @@ test(\"old hollow\", () => {});"
 		cd "$r7c" && gfix "$r7c" && mkdir -p cli tests scripts/workflow && printf 'node_modules\n' > .gitignore &&
 			ln -s "$r7ts/node_modules" cli/node_modules && cp "$r7repo/scripts/workflow/bun-hollow-tests.ts" scripts/workflow/ &&
 			git add -A && git commit -qm base && printf '%s\n' "$BT" 'it("hollow", () => {});' > tests/b_spec.tsx &&
-			git add -A && git commit -qm hollow && zharness_guard_bun_hollow_tests HEAD~1 HEAD 2>&1
+			git add -A && git commit -qm hollow && zhrn_guard_bun_hollow_tests HEAD~1 HEAD 2>&1
 	) && bad "R7 bun: a committed range adding a hollow test must be rejected" ||
 		{ printf '%s' "$r7cout" | grep -q "tests/b_spec.tsx:2: " && ok "R7 bun: a committed range adding a hollow test is rejected" ||
 			bad "R7 bun: committed range rejected for the wrong reason: $r7cout"; }
@@ -1419,14 +1459,14 @@ test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range withou
 			! git -C "$bp/remote.git" rev-parse -q --verify refs/heads/feat >/dev/null &&
 			ok "R7 bun: pre-push rejects a range adding a hollow test" ||
 			bad "R7 bun: pre-push rejected for the wrong reason: $bp_out"; }
-	bg_out=$( cd "$bp/w" && ZHARNESS_BEFORE_SHA="$bpseed" ZHARNESS_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 ) &&
+	bg_out=$( cd "$bp/w" && ZHRN_BEFORE_SHA="$bpseed" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push 2>&1 ) &&
 		bad "R7 bun: CI hook-guard must reject a range adding a hollow test" ||
 		{ printf '%s' "$bg_out" | grep -q "R7 HOLLOW-PROOF GUARD REJECTED" &&
 			ok "R7 bun: CI hook-guard rejects a range adding a hollow test" ||
 			bad "R7 bun: CI hook-guard rejected for the wrong reason: $bg_out"; }
 	printf '%s\n' "$BT" 'test("real", () => { expect(1).toBe(1); });' > "$bp/w/tests/a.test.ts"
 	( cd "$bp/w" && git add -A && git commit -qm "test: real" ) >/dev/null 2>&1
-	( cd "$bp/w" && ZHARNESS_BEFORE_SHA="$bpseed" ZHARNESS_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push ) >/dev/null 2>&1 &&
+	( cd "$bp/w" && ZHRN_BEFORE_SHA="$bpseed" ZHRN_HEAD_SHA="$(git rev-parse HEAD)" bash "$HG" push ) >/dev/null 2>&1 &&
 		( cd "$bp/w" && git push -q origin feat ) >/dev/null 2>&1 &&
 		ok "R7 bun: pre-push and CI hook-guard accept a range whose tests assert" ||
 		bad "R7 bun: a range whose tests assert must pass pre-push and CI hook-guard"
@@ -1442,18 +1482,18 @@ r8entry() { # <lane> <mode> <judge_model-line> <judged_sha-line> -> $tmp/r8-new.
 }
 printf -- '---\nlane: high-risk\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n' > "$tmp/r8-old.md"
 r8entry high-risk gate '' '  - judged_sha: 0123abcd\n'
-r8out=$(zharness_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" 2>&1) &&
+r8out=$(zhrn_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" 2>&1) &&
 	bad "R8 a high-risk verdict without judge_model must be rejected" ||
 	{ printf '%s' "$r8out" | grep -q "R8 JUDGE-ID" && printf '%s' "$r8out" | grep -q "no \`judge_model:\`" &&
 		ok "R8 a high-risk verdict without judge_model is rejected" ||
 		bad "R8 missing judge_model rejected for the wrong reason: $r8out"; }
 r8entry normal full '  - judge_model: fable\n' ''
-r8out=$(zharness_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" 2>&1) &&
+r8out=$(zhrn_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" 2>&1) &&
 	bad "R8 a mode-full verdict without judged_sha must be rejected" ||
 	{ printf '%s' "$r8out" | grep -q "no \`judged_sha:\`" && ok "R8 a mode-full verdict without judged_sha is rejected" ||
 		bad "R8 missing judged_sha rejected for the wrong reason: $r8out"; }
 r8entry normal gate '' ''
-zharness_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" >/dev/null 2>&1 &&
+zhrn_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" >/dev/null 2>&1 &&
 	ok "R8 a normal-lane gate verdict needs no judge fields" ||
 	bad "R8 must not demand judge fields on a normal-lane gate verdict"
 
@@ -1475,8 +1515,8 @@ r8range() { # <judge_model> <judged_sha: base|work|old|side|head-of-master> -> g
 			case "$2" in base) s=$base ;; work) s=$work ;; old) s=$old ;; side) s=$side ;; esac &&
 			r8entry high-risk gate "  - judge_model: $1\n" "  - judged_sha: $s\n" &&
 			cp "$tmp/r8-new.md" .monows/plans/active/p.md && git add -A &&
-			mkdir g && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g" &&
-			git commit -qm entry && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md "$base" HEAD "$d/g"
+			mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g" &&
+			git commit -qm entry && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md "$base" HEAD "$d/g"
 	) >/dev/null 2>&1
 	rc=$?
 	rm -rf "$d"
@@ -1518,7 +1558,7 @@ r8rebase() { # <same|diff|absent> -> PR-range guard rc after master moves on
 					printf 'w2\n' > w.txt && git add -A && git commit -qm work && git cherry-pick "$e"
 			fi &&
 			mb=$(git merge-base master HEAD) && mkdir g &&
-			ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md "$mb" HEAD "$d/g"
+			ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md "$mb" HEAD "$d/g"
 	) > "$tmp/r8rebase.out" 2>&1
 	rc=$?
 	rm -rf "$d"
@@ -1568,14 +1608,14 @@ r8merge() { # <a|b> -> $tmp/r8m-<case>.{staged,pr,push}.{out,rc}
 				{ printf '\n'; r8m_entry 2026-11-12T00:00Z "$feat" 'test -f w.txt'; } >> .monows/plans/active/p.md &&
 					git add -A
 			fi &&
-			{ mkdir g && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"; } \
+			{ mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"; } \
 				> "$tmp/r8m-$c.staged.out" 2>&1
 		echo $? > "$tmp/r8m-$c.staged.rc"
 		git commit -q --no-edit && h=$(git rev-parse HEAD) &&
-			ZHARNESS_DEFAULT_BRANCH=master ZHARNESS_BASE_REF=master ZHARNESS_HEAD_SHA="$h" \
+			ZHRN_DEFAULT_BRANCH=master ZHRN_BASE_REF=master ZHRN_HEAD_SHA="$h" \
 				bash "$HG" pr > "$tmp/r8m-$c.pr.out" 2>&1
 		echo $? > "$tmp/r8m-$c.pr.rc"
-		ZHARNESS_DEFAULT_BRANCH=master ZHARNESS_BEFORE_SHA="$feat" ZHARNESS_HEAD_SHA="$h" \
+		ZHRN_DEFAULT_BRANCH=master ZHRN_BEFORE_SHA="$feat" ZHRN_HEAD_SHA="$h" \
 			bash "$HG" push > "$tmp/r8m-$c.push.out" 2>&1
 		echo $? > "$tmp/r8m-$c.push.rc"
 	) >/dev/null 2>&1
@@ -1667,21 +1707,21 @@ pmc_merge two two merge --no-edit origin/master
 	ok "PMC a clean merge that leaves two active plans is rejected by R5" ||
 	bad "PMC a merge leaving two active plans must be rejected: rc=$(cat "$pmc/two.rc") $(tail -3 "$pmc/two.out")"
 # ENV-PARENTS: the parents never come from the environment. A plain commit that
-# adds an entry, with ZHARNESS_MERGE_PARENTS naming a dangling commit-tree commit
+# adds an entry, with ZHRN_MERGE_PARENTS naming a dangling commit-tree commit
 # whose plan already holds that entry, is still rejected as a new entry.
 pmc_before=$(git -C "$pmc/w" rev-parse feat)
 (
 	cd "$pmc/w" && git reset -q --hard && git checkout -q feat && j=$(git rev-parse origin/master~1) &&
 		{ printf '\n'; r8m_entry 2026-11-10T00:00Z "$j" 'test -f m.txt'; } >> .monows/plans/active/p.md &&
 		git add -A && d=$(git commit-tree -p HEAD -m forged "$(git write-tree)") &&
-		ZHARNESS_MERGE_PARENTS="$d" && export ZHARNESS_MERGE_PARENTS &&
+		ZHRN_MERGE_PARENTS="$d" && export ZHRN_MERGE_PARENTS &&
 		git commit -qm "chore: plain"
 ) > "$pmc/envp.out" 2>&1
 pmc_rc=$?
 [ "$pmc_rc" != 0 ] && grep -q 'Plan guards rejected this commit' "$pmc/envp.out" &&
 	[ "$(git -C "$pmc/w" rev-parse HEAD)" = "$pmc_before" ] &&
-	ok "ENV-PARENTS an exported ZHARNESS_MERGE_PARENTS does not exempt a plain commit's new entry" ||
-	bad "ENV-PARENTS a plain commit must be rejected whatever ZHARNESS_MERGE_PARENTS holds: rc=$pmc_rc $(tail -6 "$pmc/envp.out")"
+	ok "ENV-PARENTS an exported ZHRN_MERGE_PARENTS does not exempt a plain commit's new entry" ||
+	bad "ENV-PARENTS a plain commit must be rejected whatever ZHRN_MERGE_PARENTS holds: rc=$pmc_rc $(tail -6 "$pmc/envp.out")"
 rm -rf "$pmc"
 
 # R8 MERGE c: the exemption is per entry. A new entry written into the merge,
@@ -1715,7 +1755,7 @@ rm -rf "$fe"
 # and authority, and every requirement names an acceptance command.
 shape() { # <goal-body> -> problems for a plan with that Goal
 	printf -- '---\nstatus: active\nlane: normal\n---\n# T\n\n%s\n## Validation\n' "$1" > "$tmp/shape.md"
-	zharness_plan_shape_problems "$tmp/shape.md"
+	zhrn_plan_shape_problems "$tmp/shape.md"
 }
 sg_head='## Goal
 - outcome: o
@@ -1794,7 +1834,7 @@ shape_range() { # <plan-path> -> guard rc for a Goal whose R1 lacks acceptance
 			printf '# x\n' > README.md && git add -A && git commit -qm base &&
 			mkdir -p "$(dirname "$1")" &&
 			printf -- '---\nstatus: active\nlane: normal\n---\n# T\n\n## Goal\n- outcome: o\n- success_signal: s\n- authority: owner\n- requirements:\n  - R1: r | source: owner\n\n## Validation\n' > "$1" &&
-			git add -A && mkdir g && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD : "$d/g"
+			git add -A && mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD : "$d/g"
 	) >/dev/null 2>&1
 	rc=$?
 	rm -rf "$d"
@@ -1839,9 +1879,9 @@ $ao_v_ok" > .monows/plans/active/p.md && git add -A && git commit -qm base &&
 			if [ "$1" != .monows/plans/active/p.md ]; then git mv .monows/plans/active/p.md "$1"; fi &&
 			ao_plan "$2" "$3" "$4" "$5" > "$1" && git add -A && mkdir g &&
 			if [ -n "${AO_RANGE:-}" ]; then # the pushed range, as CI and pre-push see it
-				git commit -qm next && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD~1 HEAD "$d/g"
+				git commit -qm next && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD~1 HEAD "$d/g"
 			else
-				ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD : "$d/g"
+				ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD : "$d/g"
 			fi
 	) > "$tmp/ao.out" 2>&1
 	rc=$?
@@ -1914,7 +1954,7 @@ bl_case() { # <log-block> -> guard rc for that Log staged over an empty-Log base
 		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
 			mkdir -p .monows/plans/active && bl_plan '' > .monows/plans/active/p.md && git add -A && git commit -qm base &&
 			bl_plan "$1" > .monows/plans/active/p.md && git add -A &&
-			mkdir g && ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
+			mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
 	) >/dev/null 2>&1
 	rc=$?
 	rm -rf "$d"
@@ -1973,7 +2013,7 @@ bl_log=$(awk '$0=="## Log"{on=1;next} /^## /{on=0} on && /baseline:/' "$bd/.mono
 	cd "$bd" &&
 		awk -v d="$bl_done" '{print} /baseline: .* exit 3 rc=3$/{print d}' .monows/plans/active/p.md > p.tmp &&
 		mv p.tmp .monows/plans/active/p.md && git add .monows/plans/active/p.md && mkdir g &&
-		ZHARNESS_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$bd/g"
+		ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$bd/g"
 ) >/dev/null 2>&1 && ok "BASELINE the guard accepts a done entry after baseline.sh ran" ||
 	bad "BASELINE the guard must accept a done entry after baseline.sh ran"
 ( cd "$bd" && git rm -qf .monows/plans/active/p.md && bash "$bl_bin" -- true ) >/dev/null 2>&1
@@ -2033,12 +2073,12 @@ vs_rc=$?
 # leave the calling repository's HEAD, index and config untouched. `commit -a`
 # hands the hook an absolute GIT_INDEX_FILE (a plain commit's is relative and
 # harmless). The nested run skips this block so it does not recurse.
-if [ -z "${ZHARNESS_GUARDS_NESTED:-}" ]; then
+if [ -z "${ZHRN_GUARDS_NESTED:-}" ]; then
 	nest=$(mktemp -d)
 	gfix "$nest"
 	git -C "$nest" config user.email outer@test
 	git -C "$nest" config core.hooksPath "$nest/.git/hooks"
-	printf '#!/bin/sh\nZHARNESS_GUARDS_NESTED=1 bash "%s/scripts/ci/test-guards.sh" > "%s/log" 2>&1\n' \
+	printf '#!/bin/sh\nZHRN_GUARDS_NESTED=1 bash "%s/scripts/ci/test-guards.sh" > "%s/log" 2>&1\n' \
 		"$PWD" "$nest" > "$nest/.git/hooks/pre-commit"
 	chmod +x "$nest/.git/hooks/pre-commit"
 	nest_cfg=$(git -C "$nest" config --local --list)

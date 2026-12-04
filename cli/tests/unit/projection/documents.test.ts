@@ -26,8 +26,8 @@ describe('managed document projection', () => {
   })
 
   test('adds and removes exact managed ignore lines', () => {
-    const withLines = ensureLines('node_modules\n', ['# zharness v0.15 managed set', '/.zharness/'])
-    expect(withLines).toBe('node_modules\n# zharness v0.15 managed set\n/.zharness/\n')
-    expect(removeLines(withLines, ['/.zharness/'])).toBe('node_modules\n# zharness v0.15 managed set\n')
+    const withLines = ensureLines('node_modules\n', ['# zhrn managed set', '/.zhrn/'])
+    expect(withLines).toBe('node_modules\n# zhrn managed set\n/.zhrn/\n')
+    expect(removeLines(withLines, ['/.zhrn/'])).toBe('node_modules\n# zhrn managed set\n')
   })
 })
