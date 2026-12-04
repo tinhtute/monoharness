@@ -44,7 +44,8 @@
   CI fixture gates live in `scripts/ci/`.
 
 ## What are we working on right now?
-- plan: `.monows/plans/active/halve-codebase.md` (decision map: halve the tracked
-  lines without changing consumer behavior); issue-360-followups completed
+- plan: none active; halve-codebase shipped as zhrn v0.42.0 on 2026-12-04 and
+  its plan was deleted (git log -- .monows/plans/active/halve-codebase.md);
+  issue-360-followups completed
   2026-12-04, its MCP probe and owner follow-ups stay in issue #360;
   orchestrator and skill-system follow-up stays in issue #329.
