@@ -4,7 +4,7 @@
 ## What is this project?
 - mono-harness: the source repository for `zhrn`, a TypeScript/Bun
   install/update/uninstall CLI, plus the independently installed SDLC skills,
-  harness agents, workflow guards, evaluations, and public documentation site.
+  harness agents and workflow guards.
 - `zhrn` scaffolds and maintains a markdown-first workflow harness in a
   consumer git repository. It does not run the lifecycle, own a task database,
   or provide an orchestrator.

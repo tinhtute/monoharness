@@ -62,6 +62,7 @@ T=$(mktemp -d) && cd "$T" && git init -q
 
 - **Skill format:** All skills follow the `skills.sh` standard — YAML frontmatter with `name` and `description`, imperative instructions, optional `references/` and `scripts/` directories.
 - **Rules live in monoclaudian:** `~/.claude/rules/` is installed from the monoclaudian repo; edit rules there, not here.
+
 <!-- ZHRN:BEGIN -->
 ## Harness
 
