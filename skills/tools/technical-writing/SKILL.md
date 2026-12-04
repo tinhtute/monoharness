@@ -23,9 +23,9 @@ Edit lightly: cut filler and repetition, fix rhythm within a paragraph, and keep
 - **P6.** Mixed EN/VI: apply each language's rules to its own text and use the same term for the same concept throughout.
 
 ## CHANGELOG and release notes
-Input: the commit list since the last tag (`git log --oneline <tag>..HEAD`) and the current `CHANGELOG.md`.
+Input: the commit list since the last tag (`git log --oneline <tag>..HEAD`) and the repository's `CHANGELOG.md`, when it keeps one.
 
-- **C1.** Follow the file's existing format and sections (Keep a Changelog here, under `## [Unreleased]`).
+- **C1.** Follow the changelog's existing format and sections (Keep a Changelog: add entries under `## [Unreleased]`). With no changelog file, write release notes only (C5).
 - **C2.** Breaking changes first. Each entry states what changed and the exact migration step the user runs.
 - **C3.** Write the user-visible effect, not the commit subject. Combine the commits behind one change into one entry; drop CI-only and chore commits unless users see the effect.
 - **C4.** Add only changes the commits show; an unclear commit → read its diff, not guess.
