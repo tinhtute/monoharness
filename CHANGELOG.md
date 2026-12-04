@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.41.0] — 2026-12-04
+
 ### Added
 
 - `tools/skill-mirror/`: an optional local stdio MCP server that serves `skills/stages`, `skills/reason` and `skills/tools` to Claude Code 2.1.331 or later through the MCP Skills extension, as `monoharness-skills:<skill>`; skills.sh stays the canonical install (ADR 0024, proposed until the owner's probe). Smoke test: `bash scripts/ci/test-skill-mirror.sh` (needs bun and jq; local only). (#364)
@@ -13,7 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `install-zhrn.sh` verifies the release attestation again, now that releases are immutable from cli/v0.40.1: the checksums.txt check stays, and with gh 2.76.0 or newer the installer also requires `gh release verify-asset` and an immutable release, refusing a mutable one, including an explicitly pinned tag up to v0.40.0. An older gh warns and falls back to the checksum unless `ZHRN_REQUIRE_ATTESTATION=1`. The installer fixtures pass on macOS, where `sha256sum` sits outside the PATH that S5 and S6 pin. (re-applies #350, reverted in #362)
+- **Breaking:** the CLI `zharness` is renamed `zhrn`: the binary, the package, the release title `zhrn X.Y.Z`, the assets `zhrn_<os>_<arch>.tar.gz`, the installer `scripts/install-zhrn.sh`, the environment variables (`ZHRN_*`; the `ZHARNESS_*` names are never read) and the consumer state directory `.zhrn/`. No `zharness` command or alias remains. `zhrn update` migrates a repository installed by zharness v0.40.x in one transaction: it moves `.zharness/` to `.zhrn/`, renames the AGENTS.md block markers, the `.gitignore` marker set, the manifest key and the registry, and refuses when both directories hold state. `reinstall-all.sh` installs `zhrn` and trashes a retired `zharness` binary. The installer refuses a pinned pre-rename tag; published releases up to cli/v0.40.1 keep their old name. Upgrade: install `zhrn`, then run `zhrn update` in each repository (ADR 0025). (#369)
+- The guard scripts no longer accept the pre-rename guard core; the temporary bridge from #369 is removed, and a test pins `update` refusing an edited legacy AGENTS.md block. (#370)
+- README, docs, ADRs, skills, site and past CHANGELOG sections say `zhrn`; ADR 0025 records the rename, the migration and the paths that keep the old name. (#371)
+- `install-zhrn.sh` verifies the release attestation again, now that releases are immutable from cli/v0.40.1: the checksums.txt check stays, and with gh 2.76.0 or newer the installer also requires `gh release verify-asset` and an immutable release, refusing a mutable one, including an explicitly pinned tag up to v0.40.0. An older gh warns and falls back to the checksum unless `ZHRN_REQUIRE_ATTESTATION=1`. The installer fixtures pass on macOS, where `sha256sum` sits outside the PATH that S5 and S6 pin. (#366; re-applies #350, reverted in #362)
 
 ## [v0.40.1] — 2026-12-03
 
