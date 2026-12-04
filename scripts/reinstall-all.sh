@@ -12,7 +12,7 @@
 # Retired skills (renamed or dropped here; `npx skills add` never removes them) are
 # trashed from both skill directories first, but only when their SKILL.md still
 # carries the harness description, so a user's own skill of the same name is kept.
-# Add an entry to RETIRED_SKILLS whenever a CHANGELOG entry renames or drops a skill.
+# Add an entry to RETIRED_SKILLS whenever a release renames or drops a skill.
 # The CLI was renamed to zhrn in 0.41.0: a retired zharness binary on PATH is trashed
 # after zhrn installs, but only when its --version still says "zharness version", so
 # another tool of the same name is kept. A failed zhrn install keeps it and fails its row.
