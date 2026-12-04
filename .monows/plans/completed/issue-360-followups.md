@@ -1,12 +1,12 @@
 ---
-status: active
+status: completed
 lane: high-risk
 ---
 # Issue #360 follow-ups: PR gates, required checks, release attestation, MCP skill mirror, paid plugin eval
 
 ## Goal
-- outcome: the three PR gates (risk-verdict, test-weakening, pr-guards) start on every PR again and master requires them; zhrn releases are immutable and the installer verifies the release attestation; an ADR and a local stdio MCP server mirror this repository's skills; the plugin eval suite has had one capped paid run. Each item closes in issue #360.
-- success_signal: on the first PR after the change, `gh run list --workflow risk-verdict.yml --limit 1 --json conclusion --jq '.[0].conclusion'` is not `startup_failure` and the PR cannot merge while a required gate is red; `gh release view cli/v0.40.1 --json isImmutable --jq .isImmutable` prints `true`; `bash scripts/install-zhrn.sh` with gh >= 2.76 installs that release; `bash scripts/ci/test-skill-mirror.sh` passes; issue #360 is closed.
+- outcome: the three PR gates (risk-verdict, test-weakening, pr-guards) start on every PR again and master requires them; zhrn releases are immutable and the installer verifies the release attestation; an ADR and a local stdio MCP server mirror this repository's skills; the plugin eval suite has had one capped paid run. Each item closes in issue #360. (amended 2026-12-04 by the owner: R4 T3, the MCP probe, and R5 close-out are cut, NG6–NG7; issue #360 stays open for NG6 and the owner follow-ups)
+- success_signal: on the first PR after the change, `gh run list --workflow risk-verdict.yml --limit 1 --json conclusion --jq '.[0].conclusion'` is not `startup_failure` and the PR cannot merge while a required gate is red; `gh release view cli/v0.40.1 --json isImmutable --jq .isImmutable` prints `true`; `bash scripts/install-zhrn.sh` with gh >= 2.76 installs that release; `bash scripts/ci/test-skill-mirror.sh` passes; issue #360 is closed. (amended 2026-12-04 by the owner: R4 T3, the MCP probe, and R5 close-out are cut, NG6–NG7; issue #360 stays open for NG6 and the owner follow-ups)
 - actors: the owner (merges PRs, approves settings changes and paid runs, runs the interactive MCP probe); contributor agents opening PRs; consumers installing zhrn with `scripts/install-zhrn.sh`.
 - authority: issue #360 (deferred R13, R16, R19, R20-T3 from `.monows/plans/completed/post-cutover-hardening.md`, decisions Q21, Q23, Q24, Q29, Q37, Q38); owner decisions 2026-12-03 in this lock: allow pull_request_target with a repository Actions policy that tui applies through the API, add a master ruleset that requires the gates, refuse mutable releases on gh >= 2.76 as #350 did, keep R19 as the last phase; GitHub changelog 2026-11-02 and 2026-12-02 (pull_request_target blocked by default in public repositories from 2026-12-02 unless an Actions event policy allows it); docs.github.com REST "Actions policies" (`POST /repos/{owner}/{repo}/actions/policies`, rule `restrict_action_events`, condition `workflow_path`); code.claude.com/docs/en/mcp "Use skills from MCP servers" (Claude Code >= 2.1.331, names `<server>:<skill>`, not in `claude -p`); AGENTS.md Unattended Shipping.
 - requirements:
@@ -21,6 +21,8 @@ lane: high-risk
   - NG3: a warn-and-fall-back path for mutable releases on gh >= 2.76; older tags stay refused
   - NG4: Pi, Codex or skills.sh support for the MCP mirror, and any change to skill content
   - NG5: issue #329 (orchestrator and skill-system exploration)
+  - NG6: R4 T3, the owner's interactive MCP probe, and with it ADR 0024 acceptance and the mcp-mirror gate; the server (tools/skill-mirror/, T1) and ADR 0024 (T2, status proposed) stay on master unadopted; cut by the owner 2026-12-04, tracked in #360
+  - NG7: R5 close-out: no second paid run to publish the report; run 2's local report (Log 2026-12-03T15:04:32Z: 1.82 USD; Log 2026-12-03T15:13:49Z: exit 1, 1 of 2 cases passed its threshold) stands as the record; cut by the owner 2026-12-04
 
 ## Phases and Verification
 - approach: four independent phases, one per #360 item, so a swarm runs them at once: settings changes (Actions policy, immutable releases, ruleset) are applied by the lead through `gh api` as approved in the lock; code goes to engineer and worker peers in separate worktrees. Three PRs: PR A (this branch) carries the plan, the enforcement docs and the MCP mirror, and is the tracer that proves the gates start; PR B is the v0.40.1 release (plus any cli-release.yml fix); PR C re-applies #350 and merges only after v0.40.1 is published immutable. Rejected: moving the gates to workflow_run (NG1), and one combined PR (R3 needs the immutable release between the release workflow and the installer change).
@@ -52,25 +54,6 @@ lane: high-risk
   - wave 3:
     - T5 rebase PR C on master, merge after green, then install live (owner: lead, writes no repository file) — output: install log — check: `ZHRN_INSTALL_DIR=$(mktemp -d) bash scripts/install-zhrn.sh` exits 0 and prints `verified release attestation` — stop_if: the install refuses v0.40.1
   - phase check: `bash scripts/ci/test-install-zhrn.sh && bash scripts/ci/test-reinstall-all.sh`
-- phase_slug: `mcp-mirror`
-  status: planned
-  - goal: R4 | depends_on: none
-  - surfaces: tools/skill-mirror/ (new, Bun TypeScript, no dependencies), scripts/ci/test-skill-mirror.sh (new), docs/decisions/0024-local-mcp-skill-mirror.md (new), docs/decisions/README.md index | avoided: skills/** content, scripts/reinstall-all.sh, .github/**
-  - escalate_when: the owner probe does not list the served skill or cannot read its reference; the bare name resolves to the served copy instead of the skills.sh copy
-  - wave 1:
-    - T1 stdio server implementing the MCP Skills extension (`skills/list` with frontmatter and a manifest of every file with digest and size, `skills/get`, `resources/read` for `skill://<name>/<path>`, traversal refused) over skills/stages, skills/reason, skills/tools, plus its smoke test (owner: engineer, writes tools/skill-mirror/**, scripts/ci/test-skill-mirror.sh only) — output: server and passing test — check: `bash scripts/ci/test-skill-mirror.sh` — stop_if: the extension's wire format cannot be pinned from SEP-2640 or the Claude Code docs
-    - T2 ADR 0024, status proposed: the optional local mirror, skills.sh canonical, `<server>:<skill>` naming, unsupported frontmatter in served skills, the owner probe as the acceptance condition; index it in docs/decisions/README.md (owner: worker, writes docs/decisions/0024-local-mcp-skill-mirror.md, docs/decisions/README.md only) — output: ADR — check: `bash scripts/ci/verify-doc-links.sh` — stop_if: none
-  - wave 2:
-    - T3 owner probe in an interactive Claude Code session in a throwaway project: `claude mcp add --scope local monoharness-skills -- bun <repo>/tools/skill-mirror/server.ts`, `/skills` lists `monoharness-skills:brainstorm`, Claude reads one of its references, and `/brainstorm` still loads the skills.sh copy; the lead records the result in the ADR and sets it accepted (owner: owner, then lead writes docs/decisions/0024-local-mcp-skill-mirror.md only) — output: probe transcript excerpt — check: `bash scripts/ci/verify-doc-links.sh` — stop_if: either outcome fails
-  - phase check: `bash scripts/ci/test-skill-mirror.sh && bash scripts/ci/validate-skills.sh && bash scripts/ci/verify-doc-links.sh`
-- phase_slug: `paid-eval`
-  status: planned
-  - goal: R5 | depends_on: none
-  - surfaces: none in the repository; the report is recorded in this plan's Log | avoided: evals/plugin/** content
-  - escalate_when: the owner declines the spend; the run exceeds the cap or errors before a report
-  - wave 1:
-    - T1 ask the owner to approve one run capped at 5 USD and to decide `--no-publish`; on approval run `claude plugin eval . --scaffold --trust-plugin --max-cost-usd 5 --allow-tools Write Edit --json` and record cost and per-case results (owner: lead, writes no repository file) — output: JSON report summary — check: `bun evals/plugin/check-suite.ts` — stop_if: no approval
-  - phase check: `bun evals/plugin/check-suite.ts`
 
 ## Log
 - 2026-12-03T15:00:04Z — pr-gates — start — swarm wave 1: pr-gates, attestation, mcp-mirror, paid-eval run at once; coordinator alone writes this plan on chore/issue-360-lock
@@ -108,6 +91,7 @@ lane: high-risk
 - 2026-12-04T01:53:20Z — mcp-mirror — decision — parked by the owner to free the active slot for the zharness → zhrn rename (user 2026-12-04); mcp-mirror T3 (owner probe) and paid-eval close-out are unchanged; resume with `git mv .monows/plans/parked/issue-360-followups.md .monows/plans/active/` once no other plan is active
 
 - 2026-12-04T05:34:00Z — mcp-mirror — decision — resumed by the owner (2026-12-04) after rename-zhrn closed (#373): moved from parked/ to active/. The forward-looking spec is refreshed for the rename: install-zharness.sh → install-zhrn.sh, ZHARNESS_* → ZHRN_*, zharness → zhrn, above ## Log only. Log and Validation keep the old names as history. cli/v0.40.1 is still immutable; v0.41.0 is the current release.
+- 2026-12-04T05:43:52Z — orchestrate — decision — plan close (owner 2026-12-04: "đóng plan này đi"): R4 T3 (owner MCP probe) and R5 close-out are cut to NG6–NG7; the mcp-mirror and paid-eval phase blocks leave the plan (verbatim at e6d6837); ADR 0024 stays proposed and tools/skill-mirror/ stays on master, unadopted; R5 rests on run 2's local report. Carried to issue #360, not done here: the #365 tag-push confirmation (attestation gate request 3), pr-gates gate requests 1-2, and closing #360 (owner approval).
 ## Validation
 
 - 2026-12-03T15:48:30Z — phase `pr-gates` — verdict: APPROVE_WITH_REQUESTS — mode: full
@@ -153,8 +137,8 @@ lane: high-risk
   - judged_sha: c0a299ade4bd9ec062c7cf33f22e386809a61fdd
 
 ## Current State and Next Action
-- active_phase: attestation
-- lifecycle_status: done
+- active_phase: none
+- lifecycle_status: completed
 - blockers: none
-- open_items: owner confirms the #365 tag-push approval (attestation gate request 3); owner MCP probe (mcp-mirror T3), then ADR 0024 accepted and the mcp-mirror gate; paid-eval: owner decides between closing on the local report or a second paid run with --publish-report; pr-gates gate requests 1-2 as a follow-up; close issue #360 (owner approval)
-- exact_next_action: after the owner probe, start mcp-mirror, record the probe in ADR 0024 (accepted), and gate it with an independent verifier; then paid-eval
+- open_items: none
+- exact_next_action: none — initiative closed; NG6 and the owner follow-ups in the 2026-12-04 close entry are tracked in issue #360
