@@ -33,7 +33,7 @@ const SAMPLES: Record<RefusalName, () => Refusal> = {
   notMigratable: () => REFUSALS.notMigratable('p.proofs', 'phase merge-migrate has no backticked proof', 'post-cutover-hardening'),
   afterCycle: () => REFUSALS.afterCycle(ph, `zhrn plan new post-cutover-hardening ... --phase ${ph} ...`),
   planUnwritable: () => REFUSALS.planUnwritable('EACCES', '.monows/plans/active/post-cutover-hardening.md'),
-  planLocked: () => REFUSALS.planLocked('../../../.monows/plans/active/.post-cutover-hardening.md.lock', 30),
+  planLocked: () => REFUSALS.planLocked('../../../.monows/plans/active/.post-cutover-hardening.md.lock', 30, 'gate', [ph, '--verdict', 'APPROVED', '--mode', 'full', '--plan', 'post-cutover-hardening']),
 }
 
 // Worst cases: unbounded lists and the longest rules must still fit one 40-token line.
@@ -50,10 +50,11 @@ const WORST: [string, () => Refusal][] = [
   ['blockMalformed 300-char rule', () => REFUSALS.blockMalformed('v.judge-model', 99999, 'x'.repeat(300), PATH)],
   ['blockMalformed from 4 levels down', () => REFUSALS.blockMalformed('v.judge-model', 99999, 'x'.repeat(300), `../../../../${PATH}`)],
   ['planUnwritable from 4 levels down', () => REFUSALS.planUnwritable('EACCES', `../../../../${PATH}`)],
+  ['planLocked with a 300-char proof', () => REFUSALS.planLocked(`../../../../${PATH}.lock`, 30, 'amend', [ph, '--classes', 'unit', '--proof', 'x'.repeat(300)])],
   ['notMigratable long rule', () => REFUSALS.notMigratable('p.proofs', `phase ${'x'.repeat(200)} has no backticked proof`, 'post-cutover-hardening')],
 ]
 
-const LINE = /^refused: ([^:\n]+): ([^;\n]+); next: ((?:zhrn|git|chmod|rm) [^\n]+)\n$/
+const LINE = /^refused: ([^:\n]+): ([^;\n]+); next: ((?:zhrn|git|chmod) [^\n]+)\n$/
 
 describe('every refusal names field, rule and next (R6)', () => {
   test('the sample table covers every constructor', () => {
