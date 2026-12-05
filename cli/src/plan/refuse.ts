@@ -20,6 +20,25 @@ export function formatRefusal(r: Refusal): string {
   return `refused: ${oneLine(r.field)}: ${oneLine(r.rule)}; next: ${oneLine(r.next)}\n`
 }
 
+/** R3: one refusal line is at most 40 tokens, tokens = ceil(bytes/4). */
+const MAX_LINE_BYTES = 160
+
+/** Clips the rule so the printed line fits MAX_LINE_BYTES; field and next stay whole. */
+function fit(r: Refusal): Refusal {
+  const room = MAX_LINE_BYTES - Buffer.byteLength(formatRefusal({ ...r, rule: '' }))
+  let rule = oneLine(r.rule)
+  if (Buffer.byteLength(rule) <= room) return r
+  while (rule.length > 0 && Buffer.byteLength(rule) + 3 > room) rule = rule.slice(0, -1)
+  return { ...r, rule: `${rule.trimEnd()}...` }
+}
+
+/** The first n items joined by sep, then "+k more" for the rest. */
+function some(items: string[], n: number, sep: string): string {
+  const shown = items.slice(0, n)
+  if (items.length > n) shown.push(`+${items.length - n} more`)
+  return shown.join(sep)
+}
+
 /** Print one refusal on stderr and return the refusal exit code. */
 export function refuse(ctx: PlanContext, r: Refusal): number {
   ctx.stderr(formatRefusal(r))
@@ -33,9 +52,9 @@ export const REFUSALS = {
     rule: 'no plan in .monows/plans/active',
     next: 'zhrn plan new <slug> --lane normal --phase <name> --classes unit --proof <cmd>',
   }),
-  planAmbiguous: (active: string[]): Refusal => ({
+  planAmbiguous: (active: string[]): Refusal => fit({
     field: '--plan',
-    rule: `${active.length} plans are active (${active.join(', ')})`,
+    rule: `${active.length} plans are active (${some(active, 2, ', ')})`,
     next: `zhrn plan status --plan ${active[0] ?? '<slug>'}`,
   }),
   planUnknown: (slug: string, active: string[]): Refusal => ({
@@ -53,16 +72,19 @@ export const REFUSALS = {
     rule: 'plan has no block (old shape)',
     next: `zhrn plan migrate${p}`,
   }),
-  blockMalformed: (field: string, line: number, rule: string, path: string): Refusal => ({
-    field,
-    rule: `line ${line}: ${rule}`,
-    next: `git restore ${path}`,
-  }),
-  unknownPhase: (phase: string, phases: string[], p: string): Refusal => ({
-    field: 'phase',
-    rule: `no phase ${phase} (phases: ${phases.join(',')})`,
-    next: `zhrn plan status${p}`,
-  }),
+  // Stashing works whether the plan is tracked or not: back to HEAD, or out of the tree.
+  blockMalformed: (field: string, line: number, rule: string, path: string): Refusal =>
+    fit({
+      field,
+      rule: `line ${line}: ${rule}`,
+      next: `git stash push -u -- ${path}`,
+    }),
+  unknownPhase: (phase: string, phases: string[], p: string): Refusal =>
+    fit({
+      field: 'phase',
+      rule: `no phase ${phase} (phases: ${some(phases, 3, ',')})`,
+      next: `zhrn plan status${p}`,
+    }),
   // retry: the caller's command line with the missing part filled in.
   noProofs: (phase: string, retry: string): Refusal => ({
     field: 'proof',
@@ -134,6 +156,30 @@ export const REFUSALS = {
     rule: 'HEAD does not resolve to a commit',
     next: 'git commit',
   }),
+  alreadyMigrated: (p: string): Refusal => ({
+    field: 'block',
+    rule: 'the plan already has a zhrn-plan block',
+    next: `zhrn plan next${p}`,
+  }),
+  // new on a block-less plan prepends a block and keeps the body (V-a).
+  notMigratable: (field: string, rule: string, slug: string): Refusal =>
+    fit({
+      field,
+      rule,
+      next: `zhrn plan new ${slug} --lane normal --phase <name> --classes unit --proof <cmd>`,
+    }),
+  afterCycle: (phase: string, retry: string): Refusal =>
+    fit({
+      field: 'after',
+      rule: `after: lines form a cycle through ${phase}`,
+      next: retry,
+    }),
+  planLocked: (lock: string, p: string): Refusal =>
+    fit({
+      field: 'lock',
+      rule: `another zhrn plan verb holds ${lock}`,
+      next: `zhrn plan next${p}`,
+    }),
 } as const
 
 export type RefusalName = keyof typeof REFUSALS

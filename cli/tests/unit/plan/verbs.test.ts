@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseBlock } from '../../../src/plan/block'
+import { planMigration } from '../../../src/plan/migrate'
 import { runVerbWith, type VerbDeps } from '../../../src/plan/verbs'
 import { EXIT, WRITING_VERBS, type PlanContext, type VerbName, type WritingVerb } from '../../../src/plan/types'
 
@@ -447,7 +448,7 @@ describe('migrate seam', () => {
     const old = '# old\n- 2026-12-05T07:10:45Z — measure — start\n'
     writeFileSync(plan(root), old)
     let seen = ''
-    const r = await run(root, 'migrate', [], { ...fakeDeps(), migrate: (t) => ((seen = t), `X${t}`) })
+    const r = await run(root, 'migrate', [], { ...fakeDeps(), migrate: (t) => ((seen = t), { text: `X${t}`, issues: [] }) })
     expect(r.code).toBe(0)
     expect(seen).toBe(old) // decoded as UTF-8, so " — " matches
     expect(readFileSync(plan(root), 'utf8')).toBe(`X${old}`)
@@ -479,4 +480,191 @@ describe('default deps against real git', () => {
     expect(r.code).toBe(0)
     expect(bytes(root)).toContain(`base: ${head} rc=3\n`)
   })
+})
+
+// ── Judge CORE findings (R12, R6, R3, lock) ───────────────────────────────
+
+const OLD_SHAPE = `---
+status: active
+lane: tiny
+---
+# demo
+
+## Phases and Verification
+
+- phase_slug: \`one\`
+  status: planned
+  - goal: R1 | depends_on: none
+  - phase check: \`bash a.sh\`
+
+## Log
+
+## Validation
+
+`
+
+describe('migrate (real migrate.ts)', () => {
+  const deps = (): VerbDeps => ({ ...fakeDeps(), migrate: planMigration })
+  test('R12: non-UTF-8 body bytes survive byte for byte', async () => {
+    const root = repo()
+    const old = Buffer.concat([Buffer.from(OLD_SHAPE, 'utf8'), Buffer.from([0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x0a])])
+    writeFileSync(plan(root), old)
+    const r = await run(root, 'migrate', [], deps())
+    expect(r.code).toBe(0)
+    const after = readFileSync(plan(root))
+    const parsed = parseBlock(after.toString('latin1'))
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) expect(after.subarray(parsed.end).equals(old)).toBe(true)
+  })
+  test('R6: an already-migrated plan is refused with zhrn plan next, file unchanged', async () => {
+    const root = await fresh()
+    const before = bytes(root)
+    const r = await run(root, 'migrate', [], deps())
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toMatch(REFUSAL)
+    expect(r.err).toEndWith('; next: zhrn plan next\n')
+    expect(bytes(root)).toBe(before)
+  })
+  test('R6: an unmigratable plan is refused with zhrn plan new as next', async () => {
+    const root = repo()
+    writeFileSync(plan(root), OLD_SHAPE.replace('lane: tiny\n', ''))
+    const r = await run(root, 'migrate', [], deps())
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toMatch(REFUSAL)
+    expect(r.err).toContain('; next: zhrn plan new alpha --lane ')
+    expect(Math.ceil(Buffer.byteLength(r.err) / 4)).toBeLessThanOrEqual(40)
+  })
+  test('the migrate report goes to stderr, rc 0', async () => {
+    const root = repo()
+    writeFileSync(plan(root), OLD_SHAPE)
+    const r = await run(root, 'migrate', [], deps())
+    expect(r.code).toBe(0)
+    expect(r.err).toContain('no baseline: line in ## Log; base left out')
+  })
+})
+
+describe('writers serialise through a lock', () => {
+  const PHASES = Array.from({ length: 12 }, (_, i) => `p${i}`)
+  async function twelve(): Promise<string> {
+    const root = repo()
+    const args = ['alpha', '--lane', 'tiny', ...PHASES.flatMap((ph) => ['--phase', ph, '--classes', 'unit', '--proof', 'true'])]
+    expect((await run(root, 'new', args)).code).toBe(0)
+    return root
+  }
+  test('parallel gates: every rc-0 line is in the file, no lock left behind', async () => {
+    const root = await twelve()
+    // resolveHead yields between read and write, so unlocked writers interleave.
+    const slow: VerbDeps = { ...fakeDeps(), resolveHead: async () => (await Bun.sleep(5 + Math.random() * 20), HEAD) }
+    const results = await Promise.all(PHASES.map((ph) => run(root, 'gate', [...GATE(ph)], slow)))
+    const text = bytes(root)
+    for (const [i, r] of results.entries()) {
+      if (r.code === 0) expect(text).toContain(`v: p${i} 1 APPROVED `)
+      else expect(r.err).toMatch(REFUSAL)
+    }
+    expect(results.filter((r) => r.code === 0).length).toBe(12)
+    expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
+  })
+  test('parallel processes: every rc-0 line is in the file', async () => {
+    const root = await twelve()
+    const entry = join(import.meta.dir, '../../../src/plan/verbs.ts')
+    const script = `const { runVerbWith, defaultDeps } = await import(${JSON.stringify(entry)}); const ph = process.argv.at(-1); let err = ''; const code = await runVerbWith('block', [ph], { cwd: process.cwd(), env: {}, stdout: () => {}, stderr: (t) => (err += t) }, defaultDeps); process.stderr.write(err); process.exit(code)`
+    const procs = PHASES.map((ph) => Bun.spawn(['bun', '-e', script, ph], { cwd: root, stdout: 'ignore', stderr: 'pipe' }))
+    const codes = await Promise.all(procs.map((p) => p.exited))
+    const text = bytes(root)
+    for (const [i, code] of codes.entries()) if (code === 0) expect(text).toContain(`v: p${i} 1 BLOCKED `)
+    expect(codes.filter((c) => c === 0).length).toBe(12)
+    expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
+  })
+  test('a lock held by a live process refuses after the wait, file unchanged', async () => {
+    const root = await fresh()
+    const lock = join(root, ACTIVE, '.alpha.md.lock')
+    writeFileSync(lock, `${process.pid}\n`)
+    const before = bytes(root)
+    const r = await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 })
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toMatch(REFUSAL)
+    expect(r.err).toStartWith('refused: lock: ')
+    expect(bytes(root)).toBe(before)
+    expect(readFileSync(lock, 'latin1')).toBe(`${process.pid}\n`)
+  })
+  test('parallel processes behind a dead-pid lock: one takeover, every rc-0 line kept', async () => {
+    const root = await twelve()
+    writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), '2147483646\n')
+    const entry = join(import.meta.dir, '../../../src/plan/verbs.ts')
+    const script = `const { runVerbWith, defaultDeps } = await import(${JSON.stringify(entry)}); const ph = process.argv.at(-1); const code = await runVerbWith('block', [ph], { cwd: process.cwd(), env: {}, stdout: () => {}, stderr: (t) => process.stderr.write(t) }, defaultDeps); process.exit(code)`
+    const procs = PHASES.map((ph) => Bun.spawn(['bun', '-e', script, ph], { cwd: root, stdout: 'ignore', stderr: 'pipe' }))
+    const codes = await Promise.all(procs.map((p) => p.exited))
+    const text = bytes(root)
+    for (const [i, code] of codes.entries()) if (code === 0) expect(text).toContain(`v: p${i} 1 BLOCKED `)
+    expect(codes.filter((c) => c === 0).length).toBe(12)
+    expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
+  })
+  test('a lock left by a dead process is taken over and removed', async () => {
+    const root = await fresh()
+    writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), '2147483646\n')
+    expect((await run(root, 'block', ['ship'])).code).toBe(0)
+    expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
+  })
+})
+
+describe('new validates before it runs anything', () => {
+  test('an after: cycle is refused (field after), nothing run or written', async () => {
+    const root = repo()
+    const deps = fakeDeps()
+    const r = await run(root, 'new', ['alpha', '--lane', 'tiny', '--phase', 'a', '--after', 'b', '--classes', 'unit', '--proof', 'x', '--phase', 'b', '--after', 'a', '--classes', 'unit', '--proof', 'y'], deps)
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toMatch(REFUSAL)
+    expect(r.err).toStartWith('refused: after: ')
+    expect(deps.ran).toEqual([])
+    expect(readdirSync(join(root, ACTIVE))).toEqual([])
+  })
+  test('a bad phase name exits 2 naming phase, no proof run', async () => {
+    const root = repo()
+    const deps = fakeDeps()
+    const r = await run(root, 'new', ['alpha', '--lane', 'tiny', '--phase', 'Bad', '--classes', 'unit', '--proof', 'x'], deps)
+    expect(r.code).toBe(EXIT.USAGE)
+    expect(r.err).toStartWith('usage: phase: ')
+    expect(deps.ran).toEqual([])
+  })
+  test('a CRLF block is malformed: next refuses, new does not prepend a second block', async () => {
+    const root = repo()
+    const crlf = '---\r\nzhrn-plan: 1\r\nlane: tiny\r\nphase: a\r\n---\r\n'
+    writeFileSync(plan(root), crlf)
+    const s = await run(root, 'next', [])
+    expect(s.code).toBe(EXIT.REFUSED)
+    expect(s.err).toMatch(REFUSAL)
+    const deps = fakeDeps()
+    expect((await run(root, 'new', NEW_ARGS('tiny'), deps)).code).toBe(EXIT.REFUSED)
+    expect(deps.ran).toEqual([])
+    expect(bytes(root)).toBe(crlf)
+  })
+})
+
+describe('blockMalformed next runs on a tracked and an untracked plan', () => {
+  for (const tracked of [true, false]) {
+    test(tracked ? 'tracked' : 'untracked', async () => {
+      const root = mkdtempSync(join(tmpdir(), 'zhrn-verbs-git-'))
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
+      const git = (...a: string[]) => Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root, env, stdout: 'pipe', stderr: 'pipe' })
+      git('init', '-q')
+      git('commit', '-q', '--allow-empty', '-m', 'init')
+      mkdirSync(join(root, ACTIVE), { recursive: true })
+      const good = '---\nzhrn-plan: 1\nlane: tiny\nphase: a\n---\n'
+      if (tracked) {
+        writeFileSync(plan(root), good)
+        git('add', '.')
+        git('commit', '-q', '-m', 'plan')
+      }
+      writeFileSync(plan(root), '---\nzhrn-plan: 1\nlane: huge\n---\n')
+      const r = await run(root, 'status', [])
+      expect(r.code).toBe(EXIT.REFUSED)
+      const next = r.err.slice(r.err.indexOf('; next: ') + 8).trim()
+      expect(next.startsWith('git ')).toBe(true)
+      const sh = Bun.spawnSync(['sh', '-c', next], { cwd: root, env: { ...env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }, stdout: 'pipe', stderr: 'pipe' })
+      expect(sh.exitCode).toBe(0)
+      // Afterwards the plan is the committed one, or gone when it never was committed.
+      if (tracked) expect(bytes(root)).toBe(good)
+      else expect(existsSync(plan(root))).toBe(false)
+    })
+  }
 })
