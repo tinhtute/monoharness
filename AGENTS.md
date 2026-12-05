@@ -46,8 +46,10 @@ bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && p
 bash scripts/ci/test-plan-guard.sh && bash scripts/ci/test-plan-guard.sh --trailer && bash scripts/ci/test-plan-guard.sh --range
 bash scripts/ci/test-plan-consumer.sh && bash scripts/ci/test-plan-merge.sh && bash scripts/ci/test-plan-invariants.sh
 
-# [local] Before/after measurement: bench-plan.sh --check covers the replay fixtures, `--check effort` and `--check tokens` build zhrn from cli/; bench-plan-latency.sh --gate is the runner-relative latency gate
+# [local] Before/after measurement: bench-plan.sh --check covers the replay fixtures, `--check effort` and `--check tokens` build zhrn from cli/
 bash scripts/ci/bench-plan.sh --check && bash scripts/ci/bench-plan.sh --check effort && bash scripts/ci/bench-plan.sh --check tokens
+
+# [CI] Runner-relative latency gate (R4) — .github/workflows/cli-ci.yml, job `plan-latency-gate`; the plan guard over the PR range (R13) — job `plan-guard-range`
 bash scripts/ci/bench-plan-latency.sh --gate
 ```
 
@@ -84,7 +86,7 @@ Start from the requested outcome; the repository is the system of record. Read `
 - Before adding an externally observable policy, find its repository authority; IF materially different choices remain open → stop before edits (a configurable default is not authority).
 - Claim completion only with executable or observable evidence.
 
-`zhrn` only installs, updates, and uninstalls. There is no task database. There is no parallel control-plane state.
+`zhrn` installs, updates, and uninstalls the harness; `zhrn plan` moves a plan one appended block line per transition. There is no task database. There is no parallel control-plane state.
 <!-- ZHRN:END -->
 
 ## Unattended Shipping
