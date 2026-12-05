@@ -14,8 +14,8 @@
   who install the managed doc set and skills into their own repositories.
 
 ## Non-goals
-- No lifecycle CLI, parallel control-plane state, application runtime, or
-  orchestrator. Orchestrator and AI-DLC skill-system exploration is issue #329.
+- No task database, parallel control-plane state, application runtime, or
+  orchestrator. `zhrn plan` owns only the plan's frontmatter state block. Orchestrator and AI-DLC skill-system exploration is issue #329.
 - No edits to consumer repositories beyond the managed set; no fabricated
   backfill of consumer history.
 
@@ -30,7 +30,7 @@
 
 ## Architecture in one breath
 - runtime shape: one Bun-compiled TypeScript binary whose entrypoint is
-  `cli/src/cli.ts`, exposing exactly install / update / uninstall.
+  `cli/src/cli.ts`, exposing install / update / uninstall and `plan` (the plan state machine).
 - implementation layout: command metadata in `cli/src/routes.ts`, installer
   behavior in `cli/src/installer/`, managed document projection in
   `cli/src/projection/`, and filesystem mutation through
