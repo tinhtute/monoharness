@@ -766,9 +766,10 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
   // A deleted plan with history is a removed block; the close move (completed/<slug>.md on the new side) is not.
   for (const path of changed.deleted) {
     const slug = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
-    // The close move only: completed/<slug>.md arrives in this same diff (added, or renamed to).
+    // The close move only: completed/<slug>.md arrives in this same diff, added or renamed from this
+    // very path; a rename from another plan would carry that plan's lines in place of these.
     const completed = COMPLETED_PLANS_DIR + '/' + slug + '.md'
-    if (path.startsWith(ACTIVE_PLANS_DIR + '/') && plans.some((p) => p.path === completed && (p.status === 'A' || p.status === 'R'))) continue
+    if (path.startsWith(ACTIVE_PLANS_DIR + '/') && plans.some((p) => p.path === completed && (p.status === 'A' || (p.status === 'R' && p.from === path)))) continue
     const oldText = await readBlob(deps, base, path)
     if (oldText === null) continue
     const oldParsed = parseBlock(oldText)

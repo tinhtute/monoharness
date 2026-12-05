@@ -767,6 +767,20 @@ describe('runGuard', () => {
     expect(again.code).toBe(1)
     expect(again.err).toContain('refused: demo block: the plan was deleted')
     r.git('reset', '-q', '--hard')
+    // 4b: a rename onto completed/<slug>.md from another plan is not the close move (judge-guard round 3).
+    const DECOY = '.monows/plans/completed/decoy.md'
+    r.plan(planText('lane: tiny', 'base: ' + SHA + ' rc=0', 'phase: build', 'p: build 1 output\ttest -f README.md', 'v: build 1 APPROVED gate same-session m ' + SHA2 + ' ' + hash('output', 'test -f README.md'), 'close: ' + SHA2), DECOY)
+    r.git('commit', '-q', '-m', 'docs(plan): decoy')
+    r.git('rm', '-q', COMPLETED)
+    r.git('commit', '-q', '-m', 'docs(plan): free the name', '--no-verify')
+    r.git('rm', '-q', PATH)
+    r.git('mv', DECOY, COMPLETED)
+    const swap = await r.guard()
+    expect(swap.code).toBe(1)
+    expect(swap.err).toContain('refused: demo block: the plan was deleted')
+    r.git('commit', '-q', '-m', 'docs(plan): swap', '--no-verify')
+    expect((await r.guard('--range', 'HEAD~1..HEAD')).err).toContain('refused: demo block: the plan was deleted')
+    r.git('reset', '-q', '--hard', 'HEAD~3')
 
     // 2: a block over a byte-identical old body that migrate refuses fails closed.
     const OLD = '.monows/plans/active/old.md'
