@@ -284,6 +284,34 @@ function lockAbandoned(lock: string): boolean {
   }
 }
 
+/**
+ * Removes an abandoned lock under a second O_EXCL file, re-checking inside it,
+ * so two waiters that both saw the dead pid cannot remove each other's fresh lock.
+ */
+function takeOver(lock: string): void {
+  const guard = `${lock}.takeover`
+  let fd: number
+  try {
+    fd = openSync(guard, 'wx')
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'EEXIST') throw error
+    // Another waiter is taking over; a guard left by a killed one expires.
+    try {
+      if (Date.now() - statSync(guard).mtimeMs > LOCK_STALE_MS) unlinkSync(guard)
+    } catch {}
+    return
+  }
+  try {
+    closeSync(fd)
+    if (lockAbandoned(lock)) unlinkSync(lock)
+  } catch {
+  } finally {
+    try {
+      unlinkSync(guard)
+    } catch {}
+  }
+}
+
 /** Takes the plan's lock, waiting up to waitMs; resolves its release, or null when another writer kept it. */
 async function acquireLock(path: string, waitMs: number): Promise<(() => void) | null> {
   const lock = lockPath(path)
@@ -305,9 +333,7 @@ async function acquireLock(path: string, waitMs: number): Promise<(() => void) |
       if ((error as { code?: string }).code !== 'EEXIST') throw error
     }
     if (lockAbandoned(lock)) {
-      try {
-        unlinkSync(lock)
-      } catch {}
+      takeOver(lock)
       continue
     }
     if (Date.now() >= deadline) return null

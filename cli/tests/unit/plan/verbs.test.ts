@@ -587,6 +587,18 @@ describe('writers serialise through a lock', () => {
     expect(bytes(root)).toBe(before)
     expect(readFileSync(lock, 'latin1')).toBe(`${process.pid}\n`)
   })
+  test('parallel processes behind a dead-pid lock: one takeover, every rc-0 line kept', async () => {
+    const root = await twelve()
+    writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), '2147483646\n')
+    const entry = join(import.meta.dir, '../../../src/plan/verbs.ts')
+    const script = `const { runVerbWith, defaultDeps } = await import(${JSON.stringify(entry)}); const ph = process.argv.at(-1); const code = await runVerbWith('block', [ph], { cwd: process.cwd(), env: {}, stdout: () => {}, stderr: (t) => process.stderr.write(t) }, defaultDeps); process.exit(code)`
+    const procs = PHASES.map((ph) => Bun.spawn(['bun', '-e', script, ph], { cwd: root, stdout: 'ignore', stderr: 'pipe' }))
+    const codes = await Promise.all(procs.map((p) => p.exited))
+    const text = bytes(root)
+    for (const [i, code] of codes.entries()) if (code === 0) expect(text).toContain(`v: p${i} 1 BLOCKED `)
+    expect(codes.filter((c) => c === 0).length).toBe(12)
+    expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
+  })
   test('a lock left by a dead process is taken over and removed', async () => {
     const root = await fresh()
     writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), '2147483646\n')

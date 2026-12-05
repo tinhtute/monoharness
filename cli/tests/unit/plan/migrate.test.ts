@@ -179,6 +179,18 @@ describe('synthetic plans', () => {
     expect(migration.issues.some((issue) => issue.includes('undeclared phase ghost'))).toBe(true)
   })
 
+  test('refuses a depends_on cycle as MigrateError on after', () => {
+    const cyclic = plan('tiny', '').replace('depends_on: none', 'depends_on: two')
+    let caught: unknown = null
+    try {
+      migrate(cyclic)
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(MigrateError)
+    expect((caught as MigrateError).field).toBe('after')
+  })
+
   test('refuses a plan that already has a block, or has no lane', () => {
     const migrated = migrate(plan('tiny', ''))
     expect(() => migrate(migrated)).toThrow(MigrateError)
