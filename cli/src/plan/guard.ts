@@ -1,0 +1,806 @@
+// zhrn plan guard: accepts only plan diffs a verb could have produced (plan
+// zhrn-plan-state, R7, R8, R12). Three modes: the staged index (pre-commit,
+// pre-merge-commit), a revision range (CI, pre-push) and the commit trailer.
+//
+// New-shape plans (a "zhrn-plan: 1" block) are judged on the block alone; the
+// body is never read. Old-shape plans (five sections, no block) go through the
+// old-shape reader for one release: Validation and Log append-only, proof
+// re-execution, and the R3/H3/R4/R8-presence judge rules of the shell hook
+// this module replaces.
+//
+// Rule names, as the hook had them:
+//   R2  a new approvable line re-runs its proofs      R3  high-risk forbids a same-session judge
+//   R4  the lane's proof classes are all declared     R6  an always-review path raises the lane
+//   R7  a proof that cannot fail is refused           R8  high-risk or mode full names its judge
+//   H3  mode full forbids a same-session judge
+// Nothing read from the environment relaxes a rule. ZHRN_DEFAULT_BRANCH only
+// names the branch a range forks from, as it did in the hook.
+
+import { readFileSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
+import { closeLine, currentProofSet, lastVLine, parseBlock, proofSetHash, serializeRecord } from './block'
+import { checkMessage, phaseDone, prepareMessage, trailerPhase, type PlanTrailer } from './trailer'
+import {
+  ACTIVE_PLANS_DIR,
+  COMPLETED_PLANS_DIR,
+  EXIT,
+  FLAG_RANGE,
+  FLAG_STAGED,
+  FLAG_TRAILER,
+  PLANS_DIR,
+  type Block,
+  type BlockRecord,
+  type GitReader,
+  type Lane,
+  type PlanContext,
+  type ProofClass,
+  type ProofSet,
+  type Refusal,
+  type VLine,
+} from './types'
+
+// ── Seams ───────────────────────────────────────────────────────────────────
+
+export interface GitResult {
+  code: number
+  stdout: string
+}
+
+export interface ProofResult {
+  code: number
+  output: string
+}
+
+/** Everything the guard touches outside its arguments; tests pass fakes. */
+export interface GuardDeps {
+  /** Runs git in ctx.cwd; never throws on a non-zero exit. */
+  git(args: string[], input?: string): GitResult
+  /** In-process reads (gitread.ts); without one, blobs come from git show. */
+  reader?: GitReader
+  /** Runs one proof command through sh -c at the repository root. */
+  runProof(command: string): ProofResult
+  readFile(path: string): string | null
+  writeFile(path: string, text: string): void
+}
+
+/** The revision range a judged line must name, or why none resolves (fail closed). */
+export interface JudgeRange {
+  /** Null when the range has no lower commit (no default branch, or an empty-tree base). */
+  lower: string | null
+  upper: string
+  /** judges names from models.json at the lower bound. */
+  allow: string[]
+  inRange(sha: string): boolean
+}
+
+export interface RuleEnv {
+  /** Repository-relative plan path. */
+  path: string
+  /** The declared lane, raised to high-risk by an always-review path (R6). */
+  effectiveLane(declared: Lane): Lane
+  judgeRange(): JudgeRange | string
+  runProof(command: string): ProofResult
+  /** Record lines (new shape) or entry texts (old shape) a merge parent already holds. */
+  known: Set<string>
+  /** completed/<slug>.md while active/<slug>.md still exists: a copy, not a move. */
+  activeCopy: boolean
+  /** The old-shape text the block was prepended to, when the body is byte-identical (migrate). */
+  migratedFrom: string | null
+  say(text: string): void
+}
+
+// ── Shared rules ────────────────────────────────────────────────────────────
+
+const REQUIRED_CLASSES: Record<Lane, ProofClass[]> = {
+  tiny: ['output'],
+  normal: ['output', 'unit'],
+  'high-risk': ['output', 'unit', 'integration'],
+}
+
+/** check-risk.md "Always-review paths": the built-in list; AGENTS.md adds its own. */
+const RISKY_GLOBS = [
+  'AGENTS.md', '.github/*', '.gitlab-ci.yml', '*Cargo.toml', '*Cargo.lock', '*package.json', '*package-lock.json',
+  '*bun.lock', '*pnpm-lock.yaml', '*yarn.lock', '*go.mod', '*go.sum', '*migrations/*', '*schema*',
+]
+
+function approvable(verdict: string): boolean {
+  return verdict === 'APPROVED' || verdict === 'APPROVE_WITH_REQUESTS'
+}
+
+/** A shell case pattern: "*" also crosses "/", so dir/** covers the subtree. */
+function globMatches(glob: string, path: string): boolean {
+  const source = glob.replace(/[.+^$(){}|[\]\\]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.')
+  return new RegExp('^' + source + '$').test(path)
+}
+
+/** R6: globs from every "- Always-review paths:" line of the given AGENTS.md texts. */
+export function reviewGlobs(policies: string[]): string[] {
+  const globs = [...RISKY_GLOBS]
+  for (const text of policies) {
+    for (const line of text.split('\n')) {
+      const match = /^- Always-review paths:\s*(.*)$/.exec(line)
+      if (match?.[1] !== undefined) globs.push(...match[1].split(/[,\s]+/).filter((g) => g !== ''))
+    }
+  }
+  return globs
+}
+
+/** R6 LANE-RAISE: null paths means no range resolved, which judges at high-risk. */
+export function raiseLane(declared: Lane, paths: string[] | null, globs: string[]): Lane {
+  if (declared === 'high-risk' || paths === null) return 'high-risk'
+  return paths.some((p) => globs.some((g) => globMatches(g, p))) ? 'high-risk' : declared
+}
+
+/** R8: "opus" allows opus, claude-opus and claude-opus-5-5; never claude-opus-x. */
+export function judgeModelAllowed(model: string, allow: string[]): boolean {
+  return allow.some((name) => new RegExp('^(claude-)?' + name.replace(/\./g, '\\.') + '(-[0-9]+([.-][0-9]+)*)?$').test(model))
+}
+
+/** R7: every &&, || or ; segment is true, :, exit 0, echo or printf. A pipe makes a segment real. */
+export function proofIsTrivial(command: string): boolean {
+  for (const raw of command.split(/&&|\|\||;/)) {
+    const segment = raw.trim()
+    if (segment === '') continue
+    if (segment.includes('|')) return false
+    if (/^(true|:|\/(usr\/)?bin\/true|exit|exit[ \t]+0)$/.test(segment)) continue
+    if (/^(echo|printf)([ \t]|$)/.test(segment)) continue
+    return false
+  }
+  return true
+}
+
+function runsCargoTest(command: string): boolean {
+  return /(^|[^A-Za-z0-9_-])cargo(\s+\+\S+)?\s+test(\s|$)/.test(command)
+}
+
+function cargoTestsPassed(output: string): number {
+  let passed = 0
+  for (const line of output.split('\n')) {
+    if (!line.startsWith('test result: ')) continue
+    const words = line.split(/\s+/)
+    words.forEach((word, i) => {
+      if (/^passed;?$/.test(word)) passed += Number(words[i - 1] ?? 0) || 0
+    })
+  }
+  return passed
+}
+
+/** R7 then R2 over a proof list; one refusal per proof that is trivial, fails or tests nothing. */
+function proofRefusals(label: string, proofs: string[], env: RuleEnv, next: string): Refusal[] {
+  const refusals: Refusal[] = []
+  for (const command of proofs) {
+    if (proofIsTrivial(command)) {
+      refusals.push({ field: label, rule: 'proof cannot fail (only true, :, exit 0, echo or printf): ' + command, next })
+      continue
+    }
+    env.say('re-executing proof [' + label + ']: ' + command + '\n')
+    const result = env.runProof(command)
+    if (result.code !== 0) {
+      const tail = result.output.trimEnd().split('\n').slice(-3).join(' | ').slice(0, 300)
+      refusals.push({ field: label, rule: 'proof exited ' + result.code + ': ' + command + (tail === '' ? '' : ' (' + tail + ')'), next })
+    } else if (runsCargoTest(command) && cargoTestsPassed(result.output) === 0) {
+      refusals.push({ field: label, rule: 'cargo test proof passed 0 tests: ' + command, next })
+    }
+  }
+  return refusals
+}
+
+// ── New shape: the block ────────────────────────────────────────────────────
+
+function restore(path: string): string {
+  return 'git checkout HEAD -- ' + path
+}
+
+function gateCommand(phase: string, lane: Lane): string {
+  const strict = lane === 'high-risk'
+  return 'zhrn plan gate ' + phase + ' --verdict APPROVED --mode ' + (strict ? 'full' : 'gate') + ' --judge ' + (strict ? 'independent' : 'same-session') + ' --judge-model <id>'
+}
+
+function recordLabel(record: BlockRecord): string {
+  return record.kind === 'close' ? 'close' : record.kind + ' ' + record.phase + ' ' + record.seq
+}
+
+/** R3, H3, R8 on one new gate line; the first problem only, as the hook did. */
+function judgeRefusal(line: VLine, lane: Lane, env: RuleEnv): Refusal | null {
+  const field = recordLabel(line)
+  const next = gateCommand(line.phase, 'high-risk')
+  if (lane === 'high-risk' && line.judge === 'same-session') {
+    return { field, rule: 'R3: the lane is high-risk (declared, or raised for an always-review path) and the judge is same-session', next }
+  }
+  if (line.mode === 'full' && line.judge === 'same-session') {
+    return { field, rule: 'H3: mode full needs an independent judge', next }
+  }
+  if (lane !== 'high-risk' && line.mode !== 'full') return null
+  if (line.judge !== 'independent') return { field, rule: 'R8: a high-risk or mode-full line needs judge independent', next }
+  const range = env.judgeRange()
+  if (typeof range === 'string') return { field, rule: 'R8: ' + range + ' (failed closed)', next: 'git fetch origin' }
+  if (range.allow.length === 0) {
+    return { field, rule: 'R8: models.json at ' + (range.lower ?? range.upper).slice(0, 12) + ' lists no judges (failed closed)', next: 'git fetch origin' }
+  }
+  if (!judgeModelAllowed(line.judgeModel ?? '', range.allow)) {
+    return { field, rule: 'R8: judge model ' + line.judgeModel + ' is not a judge in models.json: ' + range.allow.join(' '), next }
+  }
+  if (!range.inRange(line.judgedSha ?? '')) {
+    return { field, rule: 'R8: judged sha ' + (line.judgedSha ?? '').slice(0, 12) + ' is not in the range ' + (range.lower ?? '').slice(0, 12) + '..' + range.upper.slice(0, 12), next }
+  }
+  return null
+}
+
+function closeRefusals(next: Block): Refusal[] {
+  const refusals: Refusal[] = []
+  for (const phase of next.phases) {
+    const command = gateCommand(phase.name, next.lane)
+    if (!phaseDone(next, phase.name)) {
+      const last = lastVLine(next, phase.name)
+      const why = last === null ? 'has no v line' : !approvable(last.verdict) ? 'ends on ' + last.verdict : 'was approved on a proof set that has since been amended (stale)'
+      refusals.push({ field: 'close', rule: 'phase ' + phase.name + ' ' + why + '; close needs a current APPROVED line for every phase', next: command })
+      continue
+    }
+    const last = lastVLine(next, phase.name)
+    if (last === null) continue
+    if (next.lane === 'high-risk' && (last.mode !== 'full' || last.judge !== 'independent')) {
+      refusals.push({ field: 'close', rule: 'lane high-risk: the last line of phase ' + phase.name + ' must be mode full with an independent judge', next: command })
+    } else if (next.lane === 'normal' && last.mode !== 'gate' && last.mode !== 'full') {
+      refusals.push({ field: 'close', rule: 'lane normal: the last line of phase ' + phase.name + ' must be mode gate or full', next: command })
+    }
+  }
+  return refusals
+}
+
+/**
+ * Refusals for a block against the block it replaces (null: the plan is new).
+ * Old lines are compared as serialised bytes; the grammar has one spelling per
+ * block, so equal bytes and equal records are the same thing.
+ */
+export function checkBlock(old: Block | null, next: Block, env: RuleEnv): Refusal[] {
+  const refusals: Refusal[] = []
+  const slug = env.path.slice(env.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+  const undo = restore(env.path)
+  const oldLines = new Set<string>()
+
+  if (old !== null) {
+    if (old.lane !== next.lane) refusals.push({ field: 'lane', rule: 'changed from ' + old.lane + ' to ' + next.lane + '; no verb changes the lane after new', next: undo })
+    if (JSON.stringify(old.base) !== JSON.stringify(next.base)) refusals.push({ field: 'base', rule: 'changed; only new writes base', next: undo })
+    if (JSON.stringify(old.phases) !== JSON.stringify(next.phases)) refusals.push({ field: 'phases', rule: 'phase or after lines changed; only new declares them', next: undo })
+    const nextLines = new Set(next.records.map((r) => serializeRecord(r)))
+    for (const record of old.records) {
+      const line = serializeRecord(record)
+      oldLines.add(line)
+      if (nextLines.has(line)) continue
+      const how = record.kind === 'p' ? 'proof sets change only through amend, which appends' : 'committed lines are append-only'
+      refusals.push({ field: recordLabel(record), rule: 'line changed or removed; ' + how, next: undo })
+    }
+  }
+
+  // Structure every verb keeps: a proof set per phase, seqs 1..n without a gap.
+  for (const phase of next.phases) {
+    if (currentProofSet(next, phase.name) === null) {
+      refusals.push({ field: 'p ' + phase.name, rule: 'the phase declares no proof set', next: 'zhrn plan amend ' + phase.name + " --classes output --proof '<cmd>'" })
+    }
+    for (const kind of ['p', 'v'] as const) {
+      const seqs = next.records.flatMap((r) => (r.kind === kind && r.phase === phase.name ? [r.seq] : [])).sort((a, b) => a - b)
+      if (seqs.some((seq, i) => seq !== i + 1)) {
+        refusals.push({ field: kind + ' ' + phase.name + ' seq', rule: 'seqs must run 1..n without a gap, found ' + seqs.join(','), next: undo })
+      }
+    }
+  }
+
+  const added = next.records.filter((r) => {
+    const line = serializeRecord(r)
+    return !oldLines.has(line) && !env.known.has(line)
+  })
+  if (old !== null && closeLine(old) !== null && added.length > 0) {
+    refusals.push({ field: 'close', rule: 'the plan is closed; no line may follow close', next: undo })
+  }
+  const migrated = env.migratedFrom === null ? null : oldShapeEntries(env.migratedFrom, '## Validation')
+  const ran = new Set<string>()
+
+  for (const record of added) {
+    if (record.kind === 'close') {
+      refusals.push(...closeRefusals(next))
+      continue
+    }
+    if (record.kind !== 'v' || record.verdict === 'BLOCKED' || record.verdict === 'UNBLOCKED') continue
+    const field = recordLabel(record)
+    // migrate: a line that restates a Validation entry the old reader already guarded.
+    if (migrated !== null && migrated.some((e) => entryPhase(e) === record.phase && (!approvable(record.verdict) || approvable(entryVerdict(e))))) continue
+    if (next.base === null) {
+      refusals.push({ field: 'base', rule: 'a gate needs base: <sha> rc=<n>, which new writes after running the proofs on HEAD', next: 'zhrn plan new ' + slug })
+      continue
+    }
+    const set = next.records.find((r): r is ProofSet => r.kind === 'p' && r.phase === record.phase && proofSetHash(r) === record.proofHash)
+    if (set === undefined) {
+      refusals.push({ field, rule: 'proof hash ' + record.proofHash + ' names no proof set of phase ' + record.phase, next: gateCommand(record.phase, next.lane) })
+      continue
+    }
+    const lane = env.effectiveLane(next.lane)
+    const judged = judgeRefusal(record, lane, env)
+    if (judged !== null) {
+      refusals.push(judged)
+      continue
+    }
+    if (!approvable(record.verdict)) continue
+    const waiting = (next.phases.find((p) => p.name === record.phase)?.after ?? []).find(
+      (name) => !next.records.some((r) => r.kind === 'v' && r.phase === name && approvable(r.verdict)),
+    )
+    if (waiting !== undefined) {
+      refusals.push({ field, rule: 'after: phase ' + waiting + ' has no APPROVED line yet', next: gateCommand(waiting, next.lane) })
+      continue
+    }
+    const missing = REQUIRED_CLASSES[lane].filter((c) => !set.classes.includes(c))
+    if (missing.length > 0) {
+      refusals.push({
+        field,
+        rule: 'R4: lane ' + lane + ' requires proof classes ' + REQUIRED_CLASSES[lane].join(',') + '; missing ' + missing.join(','),
+        next: 'zhrn plan amend ' + record.phase + ' --classes ' + REQUIRED_CLASSES[lane].join(',') + " --proof '<cmd>'",
+      })
+      continue
+    }
+    const key = record.phase + ' ' + record.proofHash
+    if (ran.has(key)) continue
+    ran.add(key)
+    refusals.push(...proofRefusals(field, set.proofs, env, 'fix what the proof shows, then git commit'))
+  }
+
+  if (env.path.startsWith(COMPLETED_PLANS_DIR + '/')) {
+    if (closeLine(next) === null) refusals.push({ field: 'close', rule: 'a plan under completed/ needs a close line', next: 'zhrn plan close --plan ' + slug })
+    if (env.activeCopy) {
+      refusals.push({ field: 'path', rule: 'the plan exists under active/ and completed/; a close is a move, not a copy', next: 'git rm --cached ' + ACTIVE_PLANS_DIR + '/' + slug + '.md' })
+    }
+  }
+  return refusals.map((r) => ({ ...r, field: slug + ' ' + r.field }))
+}
+
+// ── Old shape: the five-section reader (R12, one release) ───────────────────
+
+/** Entries of one "## " section: each starts at an unindented "- " line; trailing whitespace trimmed. */
+export function oldShapeEntries(text: string, heading: string): string[] {
+  const entries: string[] = []
+  let inside = false
+  let current: string | null = null
+  const flush = (): void => {
+    if (current !== null) entries.push(current.replace(/\s+$/, ''))
+    current = null
+  }
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) {
+      if (inside) flush()
+      inside = line === heading
+      continue
+    }
+    if (!inside) continue
+    if (line.startsWith('- ')) {
+      flush()
+      current = line
+    } else if (current !== null) {
+      current += '\n' + line
+    }
+  }
+  flush()
+  return entries
+}
+
+function firstLine(entry: string): string {
+  const eol = entry.indexOf('\n')
+  return eol === -1 ? entry : entry.slice(0, eol)
+}
+
+/** The verdict on the entry's first line only; a quoted verdict deeper down never counts. */
+function entryVerdict(entry: string): string {
+  const match = /`?verdict`?[ \t]*[:`][ \t]*`?(APPROVED|APPROVE_WITH_REQUESTS|REQUEST_CHANGES)/.exec(firstLine(entry))
+  return match?.[1] ?? ''
+}
+
+function entryPhase(entry: string): string {
+  const match = /phase (\S+)/.exec(firstLine(entry).replace(/`/g, ''))
+  return match?.[1] ?? ''
+}
+
+function entryProofs(entry: string): string[] {
+  const proofs: string[] = []
+  for (const line of entry.split('\n')) {
+    const match = /^\s{2,}- `([^`]+)`/.exec(line)
+    if (match?.[1] !== undefined && match[1].trim() !== '') proofs.push(match[1])
+  }
+  return proofs
+}
+
+function entryField(plain: string, field: string): string {
+  const match = new RegExp('^\\s{2,}- ' + field + ':[ \\t]*(\\S+)', 'm').exec(plain)
+  return match?.[1] ?? ''
+}
+
+function oldShapeLane(text: string): Lane | null {
+  const lines = text.split('\n')
+  if (lines[0] !== '---') return null
+  for (const line of lines.slice(1)) {
+    if (line === '---') return null
+    const match = /^lane:[ \t]*(\S+)/.exec(line)
+    if (match !== null) return match[1] === 'tiny' || match[1] === 'normal' || match[1] === 'high-risk' ? match[1] : null
+  }
+  return null
+}
+
+function isKeptLogEntry(entry: string): boolean {
+  return /(^- \S+ | — )(blocked|decision)([\s:(]|$)/.test(firstLine(entry))
+}
+
+/** Refusals for an unmigrated five-section plan against its old text ("" when new). */
+export function checkOldShape(oldText: string, newText: string, env: RuleEnv): Refusal[] {
+  const refusals: Refusal[] = []
+  const slug = env.path.slice(env.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+  const migrate = 'zhrn plan migrate --plan ' + slug
+  const oldV = oldShapeEntries(oldText, '## Validation')
+  const newV = oldShapeEntries(newText, '## Validation')
+  const newL = new Set(oldShapeEntries(newText, '## Log'))
+  const have = new Set(newV)
+  for (const entry of oldV) {
+    if (!have.has(entry)) refusals.push({ field: 'Validation', rule: 'entry removed or rewritten (append-only): ' + firstLine(entry).slice(0, 120), next: restore(env.path) })
+  }
+  for (const entry of oldShapeEntries(oldText, '## Log')) {
+    if (isKeptLogEntry(entry) && !newL.has(entry)) {
+      refusals.push({ field: 'Log', rule: 'blocked or decision entry removed or rewritten (append-only): ' + firstLine(entry).slice(0, 120), next: restore(env.path) })
+    }
+  }
+
+  const seen = new Set(oldV)
+  const declared = oldShapeLane(newText)
+  for (const entry of newV) {
+    if (seen.has(entry) || env.known.has(entry)) continue
+    const head = firstLine(entry)
+    const field = 'Validation ' + (entryPhase(entry) || head.slice(0, 40))
+    const plain = entry.replace(/`/g, '')
+    const lane = declared === null ? null : env.effectiveLane(declared)
+    const sameSession = /judge:[ \t]*same-session/.test(plain)
+    const full = /mode:[ \t]*full|\smode[ \t]+full/.test(firstLine(plain))
+    if (lane === 'high-risk' && sameSession) {
+      refusals.push({ field, rule: 'R3: the lane is high-risk and the entry declares a same-session judge', next: migrate })
+      continue
+    }
+    if (full && sameSession) {
+      refusals.push({ field, rule: 'H3: mode full needs an independent judge', next: migrate })
+      continue
+    }
+    const verdict = entryVerdict(entry)
+    if (verdict !== '' && (lane === 'high-risk' || full)) {
+      const problems: string[] = []
+      if (!/^\s{2,}- judge:[ \t]*independent(\s|$)/m.test(plain)) problems.push('no judge: independent sub-bullet')
+      if (entryField(plain, 'judge_model') === '') problems.push('no judge_model: sub-bullet')
+      const sha = entryField(plain, 'judged_sha')
+      if (sha === '') problems.push('no judged_sha: sub-bullet')
+      else if (!/^[0-9a-f]{7,40}$/.test(sha)) problems.push('judged_sha ' + sha + ' is not a commit SHA')
+      if (problems.length > 0) {
+        refusals.push({ field, rule: 'R8: ' + problems.join('; '), next: migrate })
+        continue
+      }
+    }
+    if (!approvable(verdict)) continue
+    const proofs = entryProofs(entry)
+    if (proofs.length === 0) {
+      refusals.push({ field, rule: 'R2: verdict ' + verdict + ' cites no proof commands', next: migrate })
+      continue
+    }
+    if (lane !== null) {
+      const line = plain.split('\n').find((l) => /^\s{2,}- proof_classes:/.test(l)) ?? ''
+      const classes = line.replace(/^.*proof_classes:\s*/, '').replace(/\(.*/, '').split(/[,\s]+/)
+      const missing = REQUIRED_CLASSES[lane].filter((c) => !classes.includes(c))
+      if (missing.length > 0) {
+        refusals.push({ field, rule: 'R4: lane ' + lane + ' requires proof classes ' + REQUIRED_CLASSES[lane].join(',') + '; missing ' + missing.join(','), next: migrate })
+        continue
+      }
+    }
+    refusals.push(...proofRefusals(field, proofs, env, 'fix what the proof shows, then git commit'))
+  }
+  return refusals.map((r) => ({ ...r, field: slug + ' ' + r.field }))
+}
+
+// ── Git side ────────────────────────────────────────────────────────────────
+
+const PLAN_PATH = new RegExp('^' + PLANS_DIR.replace(/\./g, '\\.') + '/(active|completed)/[^/]+\\.md$')
+const INDEX = ':'
+
+interface ChangedPlan {
+  path: string
+  /** Rename source, when git detected one. */
+  from: string | null
+}
+
+class GitFailure extends Error {}
+
+function gitOut(deps: GuardDeps, args: string[]): string {
+  const result = deps.git(args)
+  if (result.code !== 0) throw new GitFailure('git ' + args.join(' ') + ' exited ' + result.code)
+  return result.stdout
+}
+
+function resolves(deps: GuardDeps, rev: string): string | null {
+  const result = deps.git(['rev-parse', '--verify', '--quiet', rev])
+  return result.code === 0 ? result.stdout.trim() : null
+}
+
+/** Plans added, copied, modified or renamed between base and head (":" is the index). */
+function changedPlans(deps: GuardDeps, base: string, head: string): ChangedPlan[] {
+  const range = head === INDEX ? ['--cached'] : [base, head]
+  const out = gitOut(deps, ['diff', ...range, '--name-status', '-z', '-M', '--diff-filter=ACMR', '--', PLANS_DIR])
+  const fields = out.split('\0')
+  const plans: ChangedPlan[] = []
+  for (let i = 0; i + 1 < fields.length; ) {
+    const status = fields[i] ?? ''
+    const renamed = status.startsWith('R') || status.startsWith('C')
+    const path = fields[i + (renamed ? 2 : 1)] ?? ''
+    if (PLAN_PATH.test(path)) plans.push({ path, from: status.startsWith('R') ? (fields[i + 1] ?? null) : null })
+    i += renamed ? 3 : 2
+  }
+  return plans
+}
+
+async function readBlob(deps: GuardDeps, rev: string, path: string): Promise<string | null> {
+  if (deps.reader !== undefined) {
+    const bytes = rev === INDEX ? await deps.reader.readIndexFile(path) : await deps.reader.readAt(rev, path)
+    return bytes === null ? null : new TextDecoder().decode(bytes)
+  }
+  const result = deps.git(['show', (rev === INDEX ? '' : rev) + ':' + path])
+  return result.code === 0 ? result.stdout : null
+}
+
+/** The plan's text on the old side: same path, else its rename source, else its active/ predecessor. */
+async function readOld(deps: GuardDeps, base: string, plan: ChangedPlan): Promise<string | null> {
+  const same = await readBlob(deps, base, plan.path)
+  if (same !== null) return same
+  if (plan.from !== null) {
+    const source = await readBlob(deps, base, plan.from)
+    if (source !== null) return source
+  }
+  if (plan.path.startsWith(COMPLETED_PLANS_DIR + '/')) {
+    return readBlob(deps, base, ACTIVE_PLANS_DIR + '/' + plan.path.slice(COMPLETED_PLANS_DIR.length + 1))
+  }
+  return null
+}
+
+/** The branch a range forks from; undefined when the repository has none (no remote). */
+function defaultBranch(deps: GuardDeps, ctx: PlanContext): string | null | undefined {
+  const named = ctx.env['ZHRN_DEFAULT_BRANCH']
+  if (named !== undefined && named !== '') return resolves(deps, named + '^{commit}') === null ? null : named
+  for (const ref of ['origin/HEAD', 'origin/master', 'origin/main']) {
+    if (resolves(deps, ref + '^{commit}') !== null) return ref
+  }
+  return undefined
+}
+
+function judgedShaInRange(deps: GuardDeps, given: string, lower: string | null, upper: string): boolean {
+  const sha = resolves(deps, given + '^{commit}')
+  if (sha === null) return false
+  const ancestor = (a: string, b: string): boolean => deps.git(['merge-base', '--is-ancestor', a, b]).code === 0
+  if (ancestor(sha, upper)) {
+    if (lower === null || sha === lower || !ancestor(sha, lower)) return true
+  }
+  if (lower === null) return false
+  // A rebase rewrites the judged commit; the verdict carries over on an equal patch-id.
+  const patchId = (diff: string): string[] =>
+    deps.git(['patch-id', '--stable'], diff).stdout.split('\n').map((l) => l.split(' ')[0] ?? '').filter((id) => id !== '')
+  const own = patchId(deps.git(['show', '--no-color', '--no-ext-diff', sha]).stdout)[0]
+  if (own === undefined) return false
+  return patchId(deps.git(['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', lower + '..' + upper]).stdout).includes(own)
+}
+
+function judgesOf(models: string | null): string[] {
+  if (models === null) return []
+  try {
+    const judges: unknown = (JSON.parse(models) as { judges?: unknown }).judges
+    return Array.isArray(judges) ? judges.filter((j): j is string => typeof j === 'string' && /^[A-Za-z0-9._-]+$/.test(j)) : []
+  } catch {
+    return []
+  }
+}
+
+function lazy<T>(make: () => T): () => T {
+  let made = false
+  let value: T | undefined
+  return () => {
+    if (!made) {
+      value = make()
+      made = true
+    }
+    return value as T
+  }
+}
+
+function printRefusals(ctx: PlanContext, refusals: Refusal[]): void {
+  for (const r of refusals) ctx.stderr('refused: ' + r.field + ': ' + r.rule + '; next: ' + r.next + '\n')
+}
+
+async function guardDiff(base: string, head: string, parents: string[], ctx: PlanContext, deps: GuardDeps): Promise<number> {
+  const plans = changedPlans(deps, base, head)
+  if (plans.length === 0) return EXIT.OK
+  const staged = head === INDEX
+  const branch = lazy(() => (staged ? defaultBranch(deps, ctx) : undefined))
+
+  // R6: the paths the revision under test touches; null fails closed to high-risk.
+  const lanePaths = lazy((): string[] | null => {
+    const list = (args: string[]): string[] | null => {
+      const result = deps.git(args)
+      return result.code === 0 ? result.stdout.split('\n').filter((p) => p !== '') : null
+    }
+    if (!staged) return list(['diff', '--name-only', base, head])
+    const index = list(['diff', '--cached', '--name-only'])
+    const from = branch()
+    if (index === null || from === null) return null
+    if (from === undefined) return index
+    const fork = deps.git(['merge-base', from, 'HEAD'])
+    const since = fork.code === 0 ? list(['diff', '--name-only', fork.stdout.trim(), 'HEAD']) : null
+    return since === null ? null : [...index, ...since]
+  })
+  const globs = lazy(() => {
+    const show = (spec: string): string => {
+      const result = deps.git(['show', spec])
+      return result.code === 0 ? result.stdout : ''
+    }
+    return reviewGlobs([show(base + ':AGENTS.md'), show((staged ? '' : head) + ':AGENTS.md')])
+  })
+  const judgeRange = lazy((): JudgeRange | string => {
+    const none = 'no judge range resolves for ' + base + '..' + (staged ? 'index' : head)
+    const upper = resolves(deps, (staged ? 'HEAD' : head) + '^{commit}')
+    if (upper === null) return none
+    let lower: string | null
+    if (staged) {
+      const from = branch()
+      if (from === null) return none
+      if (from === undefined) lower = null
+      else {
+        const fork = deps.git(['merge-base', from, 'HEAD'])
+        if (fork.code !== 0) return none
+        lower = fork.stdout.trim()
+      }
+    } else {
+      lower = resolves(deps, base + '^{commit}')
+      if (lower === null && resolves(deps, base + '^{tree}') === null) return none
+    }
+    const models = deps.git(['show', (lower ?? (staged ? upper : base)) + ':models.json'])
+    return { lower, upper, allow: judgesOf(models.code === 0 ? models.stdout : null), inRange: (sha) => judgedShaInRange(deps, sha, lower, upper) }
+  })
+  // MERGE: lines a merge parent already holds were guarded on that side.
+  const mergeParents = lazy((): string[] => {
+    if (!staged) return []
+    if (parents.length > 0) return parents
+    const path = deps.git(['rev-parse', '--git-path', 'MERGE_HEAD'])
+    if (path.code !== 0) return []
+    const file = path.stdout.trim()
+    const text = deps.readFile(isAbsolute(file) ? file : join(ctx.cwd, file))
+    return text === null ? [] : text.split('\n').filter((l) => l.trim() !== '')
+  })
+
+  const refusals: Refusal[] = []
+  for (const plan of plans) {
+    const text = await readBlob(deps, head, plan.path)
+    if (text === null || text === '') continue
+    const oldText = await readOld(deps, base, plan)
+    const parsed = parseBlock(text)
+    const oldParsed = oldText === null ? null : parseBlock(oldText)
+    const slug = plan.path.slice(plan.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    const known = new Set<string>()
+    for (const parent of mergeParents()) {
+      const theirs = await readOld(deps, parent, plan)
+      if (theirs === null) continue
+      const block = parseBlock(theirs)
+      if (block.ok) for (const record of block.block.records) known.add(serializeRecord(record))
+      else for (const entry of oldShapeEntries(theirs, '## Validation')) known.add(entry)
+    }
+    const env: RuleEnv = {
+      path: plan.path,
+      effectiveLane: (declared) => raiseLane(declared, lanePaths(), globs()),
+      judgeRange,
+      runProof: deps.runProof,
+      known,
+      activeCopy: false,
+      migratedFrom: null,
+      say: ctx.stdout,
+    }
+    if (!parsed.ok) {
+      if (parsed.reason === 'malformed') {
+        refusals.push({ field: slug + ' ' + parsed.field, rule: 'line ' + parsed.line + ': ' + parsed.rule, next: restore(plan.path) })
+      } else if (oldParsed !== null && oldParsed.ok) {
+        refusals.push({ field: slug + ' block', rule: 'the zhrn-plan block was removed', next: restore(plan.path) })
+      } else {
+        refusals.push(...checkOldShape(oldText ?? '', text, env))
+      }
+      continue
+    }
+    if (plan.path.startsWith(COMPLETED_PLANS_DIR + '/')) {
+      env.activeCopy = (await readBlob(deps, head, ACTIVE_PLANS_DIR + '/' + slug + '.md')) !== null
+    }
+    if (oldText !== null && oldText !== '' && oldParsed !== null && !oldParsed.ok && oldParsed.reason === 'absent' && text.slice(parsed.end) === oldText) {
+      env.migratedFrom = oldText
+    }
+    refusals.push(...checkBlock(oldParsed !== null && oldParsed.ok ? oldParsed.block : null, parsed.block, env))
+  }
+  printRefusals(ctx, refusals)
+  return refusals.length === 0 ? EXIT.OK : EXIT.REFUSED
+}
+
+async function guardTrailer(mode: string, file: string, ctx: PlanContext, deps: GuardDeps): Promise<number> {
+  const path = isAbsolute(file) ? file : join(ctx.cwd, file)
+  const message = deps.readFile(path)
+  if (message === null) {
+    ctx.stderr('error: cannot read the commit message file ' + file + '\n')
+    return EXIT.INTERNAL
+  }
+  const trailers: PlanTrailer[] = []
+  for (const plan of changedPlans(deps, 'HEAD', INDEX)) {
+    const text = await readBlob(deps, INDEX, plan.path)
+    const parsed = text === null ? null : parseBlock(text)
+    if (parsed === null || !parsed.ok) continue
+    const oldText = await readOld(deps, 'HEAD', plan)
+    const old = oldText === null ? null : parseBlock(oldText)
+    const slug = plan.path.slice(plan.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    trailers.push({ slug, phase: trailerPhase(old !== null && old.ok ? old.block : null, parsed.block) })
+  }
+  if (mode === 'prepare') {
+    const prepared = prepareMessage(message, trailers)
+    if (prepared !== message) deps.writeFile(path, prepared)
+    return EXIT.OK
+  }
+  const refusals = checkMessage(message, trailers)
+  printRefusals(ctx, refusals)
+  return refusals.length === 0 ? EXIT.OK : EXIT.REFUSED
+}
+
+/** The seams bound to the real git, shell and file system. */
+export function defaultGuardDeps(ctx: PlanContext): GuardDeps {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(ctx.env)) if (value !== undefined) env[key] = value
+  const git = (args: string[], input?: string): GitResult => {
+    const result = Bun.spawnSync(['git', ...args], { cwd: ctx.cwd, env, stdin: input === undefined ? 'ignore' : Buffer.from(input), stdout: 'pipe', stderr: 'ignore' })
+    return { code: result.exitCode, stdout: result.stdout.toString() }
+  }
+  return {
+    git,
+    runProof(command) {
+      const top = git(['rev-parse', '--show-toplevel'])
+      // The 300 s bound is defensive: a hung proof must not hold the commit forever.
+      const result = Bun.spawnSync(['sh', '-c', command], { cwd: top.code === 0 ? top.stdout.trim() : ctx.cwd, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: 300_000 })
+      return { code: result.exitCode ?? 124, output: result.stdout.toString() + result.stderr.toString() }
+    },
+    readFile(path) {
+      try {
+        return readFileSync(path, 'utf8')
+      } catch {
+        return null
+      }
+    },
+    writeFile(path, text) {
+      writeFileSync(path, text)
+    },
+  }
+}
+
+const USAGE = 'usage: zhrn plan guard [--staged [<merge-parent>...]] | --range <base>..<head> | --trailer prepare|check <msgfile>\n'
+
+/** args is what follows "zhrn plan guard". Resolves the exit code: 0 ok, 1 refused, 2 usage, 3 git or internal error. */
+export async function runGuard(args: string[], ctx: PlanContext, deps: GuardDeps = defaultGuardDeps(ctx)): Promise<number> {
+  try {
+    const [flag, ...rest] = args
+    if (flag === undefined || flag === FLAG_STAGED) {
+      if (rest.some((arg) => arg.startsWith('-'))) {
+        ctx.stderr(USAGE)
+        return EXIT.USAGE
+      }
+      return await guardDiff('HEAD', INDEX, rest, ctx, deps)
+    }
+    if (flag === FLAG_RANGE) {
+      const match = rest.length === 1 ? /^([^.\s][^\s]*?)\.\.([^.\s][^\s]*)$/.exec(rest[0] ?? '') : null
+      if (match?.[1] === undefined || match[2] === undefined) {
+        ctx.stderr(USAGE)
+        return EXIT.USAGE
+      }
+      return await guardDiff(match[1], match[2], [], ctx, deps)
+    }
+    if (flag === FLAG_TRAILER && rest.length === 2 && (rest[0] === 'prepare' || rest[0] === 'check') && rest[1] !== undefined) {
+      return await guardTrailer(rest[0], rest[1], ctx, deps)
+    }
+    ctx.stderr(USAGE)
+    return EXIT.USAGE
+  } catch (error) {
+    ctx.stderr('error: zhrn plan guard: ' + (error instanceof Error ? error.message : String(error)) + '\n')
+    return EXIT.INTERNAL
+  }
+}
