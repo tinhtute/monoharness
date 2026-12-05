@@ -15,7 +15,7 @@
 #           them over O in both orders. Checks: same bytes in both orders, the result
 #           parses, keeps every appended line and O's body, and equals the verbs applied
 #           in sequence. Same-phase concurrent gates must hit the M-c refusal; not counted.
-#           Kill condition: fewer than 50 two-writer trials, or more than 1 conflict in 50.
+#           Kill condition: fewer than 50 trials on migrated blocks, or more than 1 conflict in 50.
 #           PLAN_MERGE_DIR=<dir with merge.ts, block.ts, types.ts> swaps in another driver.
 # Builds zhrn from cli/ unless ZHRN_BIN names a built one. Needs bun and git.
 # Exit: 0 pass; 1 a check failed or the kill condition is crossed; 3 cannot run.
@@ -354,7 +354,7 @@ function merge(o: string, x: string, y: string, tag: string) {
 }
 
 // Distinct migrated snapshots by block bytes: a later snapshot with the same block is the same trial again.
-const snapshots: { slug: string; o: string }[] = []
+const snapshots: { slug: string; o: string; derived: boolean }[] = []
 const seen = new Set<string>()
 let raw = 0
 for (const slug of readdirSync(corpus).sort()) {
@@ -365,7 +365,7 @@ for (const slug of readdirSync(corpus).sort()) {
     raw++
     if (seen.has(slug + '\0' + o.slice(0, p.end))) continue
     seen.add(slug + '\0' + o.slice(0, p.end))
-    snapshots.push({ slug, o })
+    snapshots.push({ slug, o, derived: false })
   }
 }
 // unblock needs a blocked phase and no snapshot has one: per distinct O, also O with its first open phase
@@ -377,15 +377,15 @@ for (const { slug, o } of [...snapshots]) {
   if (first === undefined || b.phases.length < 2) continue
   const blocked = await verb(slug, o, ['block', first])
   if (blocked === null) continue
-  snapshots.push({ slug, o: blocked })
+  snapshots.push({ slug, o: blocked, derived: true })
   derived++
 }
 
 const failures: string[] = []
 const combos = new Map<string, number>()
-let two = 0, conflicts = 0, same = 0, seqChecked = 0, seqRefused = 0, idx = 0
+let two = 0, twoCorpus = 0, conflicts = 0, same = 0, sameCorpus = 0, seqChecked = 0, seqRefused = 0, idx = 0
 const conflictLines: string[] = []
-for (const { slug, o } of snapshots) {
+for (const { slug, o, derived } of snapshots) {
   idx++
   const po = parseBlock(o)
   const block = po.block as Block
@@ -409,6 +409,7 @@ for (const { slug, o } of snapshots) {
     const gb = apply.get(ph + '\0b')!.find((x) => x.name === 'gate-REQUEST_CHANGES')
     if (ga === undefined || gb === undefined) continue
     same++
+    if (!derived) sameCorpus++
     const seq = (parseBlock(ga.text).block as Block).records.filter((r) => r.kind === 'v' && r.phase === ph).reduce((m, r) => Math.max(m, r.seq as number), 0)
     const want = 'refused: ' + ph + ' v seq ' + seq + ': duplicate seq with different bytes; next: resolve ' + P + ' by hand, then git add ' + P + '\n'
     for (const [x, y, tag] of [[ga.text, gb.text, 'same-ab'], [gb.text, ga.text, 'same-ba']] as const) {
@@ -427,6 +428,7 @@ for (const { slug, o } of snapshots) {
       if (all.length === 0) continue
       const [a, b] = all[(pair++ * 7 + idx) % all.length]!
       two++
+      if (!derived) twoCorpus++
       const combo = a.name + ' x ' + b.name
       combos.set(combo, (combos.get(combo) ?? 0) + 1)
       const ab = merge(o, a.text, b.text, 'ab')
@@ -472,10 +474,10 @@ console.log('M-e verb pairs (two-writer trials):')
 for (const [k, v] of [...combos].sort()) console.log('  ' + v + '\t' + k)
 for (const c of conflictLines) console.log('M-e block conflict: ' + c)
 console.log('M-e sequential replays matching the merge: ' + seqChecked + '; replays the first verb made the second refuse (informational): ' + seqRefused)
-console.log('M-e same-phase concurrent gates: ' + same + ' (M-c refusal expected; not in the rate)')
-console.log('M-e two-writer trials: ' + two + '; block conflicts: ' + conflicts + '; rate ' + conflicts + '/' + two + (two ? ' (' + ((100 * conflicts) / two).toFixed(2) + '%)' : '') + '; gate: trials >= 50 and conflicts <= 1 in 50')
+console.log('M-e same-phase concurrent gates: ' + same + ', ' + sameCorpus + ' on migrated blocks (M-c refusal expected; not in the rate)')
+console.log('M-e two-writer trials: ' + two + ' (' + twoCorpus + ' on migrated blocks, ' + (two - twoCorpus) + ' on derived ones); block conflicts: ' + conflicts + '; rate ' + conflicts + '/' + two + (two ? ' (' + ((100 * conflicts) / two).toFixed(2) + '%)' : '') + '; gate: >= 50 trials on migrated blocks and conflicts <= 1 in 50')
 if (same === 0) failures.push('no same-phase gate trial ran; the M-c refusal is not exercised')
-if (two < 50) failures.push(two + ' two-writer trials, fewer than 50; the rate is not measured')
+if (twoCorpus < 50) failures.push(twoCorpus + ' two-writer trials on migrated blocks, fewer than 50; the rate is not measured')
 else if (conflicts * 50 > two) failures.push('kill condition crossed: ' + conflicts + ' block conflicts in ' + two + ' two-writer trials')
 for (const f of failures) console.log('FAIL: ' + f)
 if (failures.length > 0) process.exit(1)
