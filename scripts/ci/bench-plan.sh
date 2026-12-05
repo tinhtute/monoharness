@@ -206,17 +206,16 @@ print_table() {
 }
 
 # ---- after: zhrn plan, driven in a scratch repository --------------------------------------
-# The one place that spells the verbs' flags. The surface file freezes the verb names, exit codes
-# and the refusal line; the flags below follow the verbs' own --help and change here only.
-# {phase} is the first phase of the migrated replay plan.
+# The one place that spells the verbs' argv (decisions.md "Verb argv"). the scratch plan has one phase, main; every proof is `true` so the run is deterministic.
 # label|writes|args      writes=1: the call appends one line to the block (gate, close)
+AFTER_NEW="plan new bench --lane normal --phase main --classes output,unit --proof true"
 AFTER_STEPS=(
-  "gate|1|plan gate {phase} --verdict APPROVED --mode gate --judge same-session"
-  "close|1|plan close {phase}"
+  "gate|1|plan gate main --verdict APPROVED --mode gate --judge same-session --judge-model bench"
+  "close|1|plan close"
 )
-# One refused call: closing the already closed phase must refuse with the R6 line.
-AFTER_REFUSAL="plan close {phase}"
-AFTER_PLAN=skills-to-monoclaudian
+# One refused call: closing the already closed plan must refuse with the R6 line.
+AFTER_REFUSAL="plan close"
+AFTER_PLAN=bench
 
 # zhrn_setup DIR: sets ZHRN_CMD; 2 when zhrn has no plan verbs.
 zhrn_setup() {
@@ -240,27 +239,23 @@ timed_in() {
   ( cd "$d" && T="$t" perl -MTime::HiRes=time -e '$s=time; $r=system(@ARGV); open F,">>",$ENV{T}; printf F "%.1f\n",(time-$s)*1000; exit($r>>8)' -- "$@" ) >"$o" 2>&1
 }
 
-# after_run DIR OUT: runs the scenario in a scratch repo; one TSV row per call in OUT:
+# after_run DIR OUT: runs the scenario (new, then AFTER_STEPS, then the refusal) in a scratch repo; one TSV row per call in OUT:
 # label rc writes argv_B next_B refusal_B diff_B wall_ms
 after_run() {
-  local dir=$1 out=$2 snap="$1/snap" repo="$1/repo" plan last phase label w args line i rc db rb
-  rebuild "$snap" || return 1
-  for last in "$snap/$AFTER_PLAN"/*.md; do :; done
-  mkdir -p "$repo/.monows/plans/active"
+  local dir=$1 out=$2 repo="$1/repo" plan label w args line i rc db rb
+  mkdir -p "$repo"
   git -C "$repo" init -q
   git -C "$repo" config user.email bench@example.invalid
   git -C "$repo" config user.name bench
+  git -C "$repo" commit -q --allow-empty -m base
   plan=".monows/plans/active/$AFTER_PLAN.md"
-  cp "$last" "$repo/$plan"
-  git -C "$repo" add -A && git -C "$repo" commit -qm base
-  phase=$(perl -ne 'print "$1\n" and exit if /^- phase_slug: `([^`]+)`/' "$repo/$plan")
-  [ -n "$phase" ] || { echo "bench-plan: no phase_slug in the $AFTER_PLAN snapshot" >&2; return 1; }
-  ( cd "$repo" && "${ZHRN_CMD[@]}" plan migrate >/dev/null 2>&1 ) || { echo "bench-plan: zhrn plan migrate failed on $AFTER_PLAN" >&2; return 1; }
-  git -C "$repo" add -A && git -C "$repo" commit -q --allow-empty -m migrate
+  # shellcheck disable=SC2086
+  ( cd "$repo" && "${ZHRN_CMD[@]}" $AFTER_NEW >/dev/null 2>&1 ) || { echo "bench-plan: zhrn $AFTER_NEW failed" >&2; return 1; }
+  git -C "$repo" add -A && git -C "$repo" commit -q -m new
   : > "$out"
   i=0
   for line in "${AFTER_STEPS[@]}" "refusal|0|$AFTER_REFUSAL"; do
-    i=$((i + 1)); label=${line%%|*}; w=${line#*|}; w=${w%%|*}; args=${line#*|*|}; args=${args//\{phase\}/$phase}
+    i=$((i + 1)); label=${line%%|*}; w=${line#*|}; w=${w%%|*}; args=${line#*|*|}
     : > "$dir/ms.$i"
     timed_in "$repo" "$dir/next.$i" "$dir/ms.$i" "${ZHRN_CMD[@]}" plan next || true
     : > "$dir/ms.$i"
@@ -308,7 +303,7 @@ after_check() {
 report_after() {
   local tmp rc=0 writes=0 label rcx w argv nextb refb diffb ms
   echo
-  echo "after: zhrn plan on the migrated $AFTER_PLAN replay plan (counting rules: bench-plan.sh --rules)"
+  echo "after: zhrn plan on a scratch plan (one phase, proofs true) (counting rules: bench-plan.sh --rules)"
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   zhrn_setup "$tmp" || rc=$?
   if [ "$rc" -ne 0 ]; then echo "  after: not available: needs zhrn plan"; else
