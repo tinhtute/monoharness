@@ -13,7 +13,7 @@ for manifest in "$HERE"/*/manifest.tsv; do
   slug=$(basename "$(dirname "$manifest")")
   rm -f "$WORK/plan.md"
   ok=0; total=0
-  while IFS="$(printf '\t')" read -r idx sha path bytes blob file; do
+  while IFS="$(printf '\t')" read -r idx sha _ _ blob file; do
     [ "$idx" = index ] && continue
     total=$((total + 1))
     case "$file" in
