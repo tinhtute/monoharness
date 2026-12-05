@@ -10,7 +10,7 @@ import { statePath } from './legacy'
 
 // Consumer wiring for `zhrn plan` (R9): five thin git hooks, one .gitattributes line and the
 // merge driver in the repository's local git config. Hooks live outside the transaction root
-// (worktrees and core.hooksPath move them), so they are identified by a marker line, not the ledger.
+// (worktrees and core.hooksPath move them): a marker line marks them, and ledger rows hold their hashes.
 
 export const GITATTRIBUTES_TARGET = '.gitattributes'
 // \`*\` never crosses \`/\` in .gitattributes, so \`.monows/plans/*.md\` would miss active/ and completed/.
@@ -61,6 +61,8 @@ export interface GitWiring {
   readonly hooksDir: string
   // Set when core.hooksPath points outside both the work tree and the git directory.
   readonly sharedHooksPath?: string
+  // With sharedHooksPath: the git dir's own hooks, where an earlier install may have written.
+  readonly gitDirHooks?: string
 }
 
 // realpath of the longest existing prefix, so a hooks dir not created yet still compares.
@@ -94,9 +96,11 @@ export function probeGit(root: string): GitWiring | undefined {
   const hooksDir = isAbsolute(path) ? path : resolve(root, path)
   if (git(root, ['config', '--get', 'core.hooksPath']).status !== 0) return { hooksDir }
   const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
-  const owned = [realish(root), ...(common.status === 0 ? [realish(common.stdout.trim())] : [])]
+  if (common.status !== 0) throw new ConsumerWiringError(`git rev-parse --git-common-dir failed: ${common.stderr.trim()}`)
+  const commonDir = common.stdout.trim()
   const real = realish(hooksDir)
-  return owned.some((dir) => within(real, dir)) ? { hooksDir } : { hooksDir, sharedHooksPath: real }
+  if ([realish(root), realish(commonDir)].some((dir) => within(real, dir))) return { hooksDir }
+  return { hooksDir, sharedHooksPath: real, gitDirHooks: join(commonDir, 'hooks') }
 }
 
 export function displayPath(root: string, path: string): string {
@@ -195,15 +199,40 @@ exit 0
 `
 }
 
-export type HookHashes = ReadonlyMap<PlanHook, string>
+export type HookHashes = ReadonlyMap<PlanHook, ReadonlySet<string>>
 
-// The hash zhrn recorded for each hook slot when it last wrote it.
-export function recordedHookHashes(ledger: OwnershipLedger): HookHashes {
-  const hashes = new Map<PlanHook, string>()
-  for (const name of PLAN_HOOKS) {
-    if (ledger.has(KIND_HOOK, name)) hashes.set(name, ledger.get(KIND_HOOK, name))
+// The hashes zhrn recorded for each hook slot when it last wrote it: this root's ledger and,
+// since linked worktrees share one hooks dir, the ledger of every other worktree of the repository.
+export function recordedHookHashes(root: string, ledger: OwnershipLedger): HookHashes {
+  const hashes = new Map<PlanHook, Set<string>>()
+  const add = (from: OwnershipLedger): void => {
+    for (const name of PLAN_HOOKS) {
+      if (!from.has(KIND_HOOK, name)) continue
+      const known = hashes.get(name) ?? new Set<string>()
+      known.add(from.get(KIND_HOOK, name))
+      hashes.set(name, known)
+    }
+  }
+  add(ledger)
+  const worktrees = git(root, ['worktree', 'list', '--porcelain'])
+  if (worktrees.status === 0) {
+    const self = realish(root)
+    for (const line of worktrees.stdout.split('\n')) {
+      if (!line.startsWith('worktree ')) continue
+      const path = line.slice('worktree '.length)
+      if (realish(path) === self) continue
+      try {
+        add(OwnershipLedger.load(path))
+      } catch {
+        // An unreadable sibling ledger only means fewer hooks are recognised as zhrn's.
+      }
+    }
   }
   return hashes
+}
+
+export function hasRecordedHooks(ledger: OwnershipLedger): boolean {
+  return PLAN_HOOKS.some((name) => ledger.has(KIND_HOOK, name))
 }
 
 // Records the hash of every hook install is about to write.
@@ -222,7 +251,27 @@ function hookState(name: PlanHook, content: string | undefined, recorded: HookHa
   if (content === undefined) return 'absent'
   if (!isZhrnHook(content)) return 'foreign'
   if (content === hookScript(name)) return 'managed'
-  return recorded.get(name) === sha256(new TextEncoder().encode(content)) ? 'managed' : 'edited'
+  return recorded.get(name)?.has(sha256(new TextEncoder().encode(content))) === true ? 'managed' : 'edited'
+}
+
+// Hook slots that carry the marker but not this zhrn's bytes: an older template or an edited hook.
+export function staleHooks(root: string, wiring: GitWiring, recorded: HookHashes): string[] {
+  const stale: string[] = []
+  for (const name of PLAN_HOOKS) {
+    const path = join(wiring.hooksDir, name)
+    const state = hookState(name, readHook(path), recorded)
+    if (state === 'absent') stale.push(`missing  ${displayPath(root, path)} (plan hook)`)
+    else if (state === 'foreign') stale.push(`foreign  ${displayPath(root, path)} (not written by ${TOOL_NAME})`)
+    else if (state === 'edited') stale.push(`edited   ${displayPath(root, path)} (plan hook)`)
+    else if (readHook(path) !== hookScript(name)) stale.push(`stale    ${displayPath(root, path)} (plan hook)`)
+  }
+  return stale
+}
+
+// Uninstall removes hooks where install wrote them: with a shared core.hooksPath (refused at
+// install, so set later) that is the git dir's own hooks, never the shared dir.
+export function uninstallWiring(wiring: GitWiring): GitWiring {
+  return wiring.gitDirHooks === undefined ? wiring : { hooksDir: wiring.gitDirHooks }
 }
 
 function editedRefusal(root: string, path: string, verb: 'overwrites' | 'deletes', command: 'install' | 'uninstall'): ConsumerWiringError {
@@ -242,7 +291,7 @@ export function assertNoForeignHooks(root: string, wiring: GitWiring): HookHashe
       `next: git config --local core.hooksPath "$(git rev-parse --path-format=absolute --git-common-dir)/hooks", then rerun ${TOOL_NAME} install`,
     )
   }
-  const recorded = recordedHookHashes(OwnershipLedger.load(root))
+  const recorded = recordedHookHashes(root, OwnershipLedger.load(root))
   const states = PLAN_HOOKS.map((name) => ({ name, path: join(wiring.hooksDir, name), state: hookState(name, readHook(join(wiring.hooksDir, name)), recorded) }))
   const foreign = states.filter((hook) => hook.state === 'foreign').map((hook) => displayPath(root, hook.path))
   if (foreign.length > 0) {

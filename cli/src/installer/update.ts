@@ -10,6 +10,7 @@ import { AGENTS_TARGET, GITIGNORE_TARGET, MANIFEST_FILE, OWNERSHIP_FILE, PROJECT
 import { assertMigratable, LegacyStateError, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations } from './legacy'
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { register } from './registry'
+import { assertNoForeignHooks, hasRecordedHooks, isZhrnHook, PLAN_HOOKS, probeGit, recordHookHashes, writeHooks, type GitWiring, type HookHashes } from './consumer'
 
 export class UpdateError extends Error {
   readonly output: string
@@ -111,6 +112,13 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   const currentBase = loadBaseManifest(root)
   const ledger = loadOwnershipWithLegacySeed(root, [WORKFLOW_TARGET, PROJECT_TARGET, ...retiredLegacyPaths], currentBase.files)
   const gitignoreMigrated = migrateGitignore(gitignoreCurrentText, ledger)
+  // Plan hooks an earlier install wrote are refreshed like the docs; a repo without them gets none here.
+  const probed = probeGit(root)
+  const hooks: { wiring: GitWiring; recorded: HookHashes } | undefined = probed !== undefined && (hasRecordedHooks(ledger) ||
+    PLAN_HOOKS.some((name) => existsSync(join(probed.hooksDir, name)) && isZhrnHook(readFileSync(join(probed.hooksDir, name), 'utf8'))))
+    ? { wiring: probed, recorded: assertNoForeignHooks(root, probed) }
+    : undefined
+  if (hooks !== undefined) recordHookHashes(ledger)
   const retirement = planRetirement(root, currentBase.files, ledger)
   const operations: Operation[] = [...retirement.operations]
   const files = new Map(retirement.baseFiles)
@@ -156,6 +164,11 @@ export function updateProject(inputRoot: string, version = '0.0.0-dev', force = 
   const result = executeTransaction(root, relocateOperations(root, operations))
   pruneLegacyState(root)
   output += retirement.output
+  if (hooks !== undefined) {
+    for (const line of writeHooks(root, hooks.wiring, hooks.recorded).split('\n')) {
+      if (line.length > 0 && !line.startsWith('current')) output += `${line}\n`
+    }
+  }
   planned.sort(([left], [right]) => left.localeCompare(right))
   for (const [path, note] of planned) output += `${note.padEnd(14)} ${path}\n`
   const registryWarning = register(root)

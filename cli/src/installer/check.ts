@@ -5,6 +5,8 @@ import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '.
 import { AGENTS_TARGET, PROJECT_TARGET, STATE_DIR, TOOL_NAME, WORKFLOW_TARGET } from './paths'
 import { bothStateDirs, LEGACY_STATE_DIR, legacyStateOnly } from './legacy'
 import { registered } from './registry'
+import { hasRecordedHooks, probeGit, recordedHookHashes, staleHooks } from './consumer'
+import { OwnershipLedger } from './ownership'
 
 export const ERR_DRIFT = `managed docs drift from this ${TOOL_NAME} binary`
 
@@ -58,6 +60,11 @@ export function checkProject(inputRoot: string): string[] {
       if (!have.has(heading)) drift.push(`heading  ${PROJECT_TARGET} lacks "${heading}"`)
     }
   }
+
+  // Plan hooks, once an install recorded them: stale when they are not this zhrn's bytes.
+  const ledger = OwnershipLedger.load(root)
+  const wiring = hasRecordedHooks(ledger) ? probeGit(root) : undefined
+  if (wiring !== undefined) drift.push(...staleHooks(root, wiring, recordedHookHashes(root, ledger)))
   return drift
 }
 
