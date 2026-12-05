@@ -285,6 +285,8 @@ mode_default() {
   expect "old shape: verdict upgraded by editing refused" 1 "^refused: old Validation: " guard
   old_plan REQUEST_CHANGES "$PROOF" | grep -v ' decision ' | stage
   expect "old shape: Log decision entry removed refused" 1 "^refused: old Log: " guard
+  { block normal; old_plan APPROVED "$PROOF"; } | stage
+  expect "finding 1: a block over a rewritten old body refused" 1 "^refused: old block: a block was added over a changed plan body" guard
   git checkout -q HEAD -- "$PLAN"
 
   judge_findings
@@ -376,6 +378,10 @@ judge_findings() {
   expect "finding 4: plan truncated to 0 bytes refused" 1 "^refused: demo block: the zhrn-plan block was removed" guard
   git rm -q -f "$PLAN"
   expect "finding 4: plan deleted refused" 1 "^refused: demo block: the plan was deleted" guard
+  git reset -q --hard
+  mkdir -p docs
+  git mv "$PLAN" docs/demo.md
+  expect "finding 4: plan renamed out of the plans refused" 1 "^refused: demo block: the plan was deleted" guard
   git reset -q --hard
   PLAN=.monows/plans/active/demo.md
 }

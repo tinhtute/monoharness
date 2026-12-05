@@ -680,10 +680,22 @@ describe('runGuard', () => {
     expect(gone.code).toBe(1)
     expect(gone.err).toContain('refused: demo block: the plan was deleted')
     r.git('reset', '-q', '--hard')
+    mkdirSync(join(r.dir, 'docs'), { recursive: true })
+    r.git('mv', PATH, 'docs/demo.md')
+    const moved = await r.guard()
+    expect(moved.code).toBe(1)
+    expect(moved.err).toContain('refused: demo block: the plan was deleted')
+    r.git('reset', '-q', '--hard')
     r.plan(oldPlan('normal', [ENTRY.replace('bun test', 'test -f README.md')]), '.monows/plans/active/old.md')
     r.git('commit', '-q', '-m', 'docs(plan): old shape')
     r.plan('', '.monows/plans/active/old.md')
     expect((await r.guard()).err).toContain('refused: old Validation: entry removed or rewritten')
+    // A block on top of a rewritten old body would hide the rewrite from the old-shape rule.
+    const oldBody = oldPlan('normal', [ENTRY.replace('bun test', 'test -f README.md')])
+    r.plan(planText(...HEAD, ...OKP).replace(/\n*$/, '\n') + oldBody.replace('APPROVED', 'REQUEST_CHANGES'), '.monows/plans/active/old.md')
+    const hidden = await r.guard()
+    expect(hidden.code).toBe(1)
+    expect(hidden.err).toContain('refused: old block: a block was added over a changed plan body')
   })
 
   test('usage errors exit 2 and a git failure exits 3', async () => {

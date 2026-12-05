@@ -556,6 +556,9 @@ function changes(deps: GuardDeps, base: string, head: string): Changes {
       plans.push({ path, from: status.startsWith('R') && source.startsWith(PLANS_DIR + '/') ? source : null })
     } else if (status.startsWith('D') && PLAN_PATH.test(path)) {
       deleted.push(path)
+    } else if (status.startsWith('R') && PLAN_PATH.test(source)) {
+      // Renamed out of the plans: the plan is gone from where the guard reads it, so it is a deletion.
+      deleted.push(source)
     }
     i += renamed ? 3 : 2
   }
@@ -749,7 +752,13 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
     const slug = plan.path.slice(plan.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
     // migrate in place: the block migrate builds from the old text stands in as the old side, so a
     // byte-identical migrate adds nothing and any other line, field or close is judged as usual.
-    if (parsed.ok && oldText !== null && oldText !== '' && oldParsed !== null && !oldParsed.ok && oldParsed.reason === 'absent' && text.slice(parsed.end) === oldText) {
+    const gainsBlock = parsed.ok && oldText !== null && oldText !== '' && oldParsed !== null && !oldParsed.ok && oldParsed.reason === 'absent'
+    if (gainsBlock && text.slice(parsed.end) !== oldText) {
+      // The old body keeps its history (Validation entries included): a block goes on top of it unchanged.
+      refusals.push({ field: slug + ' block', rule: 'a block was added over a changed plan body; the old text stays byte-identical under it (append-only)', next: restore(plan.path) })
+      continue
+    }
+    if (gainsBlock) {
       const { planMigration } = await import('./migrate')
       try {
         oldParsed = { ok: true, block: planMigration(oldText).block, end: 0 }
