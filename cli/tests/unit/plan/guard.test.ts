@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseBlock, proofSetHash } from '../../../src/plan/block'
+import { migrate } from '../../../src/plan/migrate'
 import {
   checkBlock,
   checkOldShape,
@@ -57,7 +58,6 @@ function probe(over: Partial<RuleEnv> & { rc?: number; output?: string; raise?: 
     },
     known: new Set(),
     activeCopy: false,
-    migratedFrom: null,
     say: () => {},
     ...over,
   }
@@ -161,7 +161,7 @@ describe('checkBlock: what a verb could have produced', () => {
 
   test('after: an approvable line waits for the phases it names', () => {
     const out = rules(base, block(...HEAD, ...P, V_SHIP))
-    expect(out[0]).toContain('demo v ship 1: after: phase build has no APPROVED line yet')
+    expect(out[0]).toContain('demo v ship 1: after: phase build is not done')
     expect(rules(base, block(...HEAD, ...P, V_OK, V_SHIP))).toEqual([])
   })
 
@@ -320,20 +320,30 @@ describe('checkBlock: done, stale and close', () => {
     expect(rules(block(...done, close), block(...done, close), probe({ path }))).toEqual([])
   })
 
+  test('after: waits for the phase to be done, not for any approvable line ever (finding 3)', () => {
+    const rc = 'v: build 2 REQUEST_CHANGES gate same-session m ' + SHA + ' ' + H
+    const old = block(...HEAD, ...P, V_OK, rc)
+    expect(rules(old, block(...HEAD, ...P, V_OK, rc, V_SHIP))[0]).toContain('demo v ship 1: after: phase build is not done')
+    const amended = [...HEAD, ...P, V_OK, 'p: build 2 output,unit\tbun test tests/unit']
+    expect(rules(block(...amended), block(...amended, V_SHIP))[0]).toContain('demo v ship 1: after: phase build is not done')
+  })
+
+  test('a new approvable line must cite the current proof set, not a superseded one (finding 5)', () => {
+    const amended = [...HEAD, ...P, 'p: build 2 output,unit\ttest -f never.txt']
+    const p = probe()
+    const out = rules(block(...amended), block(...amended, V_OK), p)
+    expect(out).toEqual(['demo v build 1: proof hash ' + H + ' names proof set build 1, superseded by build 2; an approvable line judges the current set'])
+    expect(p.ran).toEqual([])
+    const rc = 'v: build 1 REQUEST_CHANGES gate same-session m ' + SHA + ' ' + H
+    expect(rules(block(...amended), block(...amended, rc))).toEqual([])
+  })
+
   test('a line a merge parent already holds is old: not re-judged, not re-run', () => {
     const p = probe({ rc: 1, known: new Set([V_OK]) })
     expect(rules(block(...HEAD, ...P), block(...HEAD, ...P, V_OK), p)).toEqual([])
     expect(p.ran).toEqual([])
   })
 
-  test('migrate: a v line restating a guarded Validation entry is not re-run; an invented one is', () => {
-    const body = '# demo\n\n## Validation\n\n- 2026-01-01 — phase `build` — verdict: APPROVED — mode: gate\n  - `bun test`\n'
-    const p = probe({ rc: 1, migratedFrom: body })
-    expect(rules(null, block(...HEAD, ...P, V_OK), p)).toEqual([])
-    expect(p.ran).toEqual([])
-    const q = probe({ rc: 1, migratedFrom: body })
-    expect(rules(null, block(...HEAD, ...P, V_OK, V_SHIP), q)).toEqual(['demo v ship 1: proof exited 1: bun test'])
-  })
 })
 
 // ── Old shape (R12) ─────────────────────────────────────────────────────────
@@ -406,6 +416,7 @@ describe('checkOldShape: an unmigrated five-section plan is still guarded', () =
 
 interface Repo {
   dir: string
+  env: Record<string, string | undefined>
   git(...args: string[]): string
   guard(...args: string[]): Promise<{ code: number; err: string; out: string }>
   /** The git commands one guard run spawns. */
@@ -413,9 +424,10 @@ interface Repo {
   plan(text: string, path?: string): void
 }
 
-function repo(): Repo {
+/** A throwaway repository; origin/master sits at the first commit unless origin is false. */
+function repo(origin = true): Repo {
   const dir = mkdtempSync(join(tmpdir(), 'zhrn-guard-'))
-  const env = { PATH: process.env['PATH'], HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
+  const env: Record<string, string | undefined> = { PATH: process.env['PATH'], HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
   const git = (...args: string[]): string => {
     const result = Bun.spawnSync(['git', ...args], { cwd: dir, env, stdout: 'pipe', stderr: 'pipe' })
     if (result.exitCode !== 0) throw new Error('git ' + args.join(' ') + ': ' + result.stderr.toString())
@@ -425,8 +437,10 @@ function repo(): Repo {
   writeFileSync(join(dir, 'README.md'), 'x\n')
   git('add', '.')
   git('commit', '-q', '-m', 'chore: init')
+  if (origin) git('update-ref', 'refs/remotes/origin/master', 'HEAD')
   return {
     dir,
+    env,
     git,
     plan(text, path = PATH) {
       mkdirSync(join(dir, path, '..'), { recursive: true })
@@ -448,6 +462,19 @@ function repo(): Repo {
       return seen
     },
   }
+}
+
+/** An old-shape high-risk plan that migrate accepts: one phase, a baseline, an APPROVED and a REQUEST_CHANGES entry. */
+function migrateBody(base: string): string {
+  return [
+    '---', 'status: active', 'lane: high-risk', '---', '# demo', '',
+    '## Phases', '- phase_slug: `build`', '  - phase check: `test -f README.md`', '',
+    '## Log', '- 2026-01-01T00:00:00Z — build — baseline: ' + base + ' rc=0', '',
+    '## Validation', '',
+    '- 2026-01-01T00:00:00Z — phase `build` — verdict: APPROVED — mode: gate',
+    '  - `test -f README.md` — rc=0', '  - proof_classes: output, unit, integration', '  - judge: independent', '  - judge_model: opus', '  - judged_sha: ' + base,
+    '- 2026-01-02T00:00:00Z — phase `build` — verdict: REQUEST_CHANGES — mode: full', '  - judge: independent', '  - judge_model: opus', '  - judged_sha: ' + base, '',
+  ].join('\n')
 }
 
 function planText(...lines: string[]): string {
@@ -597,15 +624,78 @@ describe('runGuard', () => {
     expect(out.err).toContain('refused: demo Validation: entry removed or rewritten (append-only)')
   })
 
-  test('migrate in place: block prepended to a byte-identical body is accepted without re-running old verdicts', async () => {
+  test('migrate in place: exactly what migrate writes is accepted without re-running old verdicts', async () => {
     const r = repo()
-    const body = oldPlan('normal', [ENTRY.replace('bun test', 'test -f gone.txt')])
+    const body = migrateBody(r.git('rev-parse', 'HEAD'))
     r.plan(body)
     r.git('commit', '-q', '-m', 'docs(plan): old shape')
-    const proofs = ['p: build 1 output,unit\ttest -f gone.txt', 'p: ship 1 output,unit\ttest -f gone.txt']
-    const block = ['---', 'zhrn-plan: 1', ...HEAD, ...proofs, 'v: build 1 APPROVED gate same-session m ' + SHA + ' ' + hash('output,unit', 'test -f gone.txt'), '---', ''].join('\n')
-    r.plan(block + body)
+    r.plan(migrate(body))
     expect(await r.guard()).toEqual({ code: 0, err: '', out: '' })
+  })
+
+  test('migrate in place: a hand-written block over the same body goes through every rule (finding 1)', async () => {
+    const r = repo()
+    const body = migrateBody(r.git('rev-parse', 'HEAD'))
+    r.plan(body)
+    r.git('commit', '-q', '-m', 'docs(plan): old shape')
+    const bad = 'test -f never.txt'
+    const h = hash('output,unit,integration', bad)
+    const forged = (lane: string, line: string): string =>
+      ['---', 'zhrn-plan: 1', 'lane: ' + lane, 'phase: build', 'p: build 1 output,unit,integration\t' + bad, line, 'close: ' + SHA2, '---', ''].join('\n') + body
+    r.plan(forged('high-risk', 'v: build 1 APPROVED full independent bogus-model ' + SHA2 + ' ' + h))
+    const out = await r.guard()
+    expect(out.code).toBe(1)
+    expect(out.err).toContain('refused: demo base: changed')
+    expect(out.err).toContain('refused: demo p build 1: line changed or removed')
+    expect(out.err).toContain('refused: demo v build 1: line changed or removed')
+    r.plan(forged('tiny', 'v: build 1 APPROVED bounded same-session x ' + SHA2 + ' ' + hash('output', bad)))
+    expect((await r.guard()).err).toContain('refused: demo lane: changed from high-risk to tiny')
+  })
+
+  test('no default branch fails closed: lane high-risk, judge range unresolved, unless ZHRN_DEFAULT_BRANCH names one (finding 2)', async () => {
+    const r = repo(false)
+    r.plan(planText(...HEAD, ...OKP))
+    r.git('commit', '-q', '-m', 'docs(plan): new')
+    r.plan(planText(...HEAD, ...OKP, 'v: build 1 APPROVED gate same-session m ' + r.git('rev-parse', 'HEAD') + ' ' + HOK))
+    const out = await r.guard('--staged')
+    expect(out.code).toBe(1)
+    expect(out.err).toContain('refused: demo v build 1: R3: the lane is high-risk')
+    r.plan(planText(...HEAD, ...OKP, 'v: build 1 APPROVED full independent opus ' + r.git('rev-parse', 'HEAD') + ' ' + HOK))
+    expect((await r.guard('--staged')).err).toContain('no default branch resolves')
+    r.plan(planText(...HEAD, ...OKP, 'v: build 1 APPROVED gate same-session m ' + r.git('rev-parse', 'HEAD') + ' ' + HOK))
+    r.env['ZHRN_DEFAULT_BRANCH'] = 'master'
+    expect((await r.guard('--staged')).code).toBe(0)
+  })
+
+  test('a plan emptied to 0 bytes or deleted is refused like a removed block; the close move is not (finding 4)', async () => {
+    const r = repo()
+    r.plan(planText(...HEAD, ...OKP))
+    r.git('commit', '-q', '-m', 'docs(plan): new')
+    r.plan('')
+    const empty = await r.guard()
+    expect(empty.code).toBe(1)
+    expect(empty.err).toContain('refused: demo block: the zhrn-plan block was removed')
+    r.git('rm', '-q', '-f', PATH)
+    const gone = await r.guard()
+    expect(gone.code).toBe(1)
+    expect(gone.err).toContain('refused: demo block: the plan was deleted')
+    r.git('reset', '-q', '--hard')
+    mkdirSync(join(r.dir, 'docs'), { recursive: true })
+    r.git('mv', PATH, 'docs/demo.md')
+    const moved = await r.guard()
+    expect(moved.code).toBe(1)
+    expect(moved.err).toContain('refused: demo block: the plan was deleted')
+    r.git('reset', '-q', '--hard')
+    r.plan(oldPlan('normal', [ENTRY.replace('bun test', 'test -f README.md')]), '.monows/plans/active/old.md')
+    r.git('commit', '-q', '-m', 'docs(plan): old shape')
+    r.plan('', '.monows/plans/active/old.md')
+    expect((await r.guard()).err).toContain('refused: old Validation: entry removed or rewritten')
+    // A block on top of a rewritten old body would hide the rewrite from the old-shape rule.
+    const oldBody = oldPlan('normal', [ENTRY.replace('bun test', 'test -f README.md')])
+    r.plan(planText(...HEAD, ...OKP).replace(/\n*$/, '\n') + oldBody.replace('APPROVED', 'REQUEST_CHANGES'), '.monows/plans/active/old.md')
+    const hidden = await r.guard()
+    expect(hidden.code).toBe(1)
+    expect(hidden.err).toContain('refused: old block: a block was added over a changed plan body')
   })
 
   test('usage errors exit 2 and a git failure exits 3', async () => {

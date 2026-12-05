@@ -274,7 +274,8 @@ ROOT=$PWD
 # steer the fixture's git commands into the calling repository.
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
-# A branch name here would make guard --staged fail closed in the scratch repos.
+# The scratch repos name their fork as origin/master (block_setup); a branch
+# name here would override it and make guard --staged fail closed.
 unset ZHRN_DEFAULT_BRANCH
 command -v bun >/dev/null || { echo "bun not found on PATH" >&2; exit 2; }
 command -v perl >/dev/null || { echo "perl not found on PATH" >&2; exit 2; }
@@ -347,6 +348,8 @@ block_setup() {
     printf '{"judges":["%s"]}\n' "$BENCH_JUDGE" >models.json
     step "${SG[@]}" add -A
     step "${SG[@]}" commit -qm "bench: corpus plan"
+    # The fork point: guard --staged fails closed without a default branch (R7).
+    step "${SG[@]}" update-ref refs/remotes/origin/master HEAD
     step "$ZHRN" plan new bench --lane high-risk --phase "$BENCH_PHASE" --classes output,unit,integration --proof "$BENCH_PROOF"
     step "$ZHRN" plan gate "$BENCH_PHASE" "${gate[@]}"
     step "${SG[@]}" add -A

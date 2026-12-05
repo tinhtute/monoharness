@@ -90,8 +90,6 @@ export interface RuleEnv {
   known: Set<string>
   /** completed/<slug>.md while active/<slug>.md still exists: a copy, not a move. */
   activeCopy: boolean
-  /** The old-shape text the block was prepended to, when the body is byte-identical (migrate). */
-  migratedFrom: string | null
   say(text: string): void
 }
 
@@ -298,7 +296,6 @@ export function checkBlock(old: Block | null, next: Block, env: RuleEnv): Refusa
   if (old !== null && closeLine(old) !== null && added.length > 0) {
     refusals.push({ field: 'close', rule: 'the plan is closed; no line may follow close', next: undo })
   }
-  const migrated = env.migratedFrom === null ? null : oldShapeEntries(env.migratedFrom, '## Validation')
   const ran = new Set<string>()
 
   for (const record of added) {
@@ -308,8 +305,6 @@ export function checkBlock(old: Block | null, next: Block, env: RuleEnv): Refusa
     }
     if (record.kind !== 'v' || record.verdict === 'BLOCKED' || record.verdict === 'UNBLOCKED') continue
     const field = recordLabel(record)
-    // migrate: a line that restates a Validation entry the old reader already guarded.
-    if (migrated !== null && migrated.some((e) => entryPhase(e) === record.phase && (!approvable(record.verdict) || approvable(entryVerdict(e))))) continue
     if (next.base === null) {
       refusals.push({ field: 'base', rule: 'a gate needs base: <sha> rc=<n>, which new writes after running the proofs on HEAD', next: 'zhrn plan new ' + slug })
       continue
@@ -319,6 +314,16 @@ export function checkBlock(old: Block | null, next: Block, env: RuleEnv): Refusa
       refusals.push({ field, rule: 'proof hash ' + record.proofHash + ' names no proof set of phase ' + record.phase, next: gateCommand(record.phase, next.lane) })
       continue
     }
+    // A verb gates the current proof set only: an approvable line naming a superseded one is stale on arrival.
+    const current = currentProofSet(next, record.phase)
+    if (approvable(record.verdict) && current !== null && proofSetHash(current) !== record.proofHash) {
+      refusals.push({
+        field,
+        rule: 'proof hash ' + record.proofHash + ' names proof set ' + record.phase + ' ' + set.seq + ', superseded by ' + record.phase + ' ' + current.seq + '; an approvable line judges the current set',
+        next: gateCommand(record.phase, next.lane),
+      })
+      continue
+    }
     const lane = env.effectiveLane(next.lane)
     const judged = judgeRefusal(record, lane, env)
     if (judged !== null) {
@@ -326,11 +331,10 @@ export function checkBlock(old: Block | null, next: Block, env: RuleEnv): Refusa
       continue
     }
     if (!approvable(record.verdict)) continue
-    const waiting = (next.phases.find((p) => p.name === record.phase)?.after ?? []).find(
-      (name) => !next.records.some((r) => r.kind === 'v' && r.phase === name && approvable(r.verdict)),
-    )
+    // after: the verb's done rule (G1) on the new state, so a later REQUEST_CHANGES or an amend reopens the phase.
+    const waiting = (next.phases.find((p) => p.name === record.phase)?.after ?? []).find((name) => !phaseDone(next, name))
     if (waiting !== undefined) {
-      refusals.push({ field, rule: 'after: phase ' + waiting + ' has no APPROVED line yet', next: gateCommand(waiting, next.lane) })
+      refusals.push({ field, rule: 'after: phase ' + waiting + ' is not done (its last v line must be approvable on its current proof set)', next: gateCommand(waiting, next.lane) })
       continue
     }
     const missing = REQUIRED_CLASSES[lane].filter((c) => !set.classes.includes(c))
@@ -527,6 +531,8 @@ function resolves(deps: GuardDeps, rev: string): string | null {
 interface Changes {
   /** Plans added, copied, modified or renamed. */
   plans: ChangedPlan[]
+  /** Plans deleted. */
+  deleted: string[]
   /** Every path the diff touches, both sides of a rename. */
   paths: string[]
 }
@@ -537,6 +543,7 @@ function changes(deps: GuardDeps, base: string, head: string): Changes {
   const out = gitOut(deps, ['diff', ...range, '--name-status', '-z', '-M'])
   const fields = out.split('\0')
   const plans: ChangedPlan[] = []
+  const deleted: string[] = []
   const paths: string[] = []
   for (let i = 0; i + 1 < fields.length; ) {
     const status = fields[i] ?? ''
@@ -547,10 +554,15 @@ function changes(deps: GuardDeps, base: string, head: string): Changes {
     if (renamed) paths.push(path)
     if (/^[ACMR]/.test(status) && PLAN_PATH.test(path)) {
       plans.push({ path, from: status.startsWith('R') && source.startsWith(PLANS_DIR + '/') ? source : null })
+    } else if (status.startsWith('D') && PLAN_PATH.test(path)) {
+      deleted.push(path)
+    } else if (status.startsWith('R') && PLAN_PATH.test(source)) {
+      // Renamed out of the plans: the plan is gone from where the guard reads it, so it is a deletion.
+      deleted.push(source)
     }
     i += renamed ? 3 : 2
   }
-  return { plans, paths }
+  return { plans, deleted, paths }
 }
 
 async function readBlob(deps: GuardDeps, rev: string, path: string): Promise<string | null> {
@@ -576,8 +588,11 @@ async function readOld(deps: GuardDeps, base: string, plan: ChangedPlan): Promis
   return null
 }
 
-/** The branch a range forks from; undefined when the repository has none (no remote). */
-async function defaultBranch(deps: GuardDeps, ctx: PlanContext): Promise<string | null | undefined> {
+/**
+ * The branch a staged commit forks from: ZHRN_DEFAULT_BRANCH, else origin/HEAD,
+ * origin/master or origin/main; null when none resolves (the caller fails closed).
+ */
+async function defaultBranch(deps: GuardDeps, ctx: PlanContext): Promise<string | null> {
   const named = ctx.env['ZHRN_DEFAULT_BRANCH']
   if (named !== undefined && named !== '') return resolves(deps, named + '^{commit}') === null ? null : named
   for (const name of ['HEAD', 'master', 'main']) {
@@ -590,15 +605,18 @@ async function defaultBranch(deps: GuardDeps, ctx: PlanContext): Promise<string 
     if (deps.hasRef?.(ref) === false) continue
     if ((await deps.reader.resolve(ref)) !== null) return ref
   }
-  return undefined
+  return null
 }
 
 const FULL_SHA = /^[0-9a-f]{40}$/
 
-function judgedShaInRange(deps: GuardDeps, given: string, lower: string | null, upper: string): boolean {
+/** lowerIsFork: lower is merge-base(default, upper), so an ancestor of upper. */
+function judgedShaInRange(deps: GuardDeps, given: string, lower: string | null, upper: string, lowerIsFork: boolean): boolean {
   // A full sha goes straight to merge-base, which fails on anything that is not a commit.
   const sha = FULL_SHA.test(given) ? given : resolves(deps, given + '^{commit}')
   if (sha === null) return false
+  // upper itself: an ancestor of the fork below it only when it is the fork.
+  if (lowerIsFork && sha === upper && sha !== lower) return true
   const ancestor = (a: string, b: string): boolean => a === b || deps.git(['merge-base', '--is-ancestor', a, b]).code === 0
   if (ancestor(sha, upper)) {
     if (lower === null || sha === lower || !ancestor(sha, lower)) return true
@@ -638,19 +656,26 @@ function printRefusals(ctx: PlanContext, refusals: Refusal[]): void {
   for (const r of refusals) ctx.stderr('refused: ' + r.field + ': ' + r.rule + '; next: ' + r.next + '\n')
 }
 
-/** What the lane and judge rules read from git; built once, and only when a plan adds a judged line. */
+/**
+ * What the lane and judge rules read from git; built once, and only when a plan adds a judged line.
+ * Each read waits for the rule that needs it: the changed paths for a lane below high-risk, the
+ * judge range for a high-risk or mode-full line (prepare runs before the rules ask for it).
+ */
 interface Gate {
-  lanePaths: string[] | null
+  /** Null: no range resolves, which judges at high-risk (R6, fail closed). */
+  lanePaths(): string[] | null
   globs: string[]
+  prepare(): Promise<void>
   judgeRange(): JudgeRange | string
 }
 
 async function guardDiff(base: string, head: string, parents: string[], ctx: PlanContext, deps: GuardDeps): Promise<number> {
   const changed = changes(deps, base, head)
   const plans = changed.plans
-  if (plans.length === 0) return EXIT.OK
+  if (plans.length === 0 && changed.deleted.length === 0) return EXIT.OK
   const staged = head === INDEX
   const none = 'no judge range resolves for ' + base + '..' + (staged ? 'index' : head)
+  const noFork = 'no default branch resolves (origin/HEAD, origin/master, origin/main; or name one in ZHRN_DEFAULT_BRANCH), so no judge range for HEAD..index'
 
   const buildGate = async (): Promise<Gate> => {
     const globs = reviewGlobs([(await readBlob(deps, base, 'AGENTS.md')) ?? '', (await readBlob(deps, head, 'AGENTS.md')) ?? ''])
@@ -661,28 +686,31 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
         if (upper === null) return none
         const lower = resolves(deps, base + '^{commit}')
         if (lower === null && resolves(deps, base + '^{tree}') === null) return none
-        return { lower, upper, allow: judgesOf(models), inRange: (sha) => judgedShaInRange(deps, sha, lower, upper) }
+        return { lower, upper, allow: judgesOf(models), inRange: (sha) => judgedShaInRange(deps, sha, lower, upper, false) }
       })
-      return { lanePaths: changed.paths, globs, judgeRange }
+      return { lanePaths: () => changed.paths, globs, prepare: async () => {}, judgeRange }
     }
-    // R6: the paths the revision under test touches; null fails closed to high-risk.
+    // As in the hook (merge-base || return 1): no default branch or no fork point means
+    // no range, so the lane is high-risk and the judge range is unresolved.
     const from = await defaultBranch(deps, ctx)
-    let fork: string | null = null
-    if (typeof from === 'string') {
-      const result = deps.git(['merge-base', from, 'HEAD'])
-      fork = result.code === 0 ? result.stdout.trim() : null
-    }
-    let lanePaths: string[] | null = from === undefined ? changed.paths : null
-    if (fork !== null) {
-      const since = deps.git(['diff', '--name-only', fork, 'HEAD'])
-      if (since.code === 0) lanePaths = [...changed.paths, ...since.stdout.split('\n').filter((p) => p !== '')]
-    }
-    const upper = deps.reader === undefined ? resolves(deps, 'HEAD^{commit}') : await deps.reader.resolve('HEAD')
-    if (upper === null || from === null || (typeof from === 'string' && fork === null)) return { lanePaths, globs, judgeRange: () => none }
-    const lower = fork
-    const allow = judgesOf(await readBlob(deps, lower ?? upper, 'models.json'))
-    const range: JudgeRange = { lower, upper, allow, inRange: (sha) => judgedShaInRange(deps, sha, lower, upper) }
-    return { lanePaths, globs, judgeRange: () => range }
+    const lanePaths = lazy((): string[] | null => {
+      // R6: staged paths plus every path since the fork; A...HEAD diffs from merge-base(A, HEAD).
+      const since = from === null ? null : deps.git(['diff', '--name-only', from + '...HEAD'])
+      if (since !== null && since.code === 0) return [...changed.paths, ...since.stdout.split('\n').filter((p) => p !== '')]
+      ctx.stderr('warning: R6: no changed-path range since the default branch; judging at high-risk (fail closed)\n')
+      return null
+    })
+    let range: JudgeRange | string = from === null ? noFork : none
+    const prepare = lazy(async (): Promise<void> => {
+      if (from === null) return
+      const upper = deps.reader === undefined ? resolves(deps, 'HEAD^{commit}') : await deps.reader.resolve('HEAD')
+      const fork = deps.git(['merge-base', from, 'HEAD'])
+      if (upper === null || fork.code !== 0) return
+      const lower = fork.stdout.trim()
+      const allow = judgesOf(await readBlob(deps, lower, 'models.json'))
+      range = { lower, upper, allow, inRange: (sha) => judgedShaInRange(deps, sha, lower, upper, true) }
+    })
+    return { lanePaths, globs, prepare, judgeRange: () => range }
   }
   let gate: Gate | null = null
 
@@ -703,13 +731,41 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
   })
 
   const refusals: Refusal[] = []
+  // A deleted plan with history is a removed block; the close move (completed/<slug>.md on the new side) is not.
+  for (const path of changed.deleted) {
+    const slug = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    if (path.startsWith(ACTIVE_PLANS_DIR + '/') && (await readBlob(deps, head, COMPLETED_PLANS_DIR + '/' + slug + '.md')) !== null) continue
+    const oldText = await readBlob(deps, base, path)
+    if (oldText === null) continue
+    const oldParsed = parseBlock(oldText)
+    if (oldParsed.ok || (oldParsed.reason === 'absent' && oldShapeEntries(oldText, '## Validation').length > 0)) {
+      refusals.push({ field: slug + ' block', rule: 'the plan was deleted; its committed lines are append-only', next: restore(path) })
+    }
+  }
   for (const plan of plans) {
+    // An emptied plan is judged, not skipped: against a block or Validation entries it is a removal.
     const text = await readBlob(deps, head, plan.path)
-    if (text === null || text === '') continue
+    if (text === null) continue
     const oldText = await readOld(deps, base, plan)
     const parsed = parseBlock(text)
-    const oldParsed = oldText === null ? null : parseBlock(oldText)
+    let oldParsed = oldText === null ? null : parseBlock(oldText)
     const slug = plan.path.slice(plan.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    // migrate in place: the block migrate builds from the old text stands in as the old side, so a
+    // byte-identical migrate adds nothing and any other line, field or close is judged as usual.
+    const gainsBlock = parsed.ok && oldText !== null && oldText !== '' && oldParsed !== null && !oldParsed.ok && oldParsed.reason === 'absent'
+    if (gainsBlock && text.slice(parsed.end) !== oldText) {
+      // The old body keeps its history (Validation entries included): a block goes on top of it unchanged.
+      refusals.push({ field: slug + ' block', rule: 'a block was added over a changed plan body; the old text stays byte-identical under it (append-only)', next: restore(plan.path) })
+      continue
+    }
+    if (gainsBlock) {
+      const { planMigration } = await import('./migrate')
+      try {
+        oldParsed = { ok: true, block: planMigration(oldText).block, end: 0 }
+      } catch {
+        // Not migratable: no old block, so every line is new.
+      }
+    }
     const known = new Set<string>()
     for (const parent of mergeParents()) {
       const theirs = await readOld(deps, parent, plan)
@@ -723,15 +779,19 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
     const judged = !parsed.ok || parsed.block.records.some((r) => r.kind === 'v' && r.verdict !== 'BLOCKED' && r.verdict !== 'UNBLOCKED' && !oldRecords.has(serializeRecord(r)) && !known.has(serializeRecord(r)))
     if (judged && gate === null) gate = await buildGate()
     const built = gate
+    // R8 reads the judge range for a high-risk lane or a mode-full line only.
+    const laneOf = (declared: Lane): Lane => (built === null || declared === 'high-risk' ? 'high-risk' : raiseLane(declared, built.lanePaths(), built.globs))
+    if (built !== null && parsed.ok && (laneOf(parsed.block.lane) === 'high-risk' || parsed.block.records.some((r) => r.kind === 'v' && r.mode === 'full'))) {
+      await built.prepare()
+    }
     const env: RuleEnv = {
       path: plan.path,
       // Not built means no judged line was seen; both fail closed should a rule ask anyway.
-      effectiveLane: (declared) => (built === null ? 'high-risk' : raiseLane(declared, built.lanePaths, built.globs)),
+      effectiveLane: laneOf,
       judgeRange: () => (built === null ? none : built.judgeRange()),
       runProof: deps.runProof,
       known,
       activeCopy: false,
-      migratedFrom: null,
       say: ctx.stdout,
     }
     if (!parsed.ok) {
@@ -746,9 +806,6 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
     }
     if (plan.path.startsWith(COMPLETED_PLANS_DIR + '/')) {
       env.activeCopy = (await readBlob(deps, head, ACTIVE_PLANS_DIR + '/' + slug + '.md')) !== null
-    }
-    if (oldText !== null && oldText !== '' && oldParsed !== null && !oldParsed.ok && oldParsed.reason === 'absent' && text.slice(parsed.end) === oldText) {
-      env.migratedFrom = oldText
     }
     refusals.push(...checkBlock(oldParsed !== null && oldParsed.ok ? oldParsed.block : null, parsed.block, env))
   }

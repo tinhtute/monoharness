@@ -108,6 +108,8 @@ git remote add origin "$T/remote.git"
 echo "# consumer" >README.md
 git add README.md
 git commit -q -m "chore: initial commit"
+# The default branch the guard forks from: without origin/<branch> it fails closed (R7).
+git push -q origin HEAD:refs/heads/main
 echo "consumer at <tmp>/consumer, remote <tmp>/remote.git"
 
 section "zhrn install"
