@@ -470,7 +470,7 @@ if [ "$MODE" = gate ]; then
         if (lab[i] == "hello") print "hello\t" sz[i] "\t" p95[i]
         if (lab[i] !~ /^plan /) continue
         l = lab[i]; sub(/^plan /, "", l); v = p95[i]
-        if (l ~ /\+ proofs/) v -= pf[sz[i]]
+        if (l ~ /\+ proofs/) { v -= pf[sz[i]]; l = l " - proof floor" }
         print l "\t" sz[i] "\t" v
       }
     }' "$T/results.tsv" \
