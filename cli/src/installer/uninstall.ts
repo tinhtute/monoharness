@@ -29,6 +29,7 @@ import {
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { unregister } from './registry'
 import { assertMigratable, LEGACY_GITIGNORE_WANTS, legacyAgentsSpan, pruneLegacyState, relocateOperations, statePath } from './legacy'
+import { assertHooksRemovable, attributeUninstallOperations, forgetHookHashes, probeGit, recordedHookHashes, removeHooks, uninstallWiring, unsetMergeDriver } from './consumer'
 
 const AGENTS_CREATED_HEADER = '# Agents'
 
@@ -155,10 +156,16 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     ledger.seedLegacyFile(root, AGENTS_TARGET, '')
     ledger.seedLegacyGitignore(root)
   }
+  // An edited zhrn hook refuses the whole uninstall before anything changes.
+  const probed = probeGit(root)
+  const wiring = probed === undefined ? undefined : uninstallWiring(probed)
+  const recordedHooks = recordedHookHashes(root, ledger)
+  if (wiring !== undefined) assertHooksRemovable(root, wiring, recordedHooks)
   const retirement = planRetirement(root, base.files, ledger)
   const operations: Operation[] = [...retirement.operations]
   const files = new Map(retirement.baseFiles)
   const nextLedger = retirement.ledger
+  forgetHookHashes(nextLedger)
   const kept: string[] = []
   const resolved = new Set<string>()
   let bodyOutput = ''
@@ -303,6 +310,10 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     for (const line of [...gitignoreWants, ...LEGACY_GITIGNORE_WANTS]) nextLedger.remove(KIND_GITIGNORE, line)
   }
 
+  const attribute = attributeUninstallOperations(root, nextLedger)
+  operations.push(...attribute.operations)
+  bodyOutput += attribute.output
+
   const manifestOperation = files.size === 0
     ? removeFileOperation(MANIFEST_FILE, manifestBytes)
     : stateWrite(MANIFEST_FILE, serializeBaseManifest(version, new Date().toISOString(), files), manifestBytes)
@@ -316,6 +327,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   pruneEmptyStateDirectories(root)
   pruneLegacyState(root)
   let output = retirement.output + bodyOutput
+  if (wiring !== undefined) output += removeHooks(root, wiring, recordedHooks) + unsetMergeDriver(root)
   const registryWarning = unregister(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
   if (kept.length === 0) {

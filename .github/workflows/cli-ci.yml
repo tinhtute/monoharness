@@ -115,3 +115,93 @@ jobs:
 
       - name: Guard fixture tests (guard-v3)
         run: bash scripts/ci/test-guards.sh
+
+  plan-latency-report:
+    # Report-only (R4 on Linux, block-verbs T5): hello-binary p95 and the
+    # write-script baseline on ubuntu-latest, appended to the step summary.
+    # Never fails the build; the gate lands with the plan verbs.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Latency report (hello binary, replay plans)
+        continue-on-error: true
+        run: bash scripts/ci/bench-plan-latency.sh --report
+
+      - name: Linux --before row (write-script baseline)
+        continue-on-error: true
+        run: |
+          git cat-file -p 3e97d37a2a0f6a955c28fab32ff0890a31bb0d47 >ws.sh
+          BENCH_NOTE="ubuntu-latest runner" bash scripts/ci/bench-plan-latency.sh --before ws.sh >before.tsv 2>before.md
+          { echo '### Write-script baseline (--before)'; echo; cat before.md; echo; echo '<details><summary>latency-before.tsv</summary>'; echo; echo '```'; cat before.tsv; echo '```'; echo '</details>'; } >>"$GITHUB_STEP_SUMMARY"
+
+  plan-guard-range:
+    # R13: replay the plan guard over the PR range with a zhrn built from cli/
+    # (no release carries `plan`), and print the local fix for a conflicting plan.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Install CLI dependencies
+        run: bun install --frozen-lockfile
+        working-directory: cli
+
+      - name: Build zhrn from cli/
+        run: bun build cli/src/cli.ts --target bun --outfile "$RUNNER_TEMP/zhrn"
+
+      - name: Guard the PR range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            # The fork point, as the pre-push hook uses: master's tip would count its later plans as deleted.
+            base=$(git merge-base "$PR_BASE" "$PR_HEAD") head=$PR_HEAD
+          else
+            base=$PUSH_BEFORE head=$PUSH_SHA
+          fi
+          case "$base" in 0000000*|"") echo "no base to compare; skipping"; exit 0;; esac
+          conflicts=$(git merge-tree --write-tree --name-only "$base" "$head" 2>/dev/null | grep '^\.monows/plans/' || true)
+          if ! git merge-tree --write-tree "$base" "$head" >/dev/null 2>&1 && [ -n "$conflicts" ]; then
+            echo "::error::plan conflict in: $conflicts"
+            echo "Fix locally so the zhrn-plan merge driver resolves it: git fetch origin && git merge origin/master"
+          fi
+          "$RUNNER_TEMP/zhrn" plan guard --range "$base..$head"
+
+  plan-latency-gate:
+    # R4 / Q28: p95 minus hello p95 <= 15 ms per verb at 17 KB and 100 KB,
+    # p95(100 KB) - p95(17 KB) <= 3 ms; the p95 table goes to the step summary.
+    # Report-only on ubuntu-latest by owner ruling 2026-12-05: guard rows run
+    # +15.4 to +16.5 ms there (about 10 ms of fixed per-process overhead on that
+    # runner); a miss marks the step, not the job. macOS stays gated locally.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Install CLI dependencies
+        run: bun install --frozen-lockfile
+        working-directory: cli
+
+      - name: Latency gate (table in the step summary)
+        continue-on-error: true
+        run: bash scripts/ci/bench-plan-latency.sh --gate

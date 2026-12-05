@@ -1,0 +1,77 @@
+# before.tsv: per-transition numbers for today's plan writes over the replay fixtures (811a0f0). Rules: bash scripts/ci/bench-plan.sh --rules
+# Regenerate the computed columns: bash scripts/ci/bench-plan.sh --recompute (bench-plan.sh --check asserts they match the fixtures).
+# wall_ms: measured once 2026-12-05, not by bench-plan.sh; host Apple M4 Pro, macOS 15.8.3, bash 5.3.20, warm cache, other agents running on the host.
+# wall_ms: one sample = one call of the work stage's write script (copy of the 7c05f75 file, run outside the repo) against a fresh copy of snapshot N (the plan as of that commit), timed around the call only with perl Time::HiRes.
+# wall_ms: verb = start on the first phase whose status is planned or in-progress that the script accepts (rc 0 on every sample), else close on a checked phase; 62 of 70 rows accepted, all with start (done and gate were each accepted on only 2 of 70 snapshots).
+# wall_ms: round-robin: 1 warm-up pass over the 62 rows discarded, then 10 passes in row order; value = median of the 10 samples (mean of the 5th and 6th). NA = no verb accepted (plan completed, or its phases checked/done).
+plan	index	sha7	diff_bytes	physical_bytes	tokens_read	wall_ms
+post-cutover-hardening	000	ee52088	57065	57065	5042	63.2
+post-cutover-hardening	001	23b00f5	3316	60185	5042	65.0
+post-cutover-hardening	002	a284a41	4330	64111	5147	67.2
+post-cutover-hardening	003	c8d5432	2546	66657	5129	66.8
+post-cutover-hardening	004	6d39f16	166	66823	5020	67.3
+post-cutover-hardening	005	5d8a328	450	67273	4888	68.3
+post-cutover-hardening	006	7e3488b	351	67624	4802	68.4
+post-cutover-hardening	007	e6e7a58	236	67860	4643	67.0
+post-cutover-hardening	008	29d2c7d	1194	69054	4615	66.9
+post-cutover-hardening	009	a699ea4	211	69265	4787	68.8
+post-cutover-hardening	010	f07fcf9	222	69487	4812	68.5
+post-cutover-hardening	011	28f5c24	236	69723	4780	67.5
+post-cutover-hardening	012	b1e4abd	264	69987	4780	68.0
+post-cutover-hardening	013	a345cee	383	70370	4761	69.7
+post-cutover-hardening	014	14ed396	577	70947	4643	69.6
+post-cutover-hardening	015	794ccc5	307	71254	4735	69.3
+post-cutover-hardening	016	f763d5b	286	71540	4756	68.2
+post-cutover-hardening	017	936eeaa	578	72118	4769	68.9
+post-cutover-hardening	018	3df22c5	335	72453	4847	68.0
+post-cutover-hardening	019	e06a071	548	73001	4835	67.8
+post-cutover-hardening	020	6731dca	405	73406	4828	68.1
+post-cutover-hardening	021	3698e43	272	73678	4852	69.2
+post-cutover-hardening	022	e1ec16f	1964	75642	4849	69.4
+post-cutover-hardening	023	e3d1096	520	76162	4746	70.2
+post-cutover-hardening	024	4f2ad7e	844	77006	4801	68.5
+post-cutover-hardening	025	6057873	504	77510	4854	69.9
+post-cutover-hardening	026	168940e	374	77884	4894	70.4
+post-cutover-hardening	027	6281605	293	78177	4875	70.4
+post-cutover-hardening	028	fd9b291	208	78385	4818	70.2
+post-cutover-hardening	029	727e5be	488	78873	4732	70.5
+post-cutover-hardening	030	386ca92	622	79495	4781	70.5
+post-cutover-hardening	031	459e8a3	561	80056	4811	71.0
+post-cutover-hardening	032	3a7e585	2757	81395	4857	71.4
+post-cutover-hardening	033	d2175cd	417	81812	5007	69.4
+post-cutover-hardening	034	479cad9	386	82198	5060	70.0
+post-cutover-hardening	035	fa94d29	514	82712	5034	70.1
+post-cutover-hardening	036	16d10fa	561	83273	5007	70.5
+post-cutover-hardening	037	192be86	618	83891	5007	71.1
+post-cutover-hardening	038	5a0c96b	353	84244	4938	70.2
+post-cutover-hardening	039	86d496f	585	84829	4922	70.1
+post-cutover-hardening	040	1a8d52f	557	85386	4972	70.7
+post-cutover-hardening	041	7f033d0	847	86233	4983	72.1
+post-cutover-hardening	042	fd76597	537	86770	5054	72.2
+post-cutover-hardening	043	13d4a70	386	87156	5034	71.5
+post-cutover-hardening	044	06a921a	762	87918	5042	72.0
+post-cutover-hardening	045	ea36ab8	208	88126	5087	70.9
+post-cutover-hardening	046	6f2c138	502	88628	4999	72.7
+post-cutover-hardening	047	0a66cdd	433	89061	4913	72.2
+post-cutover-hardening	048	c796189	590	89651	4887	71.9
+post-cutover-hardening	049	4028631	679	90330	4938	72.5
+post-cutover-hardening	050	86755ef	291	90621	4917	72.2
+post-cutover-hardening	051	0dfe951	462	91083	4938	72.3
+post-cutover-hardening	052	24e4926	419	91502	4820	71.7
+post-cutover-hardening	053	da7dac8	337	91839	4777	72.2
+post-cutover-hardening	054	d01f84b	663	92502	4692	71.0
+post-cutover-hardening	055	6c54e20	468	92970	4785	71.7
+post-cutover-hardening	056	e58fe93	223	93193	4866	72.3
+post-cutover-hardening	057	7668b45	444	93637	4842	71.2
+post-cutover-hardening	058	c8e21b7	283	93920	4848	72.5
+post-cutover-hardening	059	7ae4dce	501	94421	4835	72.3
+post-cutover-hardening	060	04ccfe7	46659	100828	4794	NA
+skills-to-monoclaudian	000	2c056e9	3957	3957	3400	53.2
+skills-to-monoclaudian	001	a8c5e79	780	4561	3400	NA
+skills-to-monoclaudian	002	298fa4a	314	4671	3350	NA
+skills-to-monoclaudian	003	70d6016	0	4671	3377	NA
+split-monoclaudian	000	e46bb72	14120	14120	3872	55.7
+split-monoclaudian	001	0d44308	3006	16794	3872	NA
+split-monoclaudian	002	3b0ad52	0	16794	3849	NA
+split-monoclaudian	003	7cd493c	600	16950	3849	NA
+split-monoclaudian	004	70d6016	0	16950	3472	NA

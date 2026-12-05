@@ -26,6 +26,7 @@ import {
 } from './ownership'
 import { register } from './registry'
 import { assertMigratable, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations, statePath } from './legacy'
+import { assertNoForeignHooks, attributeInstallOperations, probeGit, recordHookHashes, setMergeDriver, writeHooks } from './consumer'
 
 export interface InstallResult {
   readonly output: string
@@ -118,6 +119,8 @@ function stateWriteOperation(path: string, content: string, root: string): Opera
 export function installProject(inputRoot: string, version = '0.0.0-dev'): InstallResult {
   const root = resolve(inputRoot)
   assertMigratable(root)
+  const wiring = probeGit(root)
+  const recordedHooks = wiring === undefined ? undefined : assertNoForeignHooks(root, wiring)
   const report = detectBrownfield(root)
   let output = renderBrownfieldReport(report)
 
@@ -180,11 +183,24 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
     output += `current    ${GITIGNORE_TARGET} (entries present)\n`
   }
 
+  if (wiring !== undefined) {
+    const attribute = attributeInstallOperations(root, ledger)
+    operations.push(...attribute.operations)
+    output += attribute.output
+    recordHookHashes(ledger)
+  }
+
   operations.push(stateWriteOperation(OWNERSHIP_FILE, ledger.serialize(), root))
   operations.push(stateWriteOperation(MANIFEST_FILE, serializeBaseManifest(version, new Date().toISOString(), files), root))
 
   const result = executeTransaction(root, relocateOperations(root, operations))
   pruneLegacyState(root)
+  if (wiring === undefined || recordedHooks === undefined) {
+    output += 'skipped    plan hooks, .gitattributes and merge driver (not the top level of a git work tree)\n'
+  } else {
+    output += writeHooks(root, wiring, recordedHooks)
+    output += setMergeDriver(root)
+  }
   const registryWarning = register(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
   return { output, operationsApplied: result.operationsApplied }

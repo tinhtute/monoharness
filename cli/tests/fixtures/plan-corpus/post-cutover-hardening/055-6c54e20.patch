@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index bf9060c8449660e3332f8f2556d497357c7dbc1f..e3808f749d3bd2c4c5d2b3c6664d33aa45550b95 100644
+--- a/plan.md
++++ b/plan.md
+@@ -294,6 +294,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T09:29:00Z — mutation-gate — done — T3 PR owner worker (sonnet) PASS: PR #357, head 05053f0; cli-ci.yml job mutation-gate (PR-only, base.sha diff, SHAs checked against tags, setup-node v7.2.0 node24) and the AGENTS.md gate line; CI mutation-gate SUCCESS in 10 s (vacuous: no cli/src line); test-action-pins, doc links, pr-guards, test-weakening rc 0; actionlint not installed. Verifier (opus) spawned
+ - 2026-12-03T09:31:00Z — mutation-gate — done — T4: owner approved (AskUserQuestion "Viết lại"); issue #281 retitled "test: diff-scoped mutation gate for cli/src (TypeScript)" and rewritten from the PR #355 proposed body, with links to #355 and #357; prior body saved in the coordinator scratchpad. Close #281 when #357 merges
+ - 2026-12-03T09:40:00Z — mutation-gate — decision — verifier (opus) APPROVE_WITH_REQUESTS at 05053f0: T3 met (15/15 checks; SHAs match tags, node24; a scratch merge-ref run on a weak registry.ts:6 edit FAILs 50%). Request (1) low: base.sha can differ from the merge ref's first parent, scoring master's own lines (false-positive FAIL shown). Coordinator decision: fix now despite the timebox, because the plan's risks name a mutation-gate false positive on unrelated PRs; one-line change to HEAD^1, coordinator delta check instead of a re-judge. The AGENTS.md hunk is intended (the brief's scope). Same pattern at hook-guard ZHARNESS_BASE_REF → follow-up
++- 2026-12-03T09:42:00Z — mutation-gate — gate — coordinator delta check at 225676f: the only change since the approved 05053f0 is cli-ci.yml (6+/6−), the gate step diffs "$(git rev-parse HEAD^1)" HEAD and the comment states why; pr-guards, test-weakening and test-action-pins rc 0; 15/15 checks SUCCESS, mutation-gate included. Land waits for the owner's merge of PR #357; then close #281. Follow-up: hook-guard ZHARNESS_BASE_REF has the same base.sha pattern
+ 
+ ## Validation
+ 

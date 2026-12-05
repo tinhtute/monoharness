@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index 4205228cd6eccc0f3a2b49bc7d8317c226da5d61..ee764176f111928fa1ea5f969bc27dc8202f1ef2 100644
+--- a/plan.md
++++ b/plan.md
+@@ -241,6 +241,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T08:00:00Z — test-gaps — done — PR owner (opus) fixed requests 1–4: head 2a4b1f7 (plain push), +356/-2 (the 2 are merged imports), 104 pass, 0 hollow of 67, 13 CI checks green; verifier re-judge requested at 2a4b1f7
+ - 2026-12-03T07:58:00Z — test-gaps — decision — verifier (opus) APPROVE at 2a4b1f7 (R9 met; 13 mutants killed; recovery and lock tests 5/5); Land waits for the owner's hand merge of PR #345 (risk-verdict, pr-guards, test-weakening workflows still startup_failure); the gate entry is recorded after the merge, when 2a4b1f7 is in master
+ - 2026-12-03T07:59:00Z — orchestrate — spawn — fan-out of 8 PR owners, each in an isolated worktree from origin/master: issue-286 engineer (opus) fix/issue-286-followups; doc-guards worker (sonnet) docs/post-cutover-doc-guards; ci-pins worker (sonnet) ci/post-cutover-pins; attestation engineer (opus) feat/installer-attestation; skill-frontmatter worker (sonnet) chore/skill-frontmatter-metadata; adr-bytecode worker (sonnet) docs/adr-0023-bytecode; adr-mcp-mirror engineer (opus) feat/skill-mcp-mirror; plugin-eval engineer (opus) feat/plugin-eval-routing. Held by the coordinator: AGENTS.md, CHANGELOG.md, .monows/**; README.md → doc-guards, ADR 0023 → adr-bytecode, .github/workflows/** → ci-pins. Out of the briefs (owner approval): plugin-eval T3 paid run, mcp-mirror model-session probe, mutation-gate (waits for test-gaps + ci-pins)
++- 2026-12-03T07:59:40Z — adr-bytecode — done — PR owner worker (sonnet) PASS: PR #346, head 10cd765, 2 files +8/-1 (scope clean); red with --bytecode added, green after; verifier (opus) spawned at 10cd765
+ 
+ ## Validation
+ 

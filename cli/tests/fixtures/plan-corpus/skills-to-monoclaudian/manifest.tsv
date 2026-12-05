@@ -1,0 +1,5 @@
+index	commit	path	bytes	blob	file
+000	2c056e9ec23e5f15ccb0e350d371d3948ae71ac4	.harness/plans/active/skills-to-monoclaudian.md	3957	436f5d0d4f6f2c918ebfb24ba8b98bcd152262b3	000-2c056e9.snapshot
+001	a8c5e79767cab11b77dad903baa3356682c771f8	.harness/plans/active/skills-to-monoclaudian.md	4561	b5d60c14d679c0f2335b570745e481042ee27aeb	001-a8c5e79.patch
+002	298fa4a291a94155fbea11f87c866ff754372086	.harness/plans/completed/skills-to-monoclaudian.md	4671	f814ad955ad6a4092b6c58ffd131ab6ce3a49cdf	002-298fa4a.patch
+003	70d60162e4c56c28fe8824d3b27e07e3fd51b000	.monows/plans/completed/skills-to-monoclaudian.md	4671	f814ad955ad6a4092b6c58ffd131ab6ce3a49cdf	003-70d6016.patch

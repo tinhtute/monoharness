@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index 653460a4f6560b315ca28c0d353afc8f24fdfd3d..ca91e2d47495fb9f4aae8fa8dd117b8723e411da 100644
+--- a/plan.md
++++ b/plan.md
+@@ -298,6 +298,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T09:45:00Z — orchestrate — land — owner merged PR #357 (mutation-gate T3) at head 225676f → merge 8bc63ab; issue #281 closed with links to #355 and #357; COORD rebased. Phase mutation-gate: T1–T4 done
+ - 2026-12-03T09:50:00Z — orchestrate — decision — owner: skip enabling pull_request_target and immutable releases for now; clean up, land this plan log, cut release v0.40.0, then reinstall everything (AskUserQuestion "Cả hai"). Cleanup: 12 merged agent worktrees trashed and pruned; 26 local branches deleted (12 merged PR branches, 14 worktree-agent-* branches, each an ancestor of origin/master); kept: coord, attestation (#350 open)
+ - 2026-12-03T09:52:00Z — orchestrate — spawn — plan-log PR #358 opened (pr-guards rc 0, 55 commits); release PR owner worker (sonnet) chore/release-0.40.0 from origin/master: version bump, README, CHANGELOG v0.40.0 citing every PR since cli/v0.39.0. Tag after the owner merges
++- 2026-12-03T09:56:00Z — release — gate — coordinator review of PR #359 at 55945f1: version 0.40.0 in cli/package.json and README; CHANGELOG v0.40.0 cites #345–#349, #351–#357 and the direct commits; #358 exempt in .changelogignore; PR owner ran release-guard, test-release-guard (18), test-zharness-ts (105/0), test-zharness-ts-release, doc links rc 0; coordinator pr-guards and test-weakening rc 0. Follow-up: site/*.html still say 0.39.0. Merge order #358 then #359, then tag cli/v0.40.0
+ 
+ ## Validation
+ 

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Fixture tests for the ZGUARD-CORE guard (guard-v3 plan R1/R2; keeps the v2
-# hardening semantics honest). Extracts the core exactly like CI does, then
-# asserts observable guard behavior. Run: bash scripts/ci/test-guards.sh
+# Fixture tests for the git hooks scripts/install-git-hooks.sh installs and for
+# the shell guards in its ZGUARD-CORE block: zhrn plan guard delegation (a stub
+# zhrn records its argv), the missing/too-old zhrn refusal, staged secrets, Bun
+# hollow tests, staleness, install/--force semantics. The plan rules themselves
+# live in zhrn plan guard; their fixtures are scripts/ci/test-plan-guard.sh.
+# Run: bash scripts/ci/test-guards.sh
+# shellcheck disable=SC2015,SC2016 # ok() never fails, so "A && ok || bad" is an if/else; backticks in fixtures are literal
 set -u
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 # Run from inside a Git hook, the caller's GIT_DIR/GIT_INDEX_FILE/... would
 # steer every fixture's git command into the calling repository.
 # shellcheck disable=SC2046
@@ -12,766 +16,265 @@ unset $(git rev-parse --local-env-vars)
 GUARD=$(mktemp)
 awk '$0=="# ZGUARD-CORE-BEGIN"{on=1;next} $0=="# ZGUARD-CORE-END"{on=0} on' \
 	scripts/install-git-hooks.sh > "$GUARD"
-grep -q '^zhrn_guard_entries_of_file()' "$GUARD" || {
-	echo "FAIL - guard core extraction failed"; exit 1; }
-grep -q '^zhrn_guard_at_most_one_active_plan()' "$GUARD" || {
-	echo "FAIL - R5 one-plan guard missing from core"; exit 1; }
-grep -q '^zhrn_guard_completed_plan_phases_done()' "$GUARD" || {
-	echo "FAIL - PHASE-DONE guard missing from core"; exit 1; }
-grep -q '^zhrn_guard_revspec()' "$GUARD" || {
-	echo "FAIL - revision selector missing from core"; exit 1; }
-grep -q '^zhrn_guard_plan_paths()' "$GUARD" || {
-	echo "FAIL - plan path selector missing from core"; exit 1; }
+for fn in zhrn_plan_usable zhrn_plan_touched zhrn_guard_plan zhrn_guard_staged_commit \
+	zhrn_guard_revspec zhrn_guard_bun_hollow_tests zhrn_guard_staged_secrets zhrn_validate_staged_skills; do
+	grep -q "^$fn()" "$GUARD" || { echo "FAIL - $fn missing from the guard core"; exit 1; }
+done
 # shellcheck disable=SC1090
 source "$GUARD"
 
 pass=0
 fail=0
+tmp=$(mktemp -d)
 ok() { pass=$((pass + 1)); echo "  ok  - $1"; }
 bad() { fail=$((fail + 1)); echo "  FAIL - $1"; }
-# PLAN-SHAPE: every fixture plan staged under .monows/plans/active/ carries
-# a well-formed Goal, so the guard under test is the only reason it fails.
-GOAL='## Goal
-- outcome: the fixture plan is guarded
-- success_signal: the guard verdict matches the fixture
-- authority: scripts/ci/test-guards.sh
-- requirements:
-  - R1: the guard runs | acceptance: `test -d .` | source: fixture
-'
-addgoal() { # <plan-file> — insert $GOAL after the frontmatter
-	local t
-	t=$(mktemp)
-	G="$GOAL" awk '{print} /^---$/ && ++n == 2 {print ""; printf "%s", ENVIRON["G"]}' "$1" > "$t" && cat "$t" > "$1"
-	rm -f "$t"
-}
 
-# S1 / R1: a verdict token quoted in a sub-bullet cannot shadow the
-# entry's own first-line verdict (the guard-v3 first-line rule).
-v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` (mode: gate)
-  - quoted prior review: verdict: REQUEST_CHANGES
-  - `test -d .`')
-[ "$v" = "APPROVED" ] &&
-	ok "S1 sub-bullet prose does not shadow first-line APPROVED" ||
-	bad "S1 expected APPROVED, got '$v'"
-
-# R1 converse: a genuine first-line REQUEST_CHANGES still wins.
-v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — review verdict: REQUEST_CHANGES
-  - quoted earlier: verdict: APPROVED
-  - `false`')
-[ "$v" = "REQUEST_CHANGES" ] &&
-	ok "S1 genuine first-line REQUEST_CHANGES respected" ||
-	bad "S1 converse expected REQUEST_CHANGES, got '$v'"
-
-# R1 grammar: both verdict token forms are recognized.
-v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict: `APPROVE_WITH_REQUESTS`')
-[ "$v" = "APPROVE_WITH_REQUESTS" ] &&
-	ok "R1 colon form recognized" ||
-	bad "R1 colon form expected APPROVE_WITH_REQUESTS, got '$v'"
-
-v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` (no colon)')
-[ "$v" = "APPROVED" ] &&
-	ok "R1 backtick form recognized" ||
-	bad "R1 backtick form expected APPROVED, got '$v'"
-
-# R1: no verdict token on the first line -> empty (entry ignored), even
-# when the body prose mentions one.
-v=$(zhrn_anchored_verdict '- `2026-08-28T00:00:00Z` — narrative entry
-  - sub-bullet mentions verdict: APPROVED')
-[ -z "$v" ] &&
-	ok "R1 verdictless first line yields no verdict despite body prose" ||
-	bad "R1 expected empty verdict, got '$v'"
-
-# S2 / R2: an entry without a leading timestamp is still split out as its
-# own entry; indented lines continue the current entry.
-tmp=$(mktemp -d)
-mkdir -p "$tmp/out"
-cat > "$tmp/plan.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- undated APPROVED entry for the fixture, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `test -d .`
-
-- `2026-08-28T00:00:00Z` — dated sibling entry
-  - `test -d .`
-
-## Current State and Next Action
-
-- after validation
-EOF
-zhrn_dump_entries "$tmp/plan.md" "$tmp/out"
-count=$(ls "$tmp/out" | wc -l | tr -d '[:space:]')
-[ "$count" -eq 2 ] &&
-	ok "S2 undated entry split as its own entry (2 entries)" ||
-	bad "S2 expected 2 entries, got $count"
-
-if [ -f "$tmp/out/e0001.txt" ] && head -1 "$tmp/out/e0001.txt" | grep -q "^- undated"; then
-	ok "S2 undated entry is first, full text preserved"
+# CORE: the plan parser is gone from the core; zhrn plan guard owns those rules.
+if grep -qE '^(zhuards_guard_plans|zhrn_guard_entries_of_file|zhrn_guard_append_only|zhrn_guard_baseline|zhrn_plan_shape_problems|zhrn_guard_completed_plan_phases_done)\(\)|_active_plan\(\)' "$GUARD"; then
+	bad "CORE the shell plan parser must be removed from ZGUARD-CORE"
 else
-	bad "S2 undated entry content wrong"
+	ok "CORE no shell plan parser is left in ZGUARD-CORE"
 fi
 
-# S3 / R6 parity: fail-case rejects, pass-case accepts, same-session on a
-# high-risk lane rejects. Fixtures mirror the repository's real entry
-# grammar (verdict `APPROVED`, no colon) and carry frontmatter.
-cat > "$tmp/old.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-EOF
-cat > "$tmp/new-fail.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- `2026-08-28T00:00:00Z` — new gate verdict `APPROVED` with a sabotaged proof
-  - proof_classes: output, unit, integration
-  - judge: independent
-  - judge_model: fable
-  - judged_sha: 0123abcd
-  - `echo sabotaged-proof && false`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-fail.md" 2>/dev/null; then
-	bad "S3 fail-case must reject"
-else
-	ok "S3 fail-case (sabotaged proof) rejects"
-fi
-
-cat > "$tmp/new-pass.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- `2026-08-28T00:00:00Z` — new gate verdict `APPROVED` with a clean proof
-  - proof_classes: output, unit, integration
-  - judge: independent
-  - judge_model: fable
-  - judged_sha: 0123abcd
-  - `test -d .`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-pass.md" 2>/dev/null; then
-	ok "S3 pass-case accepts"
-else
-	bad "S3 pass-case must accept"
-fi
-
-cat > "$tmp/new-judge.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- `2026-08-28T00:00:00Z` — gate verdict `APPROVED` judged same-session
-  - proof_classes: output, unit, integration
-  - judge: `same-session`
-  - `test -d .`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-judge.md" 2>/dev/null; then
-	bad "S3 same-session on high-risk lane must reject"
-else
-	ok "S3 same-session judge on high-risk lane rejects"
-fi
-
-cat > "$tmp/new-full-ss.md" <<'EOF'
----
-lane: normal
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- [2026-08-30 (initiative close)] mode `full` verdict `APPROVED` — judge: `same-session`
-  - proof_classes: output, unit, integration
-  - `test -d .`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-full-ss.md" 2>/dev/null; then
-	bad "H3 mode full + same-session must reject"
-else
-	ok "H3 mode full + same-session rejects"
-fi
-
-cat > "$tmp/new-gate-ss.md" <<'EOF'
----
-lane: normal
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- [2026-08-30 (gate)] mode `gate` verdict `APPROVED` — judge: `same-session`
-  - proof_classes: output, unit, integration
-  - `test -d .`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-gate-ss.md" 2>/dev/null; then
-	ok "H3 mode gate + same-session on normal lane accepts"
-else
-	bad "H3 mode gate + same-session must accept"
-fi
-
-cat > "$tmp/new-gate-quote-full.md" <<'EOF'
----
-lane: normal
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- [2026-08-30 (gate)] mode `gate` verdict `APPROVED` — judge: `same-session`
-  - proof_classes: output, unit, integration
-  - prior close quoted: mode: full
-  - `test -d .`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-gate-quote-full.md" 2>/dev/null; then
-	ok "H3 quoted mode-full in a gate sub-bullet still accepts"
-else
-	bad "H3 quoted mode-full in body must not reject a gate entry"
-fi
-
-# S2/R2 end-to-end: a newly added UNDATED APPROVED entry is visible to the
-# whole guard flow and its proofs are re-executed (fail-case rejects).
-cat > "$tmp/new-undated-fail.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — older entry, already on record
-  - `test -d .`
-
-- undated entry, verdict `APPROVED`, invisible to the v2 guard
-  - proof_classes: output, unit, integration
-  - judge: independent
-  - judge_model: fable
-  - judged_sha: 0123abcd
-  - `echo undated-sabotage && false`
-EOF
-if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/new-undated-fail.md" 2>/dev/null; then
-	bad "S2 undated APPROVED entry must be re-executed (fail-case must reject)"
-else
-	ok "S2 undated APPROVED entry is now guarded (fail-case rejects)"
-fi
-
-# LANE: check.md § Lane Matrix is the single source of truth. Its "Required
-# proof" and "Judge" columns must agree with the guard, and each lane has a
-# positive and a missing-proof case. Changing one side alone fails here.
-matrix=$(awk '/^## Lane Matrix/{on=1} on && /^\| `/{print}' skills/stages/check/references/check.md)
-[ "$(printf '%s\n' "$matrix" | grep -c .)" = 3 ] &&
-	ok "LANE matrix has exactly three lane rows" ||
-	bad "LANE matrix rows not found in check.md"
-for lane in tiny normal high-risk; do
-	row=$(printf '%s\n' "$matrix" | awk -F'|' -v l="\`$lane\`" '{g=$2; gsub(/ /,"",g)} g==l')
-	doc=$(printf '%s\n' "$row" | awk -F'|' '{print $3}' | tr -d '`,' | xargs)
-	judge=$(printf '%s\n' "$row" | awk -F'|' '{print $6}' | tr -d '`' | xargs)
-	[ "$doc" = "$(zhrn_lane_required_proof "$lane")" ] &&
-		ok "LANE $lane required proof matches guard ($doc)" ||
-		bad "LANE $lane doc proof '$doc' != guard '$(zhrn_lane_required_proof "$lane")'"
-	req=$(zhrn_lane_required_proof "$lane" | sed 's/ /, /g')
-	for kind in pos miss ss; do
-		classes="$req"; j=independent
-		[ "$kind" = miss ] && classes=$(printf '%s' "$req" | sed -E 's/(, )?[a-z]+$//')
-		[ "$kind" = ss ] && j=same-session
-		printf -- '---\nlane: %s\n---\n\n## Validation\n\n- `2026-08-27T00:00:00Z` — older entry, already on record\n  - `test -d .`\n\n- `2026-09-03T00:00:00Z` — phase `main` — verdict: APPROVED — mode: gate\n  - `test -d .`\n  - proof_classes: %s\n  - judge: %s\n  - judge_model: fable\n  - judged_sha: 0123abcd\n' \
-			"$lane" "$classes" "$j" > "$tmp/lane-$kind.md"
-	done
-	zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-pos.md" >/dev/null 2>&1 &&
-		ok "LANE $lane positive case accepts" || bad "LANE $lane positive case must accept"
-	if err=$(zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-miss.md" 2>&1 >/dev/null); then
-		bad "LANE $lane missing-proof case must reject"
-	else
-		want=$(zhrn_lane_required_proof "$lane" | awk '{print $NF}')
-		printf '%s' "$err" | grep -q "missing from proof_classes: $want" &&
-			ok "LANE $lane missing proof rejects naming '$want'" ||
-			bad "LANE $lane rejection does not name '$want': $err"
-	fi
-	if zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/lane-ss.md" >/dev/null 2>&1; then
-		got="same-session allowed"
-	else
-		got=independent
-	fi
-	[ "$got" = "$judge" ] &&
-		ok "LANE $lane judge rule matches guard ($judge)" ||
-		bad "LANE $lane doc judge '$judge' but guard behaves as '$got'"
-done
-
-# PATH: final-mode rule. A normal single-phase plan closes on a same-session
-# gate; high-risk and explicit full both demand an independent judge.
-mk_final() {
-	printf -- '---\nlane: %s\n---\n\n## Validation\n\n- `2026-08-27T00:00:00Z` — older entry, already on record\n  - `test -d .`\n\n- `2026-09-03T00:00:00Z` — phase `main` — verdict: APPROVED — mode: %s\n  - `test -d .`\n  - proof_classes: output, unit, integration\n  - judge: same-session\n' "$1" "$2" > "$3"
-}
-mk_final normal gate "$tmp/path-normal.md"
-mk_final high-risk full "$tmp/path-hr.md"
-mk_final normal full "$tmp/path-explicit.md"
-zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-normal.md" >/dev/null 2>&1 &&
-	ok "PATH normal single-phase final gate (same-session) accepts" || bad "PATH normal final gate must accept"
-zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-hr.md" >/dev/null 2>&1 &&
-	bad "PATH high-risk final full must require independent judge" || ok "PATH high-risk final full requires independent judge"
-zhrn_guard_entries_of_file p.md "$tmp/old.md" "$tmp/path-explicit.md" >/dev/null 2>&1 &&
-	bad "PATH explicit full must require independent judge" || ok "PATH explicit full requires independent judge"
-
-# S4 portability: the pre-commit hook's shebang is `#!/bin/bash`, which on
-# macOS is bash 3.2 — no associative arrays, and a hex array subscript there is
-# evaluated as arithmetic and kills the shell. Re-run the two decisive cases
-# under a legacy bash if one is present, so the guard core can never regress
-# into a bash-4-only construct. Old side carries an entry in both cases: that
-# is what populates the hash set and what used to blow up.
-LEGACY_BASH=""
-for cand in /bin/bash /usr/local/bin/bash-3.2; do
-	if [ -x "$cand" ] && case "$("$cand" -c 'echo ${BASH_VERSINFO[0]}')" in 3) true ;; *) false ;; esac; then
-		LEGACY_BASH="$cand"
-		break
-	fi
-done
-
-if [ -n "$LEGACY_BASH" ]; then
-	cat > "$tmp/legacy-old.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — an entry already on record
-  - `test -d .`
-EOF
-	cat > "$tmp/legacy-pass.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — an entry already on record
-  - `test -d .`
-
-- `2026-08-28T00:00:00Z` — honest work, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - judge: independent
-  - judge_model: fable
-  - judged_sha: 0123abcd
-  - `test -d .`
-EOF
-	cat > "$tmp/legacy-fail.md" <<'EOF'
----
-lane: high-risk
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — an entry already on record
-  - `test -d .`
-
-- `2026-08-28T00:00:00Z` — verdict `APPROVED` with a sabotaged proof
-  - proof_classes: output, unit, integration
-  - judge: independent
-  - judge_model: fable
-  - judged_sha: 0123abcd
-  - `echo legacy-sabotage && false`
-EOF
-	legacy_run() {                            # <new-file>; echoes the guard exit code
-		"$LEGACY_BASH" -c '
-			source "$1" || exit 90
-			zhrn_guard_entries_of_file p.md "$2" "$3" >/dev/null 2>&1
-		' _ "$GUARD" "$tmp/legacy-old.md" "$1"
-		echo $?
-	}
-
-	rc=$(legacy_run "$tmp/legacy-pass.md")
-	[ "$rc" = 0 ] &&
-		ok "S4 legacy bash ($("$LEGACY_BASH" -c 'echo $BASH_VERSION')): honest entry accepted" ||
-		bad "S4 legacy bash: honest entry must be accepted, guard exited $rc"
-
-	rc=$(legacy_run "$tmp/legacy-fail.md")
-	[ "$rc" != 0 ] &&
-		ok "S4 legacy bash: sabotaged entry rejected" ||
-		bad "S4 legacy bash: sabotaged entry must be rejected"
-else
-	echo "  skip - S4 legacy bash 3.x not found on this machine"
-fi
-
-# S5 / #85: entry hashes must not depend on trailing blank lines. When
-# `## Validation` is the final section, the last entry ends at EOF; appending a
-# new entry below gives it a trailing blank line. Before the fix that changed
-# its hash and R2 re-executed an entry nobody had touched. The old-side proof
-# carries an observable side effect so a re-run is visible in the output.
-cat > "$tmp/tail-old.md" <<'EOF'
----
-lane: normal
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — entry already on record, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `echo MARKER-OLD-ENTRY-RERUN`
-EOF
-cat > "$tmp/tail-new.md" <<'EOF'
----
-lane: normal
----
-
-## Validation
-
-- `2026-08-27T00:00:00Z` — entry already on record, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `echo MARKER-OLD-ENTRY-RERUN`
-
-- `2026-08-28T00:00:00Z` — newly appended entry, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `test -d .`
-EOF
-s5out=$(zhrn_guard_entries_of_file p.md "$tmp/tail-old.md" "$tmp/tail-new.md" 2>&1)
-s5rc=$?
-[ "$s5rc" -eq 0 ] &&
-	ok "S5 appending to a trailing Validation section is accepted" ||
-	bad "S5 append must be accepted, guard exited $s5rc"
-
-if printf '%s' "$s5out" | grep -q MARKER-OLD-ENTRY-RERUN; then
-	bad "S5 untouched entry was re-executed (#85: trailing blank line changed its hash)"
-else
-	ok "S5 untouched entry is not re-executed when a sibling is appended"
-fi
-
-# R5: at most one non-empty .monows/plans/active/*.md. Zero is idle. Empty files
-# do not count. No `local -A`.
-r5=$(mktemp -d)
-mkdir -p "$r5/.monows/plans/active"
-if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
-	ok "R5 zero active plans accepted"
-else
-	bad "R5 zero must accept"
-fi
-printf 'one\n' > "$r5/.monows/plans/active/one.md"
-if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
-	ok "R5 one active plan accepted"
-else
-	bad "R5 one must accept"
-fi
-printf 'two\n' > "$r5/.monows/plans/active/two.md"
-if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
-	bad "R5 two active plans must reject"
-else
-	ok "R5 two active plans rejected"
-fi
-: > "$r5/.monows/plans/active/two.md"
-if zhrn_guard_at_most_one_active_plan "$r5" 2>/dev/null; then
-	ok "R5 empty second file does not count"
-else
-	bad "R5 empty second file must not reject"
-fi
-rm -rf "$r5"
-
-# ---------------------------------------------------------------------------
-# ADR 0009: revision selection is centralized. These fixtures need real git
-# history, so each builds a throwaway repo and runs the guard inside it.
-# ---------------------------------------------------------------------------
 gfix() { # <dir> — a repo with identity configured and nothing else
 	git -C "$1" init -q
 	git -C "$1" config user.email guard@test
 	git -C "$1" config user.name guard
 	git -C "$1" config commit.gpgsign false
 }
-gplan() { # <file> <marker-for-old-entry>
-	mkdir -p "$(dirname "$1")"
-	cat > "$1" <<EOF
----
-lane: normal
----
 
-$GOAL
-## Validation
-
-- \`2026-09-01T00:00:00Z\` — first gate, verdict \`APPROVED\`
-  - proof_classes: output, unit, integration
-  - \`test -d . && echo $2\`
+# NOZ: PATH without any zhrn, so "zhrn is missing" is real, not assumed.
+NOZ=""
+while IFS= read -r d; do
+	[ -n "$d" ] && [ ! -e "$d/zhrn" ] && NOZ="${NOZ:+$NOZ:}$d"
+done <<< "$(printf '%s\n' "$PATH" | tr ':' '\n')"
+ZSTUB="$tmp/zbin"
+# The stub answers "plan --help" and logs each "plan guard" argv to $ZLOG,
+# exiting ZRC_staged / ZRC_range / ZRC_prepare / ZRC_check (default 0). With
+# ZSTUB_OLD=1 it answers "plan" like zhrn 0.42.0: unknown command, rc 2.
+mkdir -p "$ZSTUB"
+cat > "$ZSTUB/zhrn" <<'EOF'
+#!/bin/sh
+[ "$1" = plan ] || exit 2
+[ -n "${ZSTUB_OLD:-}" ] && { echo "error: unknown command 'plan'" >&2; exit 2; }
+[ "$2" = --help ] && exit 0
+[ "$2" = guard ] || exit 2
+shift 2
+printf 'plan guard %s\n' "$*" >> "$ZLOG"
+case "$1" in
+  --staged) exit "${ZRC_staged:-0}" ;;
+  --range) exit "${ZRC_range:-0}" ;;
+  --trailer) [ "$2" = prepare ] && exit "${ZRC_prepare:-0}"; exit "${ZRC_check:-0}" ;;
+esac
+exit 2
 EOF
-}
+chmod +x "$ZSTUB/zhrn"
 
-# S6: a plan closing out moves active/ -> completed/. The entries it lands in
-# that same commit must be guarded (the old active/-only selector saw nothing),
-# and the entries it already carried must not be re-executed.
-s6=$(mktemp -d)
-gfix "$s6"
-gplan "$s6/.monows/plans/active/p.md" MARKER-S6-OLD
-git -C "$s6" add -A >/dev/null && git -C "$s6" commit -qm base
-mkdir -p "$s6/.monows/plans/completed"
-git -C "$s6" mv .monows/plans/active/p.md .monows/plans/completed/p.md
-cat >> "$s6/.monows/plans/completed/p.md" <<'EOF'
-
-- `2026-09-02T00:00:00Z` — closing gate, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `false`
-EOF
-git -C "$s6" add -A >/dev/null
-s6rev=$( cd "$s6" && zhrn_guard_revspec staged )
-s6base=$(printf '%s' "$s6rev" | cut -f1)
-s6head=$(printf '%s' "$s6rev" | cut -f2)
-s6paths=$( cd "$s6" && zhrn_guard_plan_paths "$s6base" "$s6head" )
-[ "$s6paths" = ".monows/plans/completed/p.md" ] &&
-	ok "S6 selector sees a plan renamed into completed/" ||
-	bad "S6 selector returned '$s6paths', want .monows/plans/completed/p.md"
-
-s6tmp=$(mktemp -d)
-s6out=$( cd "$s6" && zhuards_guard_plans "$s6paths" "$s6base" "$s6head" "$s6tmp" 2>&1 )
-s6rc=$?
-[ "$s6rc" -ne 0 ] &&
-	ok "S6 a failing proof landed with the closure is rejected" ||
-	bad "S6 closure entry must be guarded, guard exited $s6rc"
-if printf '%s' "$s6out" | grep -q MARKER-S6-OLD; then
-	bad "S6 the renamed plan's pre-existing entry was re-executed"
-else
-	ok "S6 rename resolves to the predecessor; old entries are not re-run"
-fi
-rm -rf "$s6" "$s6tmp"
-
-# S6b: v0.31.0 moves docs/plans/ to .monows/plans/. Entries the moved plans
-# already carried must not be re-executed; one added in the move still is.
-s6b=$(mktemp -d)
-gfix "$s6b"
-gplan "$s6b/docs/plans/completed/q.md" MARKER-S6B-DONE
-gplan "$s6b/docs/plans/active/p.md" MARKER-S6B-ACTIVE
-git -C "$s6b" add -A >/dev/null && git -C "$s6b" commit -qm base
-mkdir -p "$s6b/.monows"
-git -C "$s6b" mv docs/plans .monows/plans
-cat >> "$s6b/.monows/plans/active/p.md" <<'EOF'
-
-- `2026-09-02T00:00:00Z` — move gate, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `false`
-EOF
-git -C "$s6b" add -A >/dev/null
-s6brev=$( cd "$s6b" && zhrn_guard_revspec staged )
-s6bpaths=$( cd "$s6b" && zhrn_guard_plan_paths "$(printf '%s' "$s6brev" | cut -f1)" "$(printf '%s' "$s6brev" | cut -f2)" )
-s6btmp=$(mktemp -d)
-s6bout=$( cd "$s6b" && zhuards_guard_plans "$s6bpaths" "$(printf '%s' "$s6brev" | cut -f1)" "$(printf '%s' "$s6brev" | cut -f2)" "$s6btmp" 2>&1 )
-s6brc=$?
-[ "$s6brc" -ne 0 ] &&
-	ok "S6b an entry added in the layout move is guarded" ||
-	bad "S6b the move's new entry must be guarded, guard exited $s6brc"
-if printf '%s' "$s6bout" | grep -q 'MARKER-S6B'; then
-	bad "S6b moved plans' pre-existing entries were re-executed"
-else
-	ok "S6b docs/plans -> .monows/plans resolves to the predecessor"
-fi
-rm -rf "$s6b" "$s6btmp"
-
-# S6c: v0.37.0 moves .harness/plans/ to .monows/plans/. Same contract as S6b.
-s6c=$(mktemp -d)
-gfix "$s6c"
-gplan "$s6c/.harness/plans/completed/q.md" MARKER-S6C-DONE
-gplan "$s6c/.harness/plans/active/p.md" MARKER-S6C-ACTIVE
-git -C "$s6c" add -A >/dev/null && git -C "$s6c" commit -qm base
-mkdir -p "$s6c/.monows"
-git -C "$s6c" mv .harness/plans .monows/plans
-cat >> "$s6c/.monows/plans/active/p.md" <<'EOF'
-
-- `2026-09-02T00:00:00Z` — move gate, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `false`
-EOF
-git -C "$s6c" add -A >/dev/null
-s6crev=$( cd "$s6c" && zhrn_guard_revspec staged )
-s6cpaths=$( cd "$s6c" && zhrn_guard_plan_paths "$(printf '%s' "$s6crev" | cut -f1)" "$(printf '%s' "$s6crev" | cut -f2)" )
-s6ctmp=$(mktemp -d)
-s6cout=$( cd "$s6c" && zhuards_guard_plans "$s6cpaths" "$(printf '%s' "$s6crev" | cut -f1)" "$(printf '%s' "$s6crev" | cut -f2)" "$s6ctmp" 2>&1 )
-s6crc=$?
-[ "$s6crc" -ne 0 ] &&
-	ok "S6c an entry added in the layout move is guarded" ||
-	bad "S6c the move's new entry must be guarded, guard exited $s6crc"
-if printf '%s' "$s6cout" | grep -q 'MARKER-S6C'; then
-	bad "S6c moved plans' pre-existing entries were re-executed"
-else
-	ok "S6c .harness/plans -> .monows/plans resolves to the predecessor"
-fi
-rm -rf "$s6c" "$s6ctmp"
-
-# S7: a push carrying two commits. The entry lands in the first of them, so a
-# HEAD~1..HEAD window never sees it; the range base does.
-s7=$(mktemp -d)
-gfix "$s7"
-printf 'seed\n' > "$s7/seed.txt"
-git -C "$s7" add -A >/dev/null && git -C "$s7" commit -qm seed
-s7base=$(git -C "$s7" rev-parse HEAD)
-gplan "$s7/.monows/plans/active/p.md" MARKER-S7
-cat >> "$s7/.monows/plans/active/p.md" <<'EOF'
-
-- `2026-09-02T00:00:00Z` — second gate, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `false`
-EOF
-git -C "$s7" add -A >/dev/null && git -C "$s7" commit -qm "plan lands here"
-printf 'unrelated\n' > "$s7/other.txt"
-git -C "$s7" add -A >/dev/null && git -C "$s7" commit -qm "unrelated follow-up"
-s7head=$(git -C "$s7" rev-parse HEAD)
-
-s7prev=$( cd "$s7" && zhrn_guard_plan_paths "$s7head~1" "$s7head" )
-[ -z "$s7prev" ] &&
-	ok "S7 the single-commit window is blind to the earlier commit's plan" ||
-	bad "S7 fixture is not exercising the gap: HEAD~1 window saw '$s7prev'"
-
-s7paths=$( cd "$s7" && zhrn_guard_plan_paths "$s7base" "$s7head" )
-[ "$s7paths" = ".monows/plans/active/p.md" ] &&
-	ok "S7 the range selector sees the plan across both commits" ||
-	bad "S7 range selector returned '$s7paths'"
-
-s7tmp=$(mktemp -d)
-( cd "$s7" && zhuards_guard_plans "$s7paths" "$s7base" "$s7head" "$s7tmp" ) >/dev/null 2>&1
-s7rc=$?
-[ "$s7rc" -ne 0 ] &&
-	ok "S7 the failing proof pushed two commits back is rejected" ||
-	bad "S7 range guard must reject, exited $s7rc"
-
-# revspec resolves that same range from the push event's before-SHA.
-s7rev=$( cd "$s7" && ZHRN_BEFORE_SHA="$s7base" ZHRN_HEAD_SHA="$s7head" \
-	zhrn_guard_revspec push )
-[ "$s7rev" = "$(printf '%s\t%s' "$s7base" "$s7head")" ] &&
+# REVSPEC: pre-push resolves its range base here (ADR 0009); no base fails closed.
+rv=$(mktemp -d)
+gfix "$rv"
+printf 'seed\n' > "$rv/seed.txt"
+git -C "$rv" add -A >/dev/null && git -C "$rv" commit -qm seed
+rvbase=$(git -C "$rv" rev-parse HEAD)
+printf 'x\n' > "$rv/x.txt"
+git -C "$rv" add -A >/dev/null && git -C "$rv" commit -qm one
+printf 'y\n' > "$rv/y.txt"
+git -C "$rv" add -A >/dev/null && git -C "$rv" commit -qm two
+rvhead=$(git -C "$rv" rev-parse HEAD)
+rvrev=$( cd "$rv" && ZHRN_BEFORE_SHA="$rvbase" ZHRN_HEAD_SHA="$rvhead" zhrn_guard_revspec push )
+[ "$rvrev" = "$(printf '%s\t%s' "$rvbase" "$rvhead")" ] &&
 	ok "revspec push resolves the event's before-SHA as the base" ||
-	bad "revspec push returned '$s7rev'"
-
-# Fail closed: no before-SHA, no default branch to fall back to.
-s7fc=$( cd "$s7" && ZHRN_BEFORE_SHA="" ZHRN_HEAD_SHA="$s7head" \
+	bad "revspec push returned '$rvrev'"
+git -C "$rv" branch base "$rvbase"
+rvrev=$( cd "$rv" && ZHRN_BASE_REF=base ZHRN_HEAD_SHA="$rvhead" zhrn_guard_revspec pr )
+[ "$rvrev" = "$(printf '%s\t%s' "$rvbase" "$rvhead")" ] &&
+	ok "revspec pr resolves the merge-base with the base ref" ||
+	bad "revspec pr returned '$rvrev'"
+rvfc=$( cd "$rv" && ZHRN_BEFORE_SHA="" ZHRN_HEAD_SHA="$rvhead" \
 	ZHRN_DEFAULT_BRANCH=origin/does-not-exist zhrn_guard_revspec push 2>&1 )
-s7fcrc=$?
-[ "$s7fcrc" -ne 0 ] && printf '%s' "$s7fc" | grep -q "FAILED CLOSED" &&
+rvfcrc=$?
+[ "$rvfcrc" -ne 0 ] && printf '%s' "$rvfc" | grep -q "FAILED CLOSED" &&
 	ok "revspec with no resolvable base fails closed instead of guessing" ||
-	bad "revspec must fail closed, exited $s7fcrc (out: $s7fc)"
-
-if ( cd "$s7" && zhrn_guard_revspec bogus ) >/dev/null 2>&1; then
+	bad "revspec must fail closed, exited $rvfcrc (out: $rvfc)"
+if ( cd "$rv" && zhrn_guard_revspec bogus ) >/dev/null 2>&1; then
 	bad "revspec must reject an unknown event"
 else
 	ok "revspec rejects an unknown event"
 fi
-rm -rf "$s7" "$s7tmp"
+rm -rf "$rv"
 
-# S8: the index is what becomes the commit, so the one-active-plan gate reads
-# staged blobs. An unstaged second plan is worktree noise, not a claim.
-s8=$(mktemp -d)
-gfix "$s8"
-mkdir -p "$s8/.monows/plans/active"
-printf 'one\n' > "$s8/.monows/plans/active/one.md"
-git -C "$s8" add -A >/dev/null && git -C "$s8" commit -qm one
-printf 'two\n' > "$s8/.monows/plans/active/two.md"
-if zhrn_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
-	ok "S8 an unstaged second plan does not gate the commit"
+# DELEGATE: the hooks hand every plan rule to zhrn plan guard and propagate its
+# refusal. A stub zhrn records the argv; with no usable zhrn a change touching
+# .monows/plans/ is refused with the install command, any other change passes.
+dg="$tmp/dg/w"
+git init -q --bare "$tmp/dg/remote.git"
+mkdir -p "$dg/scripts"
+gfix "$dg"
+git -C "$dg" symbolic-ref HEAD refs/heads/master
+git -C "$dg" config core.hooksPath "$dg/.git/hooks"
+git -C "$dg" remote add origin "$tmp/dg/remote.git"
+cp scripts/install-git-hooks.sh "$dg/scripts/"
+printf 'node_modules\n' > "$dg/.gitignore"
+git -C "$dg" add -A && git -C "$dg" commit -qm "chore: seed" && git -C "$dg" push -q origin master 2>/dev/null
+( cd "$dg" && bash scripts/install-git-hooks.sh ) >/dev/null 2>&1
+dg_all=1
+for h in pre-commit prepare-commit-msg commit-msg pre-merge-commit pre-push; do
+	[ -x "$dg/.git/hooks/$h" ] && grep -q '^ZHRN_HOOK_SOURCE=' "$dg/.git/hooks/$h" || dg_all=0
+done
+[ "$dg_all" = 1 ] && ok "INSTALL creates the five hooks, each marked as ours" ||
+	bad "INSTALL must create pre-commit, prepare-commit-msg, commit-msg, pre-merge-commit and pre-push"
+nz() { ( cd "$dg" && HOME="$tmp/home" PATH="$NOZ" "$@" ) > "$tmp/dg.out" 2>&1; }                     # no zhrn on PATH
+zs() { ( cd "$dg" && HOME="$tmp/home" PATH="$ZSTUB:$PATH" ZLOG="$tmp/zlog" "$@" ) > "$tmp/dg.out" 2>&1; } # the stub first on PATH
+dg_head() { git -C "$dg" rev-parse HEAD; }
+dg_plan() { mkdir -p "$dg/.monows/plans/active" && printf '%s\n' "$1" >> "$dg/.monows/plans/active/p.md"; }
+dg_refused() { # <label>: rc != 0, one refusal line naming the install command, HEAD unchanged since $dg_before
+	[ "$1" != 0 ] && [ "$(grep -c '^refused: zhrn: ' "$tmp/dg.out")" = 1 ] &&
+		grep -qF "next: gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/monoharness/contents/scripts/install-zhrn.sh | bash" "$tmp/dg.out" && [ "$(dg_head)" = "$dg_before" ]
+}
+
+if ( PATH="$NOZ" command -v zhrn ) >/dev/null 2>&1 || ! ( PATH="$NOZ" command -v git ) >/dev/null 2>&1; then
+	echo "  SKIP - ABSENT fixtures: no PATH without zhrn but with git could be built; the missing-zhrn rule is NOT tested here"
 else
-	bad "S8 staged mode must ignore an unstaged worktree file"
+	printf 'b\n' > "$dg/b.txt"
+	nz git add -A && nz git commit -qm "chore: b"; rc=$?
+	[ "$rc" = 0 ] && ok "ABSENT a commit that touches no plan passes without zhrn" ||
+		bad "ABSENT a commit without plans must pass without zhrn: rc=$rc $(tail -3 "$tmp/dg.out")"
+	dg_before=$(dg_head)
+	dg_plan "# p"
+	nz git add -A && nz git commit -qm "feat: plan"; rc=$?
+	dg_refused "$rc" && ok "ABSENT a plan commit is refused with the install command on one line" ||
+		bad "ABSENT a plan commit without zhrn must be refused: rc=$rc $(tail -3 "$tmp/dg.out")"
+	zs env ZSTUB_OLD=1 git commit -qm "feat: plan"; rc=$?
+	dg_refused "$rc" && ok "OLD a plan commit with a zhrn lacking plan is refused the same way" ||
+		bad "OLD a plan commit with a too-old zhrn must be refused: rc=$rc $(tail -3 "$tmp/dg.out")"
+	mkdir -p "$tmp/hz/.local/bin" && cp "$ZSTUB/zhrn" "$tmp/hz/.local/bin/zhrn"
+	( cd "$dg" && HOME="$tmp/hz" PATH="$NOZ" git commit -qm "feat: plan" ) > "$tmp/dg.out" 2>&1; rc=$?
+	[ "$rc" != 0 ] && [ "$(dg_head)" = "$dg_before" ] &&
+		grep -qF 'next: export PATH="$HOME/.local/bin:$PATH"' "$tmp/dg.out" &&
+		ok "OFF-PATH a usable ~/.local/bin/zhrn off PATH gets the PATH fix line" ||
+		bad "OFF-PATH a plan commit must name the PATH fix: rc=$rc $(tail -3 "$tmp/dg.out")"
+	git -C "$dg" reset -q
+	printf 'c\n' > "$dg/c.txt"
+	zs env ZSTUB_OLD=1 sh -c 'git add c.txt && git commit -qm "chore: c"'; rc=$?
+	[ "$rc" = 0 ] && ok "OLD a commit that touches no plan passes with a too-old zhrn" ||
+		bad "OLD a commit without plans must pass with a too-old zhrn: rc=$rc $(tail -3 "$tmp/dg.out")"
 fi
-if zhrn_guard_at_most_one_active_plan "$s8" 2>/dev/null; then
-	bad "S8 worktree mode must still see the second file (advisory)"
+
+git -C "$dg" checkout -qb feat
+dg_plan "# p feat"
+rm -f "$tmp/zlog"
+zs sh -c 'git add -A && git commit -qm "feat: plan"'; rc=$?
+dg_log=$(cat "$tmp/zlog" 2>/dev/null)
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$dg_log" | sed -n 1p)" = "plan guard --staged" ] &&
+	printf '%s\n' "$dg_log" | sed -n 2p | grep -qE '^plan guard --trailer prepare .*COMMIT_EDITMSG$' &&
+	printf '%s\n' "$dg_log" | sed -n 3p | grep -qE '^plan guard --trailer check .*COMMIT_EDITMSG$' &&
+	[ "$(printf '%s\n' "$dg_log" | grep -c .)" = 3 ] &&
+	ok "STUB a commit calls guard --staged, --trailer prepare, --trailer check, in that order" ||
+	bad "STUB commit argv: rc=$rc log: $(printf '%s' "$dg_log" | tr '\n' '|')"
+for k in staged check; do
+	dg_before=$(dg_head)
+	dg_plan "# p $k"
+	zs env "ZRC_$k=1" sh -c 'git add -A && git commit -qm "feat: refused"'; rc=$?
+	[ "$rc" != 0 ] && [ "$(dg_head)" = "$dg_before" ] &&
+		ok "STUB a refusal from guard ($k) refuses the commit" ||
+		bad "STUB guard ($k) rc 1 must refuse the commit: rc=$rc"
+	git -C "$dg" checkout -q -- .monows 2>/dev/null; git -C "$dg" reset -q --hard
+done
+
+if [ -n "$NOZ" ] && ! ( PATH="$NOZ" command -v zhrn ) >/dev/null 2>&1; then
+	dg_before=$(dg_head)
+	nz git rm -q .monows/plans/active/p.md && nz git commit -qm "chore: drop plan"; rc=$?
+	dg_refused "$rc" && ok "ABSENT deleting a plan counts as touching .monows/plans/" ||
+		bad "ABSENT a plan deletion without zhrn must be refused: rc=$rc $(tail -3 "$tmp/dg.out")"
+	git -C "$dg" reset -q --hard
+fi
+
+dg_before=$(dg_head)
+printf 'd\n' > "$dg/d.txt"
+zs sh -c 'git add d.txt && git commit -q -m "update stuff" -m "feat: a body line"'; rc=$?
+[ "$rc" != 0 ] && grep -q 'Invalid commit message format' "$tmp/dg.out" && [ "$(dg_head)" = "$dg_before" ] &&
+	ok "SUBJECT a non-conventional subject is refused even when a body line conforms" ||
+	bad "SUBJECT only the subject may satisfy the conventional check: rc=$rc"
+git -C "$dg" reset -q --hard; rm -f "$dg/d.txt"
+
+# PUSH: one --range <merge-base>..<sha> call per pushed branch ref.
+dg_mb=$(git -C "$dg" merge-base origin/master feat)
+dg_sha=$(git -C "$dg" rev-parse feat)
+rm -f "$tmp/zlog"
+zs env ZRC_range=1 git push -q origin feat; rc=$?
+[ "$rc" != 0 ] && ! git -C "$tmp/dg/remote.git" rev-parse -q --verify refs/heads/feat >/dev/null &&
+	ok "PUSH a refusal from guard --range refuses the push" ||
+	bad "PUSH guard --range rc 1 must refuse the push: rc=$rc"
+rm -f "$tmp/zlog"
+zs git push -q origin feat; rc=$?
+[ "$rc" = 0 ] && [ "$(cat "$tmp/zlog" 2>/dev/null)" = "plan guard --range $dg_mb..$dg_sha" ] &&
+	[ "$(git -C "$tmp/dg/remote.git" rev-parse refs/heads/feat)" = "$dg_sha" ] &&
+	ok "PUSH calls guard --range <merge-base>..<pushed sha> once and pushes" ||
+	bad "PUSH argv: rc=$rc log: $(tr '\n' '|' < "$tmp/zlog" 2>/dev/null)"
+if [ -n "$NOZ" ] && ! ( PATH="$NOZ" command -v zhrn ) >/dev/null 2>&1; then
+	nz git push -q origin feat:refs/heads/feat2; rc=$?
+	[ "$rc" != 0 ] && grep -q '^refused: zhrn: ' "$tmp/dg.out" &&
+		! git -C "$tmp/dg/remote.git" rev-parse -q --verify refs/heads/feat2 >/dev/null &&
+		ok "ABSENT a pushed range touching .monows/plans/ is refused without zhrn" ||
+		bad "ABSENT a plan range push without zhrn must be refused: rc=$rc $(tail -3 "$tmp/dg.out")"
+	nz git push -q origin master:refs/heads/side; rc=$?
+	[ "$rc" = 0 ] && ok "ABSENT a pushed range with no plan change passes without zhrn" ||
+		bad "ABSENT a push without plan changes must pass: rc=$rc $(tail -3 "$tmp/dg.out")"
+fi
+
+# PMC: a merge git commits by itself runs pre-merge-commit, which runs guard --staged.
+git -C "$dg" checkout -q master
+dg_before=$(dg_head)
+rm -f "$tmp/zlog"
+zs env ZRC_staged=1 git merge -q --no-ff -m "chore: merge feat" feat; rc=$?
+[ "$rc" != 0 ] && [ "$(dg_head)" = "$dg_before" ] && grep -qx 'plan guard --staged' "$tmp/zlog" &&
+	ok "PMC a refusal from guard --staged refuses a merge git commits itself" ||
+	bad "PMC guard --staged rc 1 must refuse the merge: rc=$rc"
+git -C "$dg" merge --abort 2>/dev/null; git -C "$dg" reset -q --hard "$dg_before"
+rm -f "$tmp/zlog"
+zs git merge -q --no-ff -m "chore: merge feat" feat; rc=$?
+[ "$rc" = 0 ] && git -C "$dg" rev-parse -q --verify HEAD^2 >/dev/null && grep -qx 'plan guard --staged' "$tmp/zlog" &&
+	ok "PMC a clean merge is guarded by guard --staged and committed" ||
+	bad "PMC a clean merge must run guard --staged and commit: rc=$rc $(tail -3 "$tmp/dg.out")"
+
+# ROOT: the first push to an empty remote (no default branch yet) starts its
+# range at the empty tree (S2); the missing-zhrn rule applies to it too.
+rt="$tmp/rt/w"
+git init -q --bare "$tmp/rt/remote.git"
+mkdir -p "$rt/scripts"
+gfix "$rt"
+git -C "$rt" symbolic-ref HEAD refs/heads/master
+git -C "$rt" config core.hooksPath "$rt/.git/hooks"
+git -C "$rt" remote add origin "$tmp/rt/remote.git"
+cp scripts/install-git-hooks.sh "$rt/scripts/"
+( cd "$rt" && bash scripts/install-git-hooks.sh ) >/dev/null 2>&1
+rt_run() { ( cd "$rt" && HOME="$tmp/home" ZLOG="$tmp/rtlog" "$@" ) > "$tmp/rt.out" 2>&1; }
+printf 'seed\n' > "$rt/seed.txt"
+rt_run env PATH="$ZSTUB:$PATH" sh -c 'git add -A && git commit -qm "chore: seed"'
+rt_sha=$(git -C "$rt" rev-parse HEAD)
+: > "$tmp/rtlog"
+rt_run env PATH="$ZSTUB:$PATH" git push -q origin master; rc=$?
+[ "$rc" = 0 ] && [ "$(cat "$tmp/rtlog")" = "plan guard --range 4b825dc642cb6eb9a060e54bf8d69288fbee4904..$rt_sha" ] &&
+	ok "ROOT the first push to an empty remote calls --range from the empty tree" ||
+	bad "ROOT first push: rc=$rc argv=$(cat "$tmp/rtlog") $(tail -3 "$tmp/rt.out")"
+if ( PATH="$NOZ" command -v zhrn ) >/dev/null 2>&1 || ! ( PATH="$NOZ" command -v git ) >/dev/null 2>&1; then
+	echo "  SKIP - ROOT ABSENT fixtures: no PATH without zhrn but with git could be built"
 else
-	ok "S8 worktree mode still reports the second file"
+	git -C "$rt" update-ref -d refs/remotes/origin/master
+	git --git-dir="$tmp/rt/remote.git" update-ref -d refs/heads/master
+	rt_run env PATH="$NOZ" git push -q origin master:refs/heads/plain; rc=$?
+	[ "$rc" = 0 ] && ok "ROOT ABSENT a root push with no plan change passes without zhrn" ||
+		bad "ROOT ABSENT a root push without plans must pass: rc=$rc $(tail -3 "$tmp/rt.out")"
+	git -C "$rt" checkout -q --orphan fresh
+	mkdir -p "$rt/.monows/plans/active" && printf 'plan\n' > "$rt/.monows/plans/active/p.md"
+	rt_run env PATH="$ZSTUB:$PATH" sh -c 'git add -A && git commit -qm "feat: plan"'
+	git --git-dir="$tmp/rt/remote.git" update-ref -d refs/heads/plain
+	rt_run env PATH="$NOZ" git push -q origin fresh:refs/heads/master; rc=$?
+	[ "$rc" != 0 ] && grep -q '^refused: zhrn: ' "$tmp/rt.out" &&
+		! git --git-dir="$tmp/rt/remote.git" rev-parse -q --verify refs/heads/master >/dev/null &&
+		ok "ROOT ABSENT a root push carrying a plan is refused without zhrn" ||
+		bad "ROOT ABSENT a root plan push must be refused: rc=$rc $(tail -3 "$tmp/rt.out")"
 fi
-git -C "$s8" add -A >/dev/null
-if zhrn_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
-	bad "S8 two staged plans must reject"
-else
-	ok "S8 two staged plans rejected"
-fi
-: > "$s8/.monows/plans/active/two.md"
-git -C "$s8" add -A >/dev/null
-if zhrn_guard_at_most_one_active_plan "$s8" staged 2>/dev/null; then
-	ok "S8 an empty staged second file does not count"
-else
-	bad "S8 empty staged second file must not reject"
-fi
-rm -rf "$s8"
-
-# PHASE-DONE: a completed plan whose lifecycle_status: completed must show
-# every phase status: done.
-pd=$(mktemp -d)
-cat > "$pd/all-done.md" <<'EOF'
-## Phases and Verification
-
-- phase_slug: alpha
-  story_id: X1
-  status: done
-
-- phase_slug: beta
-  story_id: X2
-  status: done
-
-## Current State and Next Action
-
-- lifecycle_status: completed
-EOF
-if zhrn_guard_completed_plan_phases_done p.md "$pd/all-done.md" 2>/dev/null; then
-	ok "PHASE-DONE all phases done + completed accepts"
-else
-	bad "PHASE-DONE all phases done + completed must accept"
-fi
-
-cat > "$pd/mixed.md" <<'EOF'
-## Phases and Verification
-
-- phase_slug: alpha
-  story_id: X1
-  status: checked
-
-- phase_slug: beta
-  story_id: X2
-  status: done
-
-## Current State and Next Action
-
-- lifecycle_status: completed
-EOF
-pd_out=$(zhrn_guard_completed_plan_phases_done p.md "$pd/mixed.md" 2>&1)
-pd_rc=$?
-if [ "$pd_rc" -ne 0 ]; then
-	ok "PHASE-DONE mixed statuses under completed rejects"
-else
-	bad "PHASE-DONE mixed statuses under completed must reject"
-fi
-printf '%s' "$pd_out" | grep -q "alpha: checked" &&
-	ok "PHASE-DONE names the offending phase and its status" ||
-	bad "PHASE-DONE must name the offending phase, got: $pd_out"
-
-cat > "$pd/in-progress.md" <<'EOF'
-## Phases and Verification
-
-- phase_slug: alpha
-  story_id: X1
-  status: checked
-
-## Current State and Next Action
-
-- lifecycle_status: in-progress
-EOF
-if zhrn_guard_completed_plan_phases_done p.md "$pd/in-progress.md" 2>/dev/null; then
-	ok "PHASE-DONE non-completed lifecycle is a no-op regardless of phase status"
-else
-	bad "PHASE-DONE non-completed lifecycle must not reject"
-fi
-rm -rf "$pd"
 
 # record-check.sh: convenience runner, not the guarantee. Pass/fail keep the
 # proof's exit code; timeout → gtimeout → unbounded (stock macOS has neither).
@@ -801,6 +304,7 @@ rm -rf "$rc_bin"
 hk=$(mktemp -d)
 gfix "$hk"
 hk_install() { ( cd "$hk" && bash "$OLDPWD/scripts/install-git-hooks.sh" "$@" ) >/dev/null 2>&1; }
+# shellcheck disable=SC2119 # hk_install forwards its own arguments, none here
 hk_install && [ -x "$hk/.git/hooks/pre-commit" ] &&
 	ok "R16 fresh install creates the pre-commit hook" ||
 	bad "R16 fresh install did not create the hook"
@@ -808,7 +312,9 @@ hk_want=$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)
 hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_want" ] &&
 	ok "R16 re-install over a current hook exits 0 and keeps it" ||
 	bad "R16 re-install over a current hook failed"
-sed -i.bak 's/zhuards_guard_plans "$plans" "$gbase" "$ghead" "$tmpdir"/zhuards_guard_plans "$plans" staged "$tmpdir"/' "$hk/.git/hooks/pre-commit"
+sed -i.bak 's/^zhrn_guard_staged_commit || exit 1$/zhrn_guard_staged_commit || true/' "$hk/.git/hooks/pre-commit"
+cmp -s "$hk/.git/hooks/pre-commit" "$hk/.git/hooks/pre-commit.bak" &&
+	bad "R16 fixture: the stale edit did not change the installed hook"
 hk_install && [ "$(shasum "$hk/.git/hooks/pre-commit" | cut -d' ' -f1)" = "$hk_want" ] &&
 	ok "R16 stale zhrn hook is replaced without --force" ||
 	bad "R16 stale zhrn hook was kept"
@@ -833,127 +339,27 @@ else
 		ok "R16 foreign hook is refused and left in place" ||
 		bad "R16 foreign hook was modified"
 fi
+# The commit-msg hook from before the zhrn plan guard is ours: replaced
+# without --force. A foreign prepare-commit-msg is refused and kept.
+printf '#!/bin/bash\n# Commit-msg hook: Validate conventional commit format\nexit 0\n' > "$hk/.git/hooks/commit-msg"
+hk_install --force
+printf '#!/bin/bash\n# Commit-msg hook: Validate conventional commit format\nexit 0\n' > "$hk/.git/hooks/commit-msg"
+hk_install && grep -q '^ZHRN_HOOK_SOURCE=' "$hk/.git/hooks/commit-msg" &&
+	ok "R16 the pre-zhrn-plan commit-msg hook is replaced without --force" ||
+	bad "R16 the legacy commit-msg hook must be replaced without --force"
+printf '#!/bin/sh\necho foreign\n' > "$hk/.git/hooks/prepare-commit-msg"
+if hk_install; then
+	bad "R16 a foreign prepare-commit-msg hook must make the installer exit non-zero"
+else
+	grep -q '^echo foreign$' "$hk/.git/hooks/prepare-commit-msg" &&
+		ok "R16 a foreign prepare-commit-msg hook is refused and left in place" ||
+		bad "R16 a foreign prepare-commit-msg hook was modified"
+fi
+hk_install --force && grep -q '^ZHRN_HOOK_SOURCE=' "$hk/.git/hooks/prepare-commit-msg" &&
+	ok "R16 --force overwrites a foreign hook" ||
+	bad "R16 --force must overwrite a foreign hook"
 rm -rf "$hk"
 
-# PP: the pre-push hook guards the branch range, as CI does. Commit A lands an
-# entry whose proof passes; commit B breaks that proof without touching the
-# plan, so each pre-commit accepts. The push must be rejected until it holds.
-pp=$(mktemp -d)
-git init -q --bare "$pp/remote.git"
-mkdir -p "$pp/w/scripts"
-gfix "$pp/w"
-git -C "$pp/w" symbolic-ref HEAD refs/heads/master
-git -C "$pp/w" config core.hooksPath "$pp/w/.git/hooks"
-git -C "$pp/w" remote add origin "$pp/remote.git"
-cp scripts/install-git-hooks.sh "$pp/w/scripts/"
-git -C "$pp/w" add -A >/dev/null && git -C "$pp/w" commit -qm "chore: seed"
-git -C "$pp/w" push -q origin master 2>/dev/null
-( cd "$pp/w" && bash scripts/install-git-hooks.sh ) >/dev/null 2>&1
-[ -x "$pp/w/.git/hooks/pre-push" ] &&
-	ok "PP install creates the pre-push hook" ||
-	bad "PP install did not create the pre-push hook"
-pp_git() { ( cd "$pp/w" && git "$@" ) >/dev/null 2>&1; }
-pp_git checkout -qb feat
-printf 'x\n' > "$pp/w/flag.txt"
-mkdir -p "$pp/w/.monows/plans/active"
-cat > "$pp/w/.monows/plans/active/p.md" <<'EOF'
----
-lane: normal
----
-
-## Validation
-
-- `2026-09-01T00:00:00Z` — gate, verdict `APPROVED`
-  - proof_classes: output, unit, integration
-  - `test -f flag.txt`
-EOF
-addgoal "$pp/w/.monows/plans/active/p.md"
-pp_git add -A && pp_git commit -qm "feat: land plan"
-pp_git rm -q flag.txt && pp_git commit -qm "fix: drop flag"
-[ "$(git -C "$pp/w" rev-list --count master..feat)" = 2 ] &&
-	ok "PP pre-commit accepts both commits (the single-commit gap)" ||
-	bad "PP fixture expected two accepted commits on feat"
-if pp_git push -q origin feat; then
-	bad "PP push of a range with a broken proof must be rejected"
-else
-	git -C "$pp/remote.git" rev-parse -q --verify refs/heads/feat >/dev/null &&
-		bad "PP rejected push still updated the remote" ||
-		ok "PP push of a range with a broken earlier proof is rejected"
-fi
-pp_git branch stale HEAD
-printf 'x\n' > "$pp/w/flag.txt"
-pp_git add -A && pp_git commit -qm "fix: restore flag"
-if pp_git push -q origin feat &&
-	[ "$(git -C "$pp/remote.git" rev-parse refs/heads/feat)" = "$(git -C "$pp/w" rev-parse HEAD)" ]; then
-	ok "PP push passes once the range's proofs hold"
-else
-	bad "PP push with passing proofs was rejected"
-fi
-pp_out=$( cd "$pp/w" && git push -q origin stale 2>&1 )
-pp_rc=$?
-[ "$pp_rc" -ne 0 ] && printf '%s' "$pp_out" | grep -q "not the checked-out HEAD" &&
-	ok "PP a plan-carrying ref other than HEAD is rejected, not guessed" ||
-	bad "PP a plan-carrying ref other than HEAD must be rejected (rc $pp_rc)"
-pp_git branch side master
-pp_git push -q origin side &&
-	ok "PP a ref with no plan changes pushes from any checkout" ||
-	bad "PP a ref with no plan changes was rejected"
-rm -rf "$pp"
-
-# FLOOR: entries already committed at the historical floor are exempt, so the
-# pre-cutover range whose proofs cannot run at this HEAD is accepted; an
-# unresolvable floor appends nothing and changes no behavior.
-ftmp=$(mktemp -d)
-mkdir -p "$ftmp/repo/.monows/plans/active"
-(
-	cd "$ftmp/repo" || exit 1
-	git init -q .
-	git config user.email t@example.com
-	git config user.name t
-	cat > .monows/plans/active/p.md <<'EOF'
----
-status: active
-lane: normal
----
-## Validation
-- `2026-01-01T00:00:00Z` — phase `p1` — verdict: APPROVED — mode: gate
-  - proof_classes: output, unit, integration
-  - `false`
-EOF
-	git add -A && git commit -qm floor
-	git rev-parse HEAD > "$ftmp/floor"
-	cat >> .monows/plans/active/p.md <<'EOF'
-- `2026-01-02T00:00:00Z` — phase `p2` — verdict: APPROVED — mode: gate
-  - proof_classes: output, unit, integration
-  - `false`
-EOF
-	git add -A && git commit -qm after
-)
-: > "$ftmp/hashes"
-zhrn_guard_historical_floor_hashes "$ftmp/repo" .monows/plans/active/p.md "$ftmp/hashes" "$(cat "$ftmp/floor")"
-[ "$(wc -l < "$ftmp/hashes" | tr -d " ")" = 1 ] &&
-	ok "FLOOR emits the floor commit's entry hashes" ||
-	bad "FLOOR expected 1 hash, got $(wc -l < "$ftmp/hashes")"
-
-: > "$ftmp/hashes2"
-zhrn_guard_historical_floor_hashes "$ftmp/repo" .monows/plans/active/p.md "$ftmp/hashes2" deadbeef
-[ ! -s "$ftmp/hashes2" ] &&
-	ok "FLOOR unresolvable floor appends nothing" ||
-	bad "FLOOR unresolvable floor appended $(wc -l < "$ftmp/hashes2") hash(es)"
-
-ftmp2=''   # set only when the range exists; the cleanup below must not trip set -u
-if git rev-parse --verify --quiet fe814b4a^{commit} >/dev/null 2>&1 &&
-	git rev-parse --verify --quiet 4cd86cf^{commit} >/dev/null 2>&1; then
-	ftmp2=$(mktemp -d)
-	if zhuards_guard_plans "docs/plans/active/cli-rust-rewrite.md" fe814b4a 4cd86cf "$ftmp2" >/dev/null 2>&1; then
-		ok "FLOOR the pre-cutover range is exempt"
-	else
-		bad "FLOOR the pre-cutover range is still rejected"
-	fi
-else
-	echo "  skip - FLOOR range fe814b4a..4cd86cf not in this checkout"
-fi
-rm -rf "$ftmp" "$ftmp2"
 
 # SECRETS: staged value-shaped secrets and secret-bearing filenames are
 # rejected by file:line and pattern name; the value itself is never printed.
@@ -1077,157 +483,6 @@ st_rc=$?
 	ok "STALE an edited wrapper is rejected with the re-install command" ||
 	bad "STALE an edited wrapper must be rejected (rc $st_rc)"
 rm -rf "$st"
-
-# R6 LANE-RAISE: a diff touching an always-review path raises the declared
-# lane to high-risk, so R3/R4 judge it as high-risk (check-risk.md).
-lr=$(mktemp -d)
-printf '# x\n\n## Unattended Shipping\n\n- Always-review paths: tools/hooks/**, scripts/ci/**\n' > "$lr/AGENTS.md"
-l=$(printf '%s\n' docs/a.md .github/workflows/ci.yml | zhrn_effective_lane normal "$lr/AGENTS.md")
-[ "$l" = "high-risk" ] && ok "R6 CI workflow raises normal to high-risk" ||
-	bad "R6 CI workflow expected high-risk, got '$l'"
-l=$(printf '%s\n' scripts/ci/test-guards.sh | zhrn_effective_lane tiny "$lr/AGENTS.md")
-[ "$l" = "high-risk" ] && ok "R6 AGENTS.md always-review glob raises tiny" ||
-	bad "R6 AGENTS.md glob expected high-risk, got '$l'"
-l=$(printf '%s\n' cli/Cargo.lock | zhrn_effective_lane normal "$lr/none.md")
-[ "$l" = "high-risk" ] && ok "R6 lockfile raises without AGENTS.md" ||
-	bad "R6 lockfile expected high-risk, got '$l'"
-l=$(printf '%s\n' docs/a.md skills/x/SKILL.md | zhrn_effective_lane normal "$lr/AGENTS.md")
-[ "$l" = "normal" ] && ok "R6 docs-only diff keeps declared lane" ||
-	bad "R6 docs-only expected normal, got '$l'"
-l=$(printf '' | zhrn_effective_lane "" "$lr/AGENTS.md")
-[ -z "$l" ] && ok "R6 no lane stays no lane" ||
-	bad "R6 no lane expected empty, got '$l'"
-printf -- '- Always-review paths: a/**\n- Always-review paths: b/**\n' > "$lr/two.md"
-l=$(printf '%s\n' b/x | zhrn_effective_lane normal "$lr/two.md")
-[ "$l" = "high-risk" ] && ok "R6 a second Always-review paths line counts" ||
-	bad "R6 second policy line expected high-risk, got '$l'"
-l=$(printf '%s\n' db/schema.sql | zhrn_effective_lane normal "$lr/none.md")
-[ "$l" = "high-risk" ] && ok "R6 schema file raises" || bad "R6 schema expected high-risk, got '$l'"
-rm -rf "$lr"
-
-# R6 end to end: the guard itself, on a real revspec range, judges a normal-lane
-# same-session APPROVED entry at the raised lane (R3 rejects) and keeps the
-# declared lane for a docs-only diff (accepts).
-r6case() {                                  # <extra-path> -> guard rc
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active docs && cp "$tmp/r6-old.md" .monows/plans/active/p.md &&
-			printf '# x\n' > AGENTS.md && git add -A && git commit -qm base &&
-			cp "$tmp/r6-new.md" .monows/plans/active/p.md && mkdir -p "$(dirname "$1")" && printf 'y\n' >> "$1" && git add -A &&
-			mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
-	) >/dev/null 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-printf -- '---\nlane: normal\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n' > "$tmp/r6-old.md"
-printf -- '---\nlane: normal\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n\n- `2026-10-29T00:00:00Z` — phase `main` — verdict: APPROVED — mode: gate\n  - `test -d .`\n  - proof_classes: output, unit\n  - judge: same-session\n' > "$tmp/r6-new.md"
-r6case .github/workflows/ci.yml && bad "R6 guard must reject a same-session entry once a CI path raises the lane" ||
-	ok "R6 guard rejects a raised-lane same-session entry end to end"
-r6case docs/a.md && ok "R6 guard accepts the same entry on a docs-only diff" ||
-	bad "R6 guard must accept a docs-only normal-lane entry"
-r6case AGENTS.md && bad "R6 guard must raise when the commit edits AGENTS.md itself" ||
-	ok "R6 an AGENTS.md edit raises the lane"
-# Branch history: a CI change committed earlier on the branch still raises a
-# commit that only stages docs. Fail closed: no default-branch ref resolves.
-r6branch() {                                # <default-branch> -> guard rc
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active docs .github && cp "$tmp/r6-old.md" .monows/plans/active/p.md &&
-			git add -A && git commit -qm base && git checkout -qb feat &&
-			printf 'y\n' > .github/ci.yml && git add -A && git commit -qm ci &&
-			cp "$tmp/r6-new.md" .monows/plans/active/p.md && printf 'y\n' > docs/a.md && git add -A &&
-			mkdir g && ZHRN_DEFAULT_BRANCH="$1" zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
-	) >/dev/null 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-r6branch master && bad "R6 an earlier branch commit on a CI path must raise a docs-only commit" ||
-	ok "R6 branch history since the default branch raises the lane"
-r6branch no-such-ref && bad "R6 must fail closed to high-risk when no default branch resolves" ||
-	ok "R6 fails closed when no range resolves"
-
-# R7 HOLLOW-PROOF (issue #211): a proof that cannot fail is rejected.
-for c in 'true' ':' 'exit 0' '/bin/true' 'echo ok' 'printf done && true' 'echo a; exit'; do
-	zhrn_proof_is_trivial "$c" && ok "R7 trivial: $c" || bad "R7 must call '$c' trivial"
-done
-for c in 'false' 'test -d .' 'echo x | grep -q x' 'echo a && false' 'cd cli && cargo test' 'truecheck'; do
-	zhrn_proof_is_trivial "$c" && bad "R7 must not call '$c' trivial" || ok "R7 real: $c"
-done
-zhrn_proof_runs_cargo_test 'cd cli && cargo test --test x' && ok "R7 sees cargo test" ||
-	bad "R7 must see a cargo test proof"
-zhrn_proof_runs_cargo_test 'cargo testx; mycargo test' && bad "R7 must not see cargo test in 'cargo testx; mycargo test'" ||
-	ok "R7 ignores lookalike commands"
-n=$(zhrn_cargo_tests_passed 'test result: ok. 2 passed; 0 failed; 0 ignored
-running 0 tests
-test result: ok. 0 passed; 0 failed; 0 ignored')
-[ "$n" = 2 ] && ok "R7 sums libtest passes across summaries" || bad "R7 expected 2 passed, got '$n'"
-
-r7entry() { # <proof> -> plan file with one new APPROVED entry
-	printf -- '---\nlane: normal\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n\n- `2026-11-07T00:00:00Z` — gate verdict `APPROVED`\n  - proof_classes: output, unit, integration\n  - `%s`\n' "$1" > "$tmp/r7-new.md"
-}
-printf -- '---\nlane: normal\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n' > "$tmp/r7-old.md"
-r7entry true
-r7out=$(zhrn_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" 2>&1) &&
-	bad "R7 an entry citing \`true\` must be rejected" ||
-	{ printf '%s' "$r7out" | grep -q "R7 HOLLOW-PROOF" && ok "R7 an entry citing \`true\` is rejected" ||
-		bad "R7 \`true\` rejected for the wrong reason: $r7out"; }
-
-# A fake cargo stands in for libtest so the fixture never builds Rust.
-mkdir -p "$tmp/bin"
-printf '#!/bin/sh\necho "running ${FAKE_PASSED} tests"\necho "test result: ok. ${FAKE_PASSED} passed; 0 failed; 0 ignored"\n' > "$tmp/bin/cargo"
-chmod +x "$tmp/bin/cargo"
-r7entry 'cargo test no_such_filter'
-PATH="$tmp/bin:$PATH" FAKE_PASSED=0 zhrn_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" >/dev/null 2>&1 &&
-	bad "R7 a cargo test proof that passed 0 tests must be rejected" ||
-	ok "R7 a cargo test proof that passed 0 tests is rejected"
-PATH="$tmp/bin:$PATH" FAKE_PASSED=3 zhrn_guard_entries_of_file p.md "$tmp/r7-old.md" "$tmp/r7-new.md" >/dev/null 2>&1 &&
-	ok "R7 a cargo test proof that passed tests is accepted" ||
-	bad "R7 a cargo test proof that passed 3 tests must be accepted"
-
-# Hollow tests: the range adds a #[test] with an empty body. End to end on the
-# staged range, like the pre-commit hook; the proof itself passes 1 test.
-r7range() { # <rust-source> -> guard rc
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active src && cp "$tmp/r7-old.md" .monows/plans/active/p.md &&
-			printf 'pub fn f() -> u8 { 1 }\n' > src/lib.rs && git add -A && git commit -qm base &&
-			cp "$tmp/r7-new.md" .monows/plans/active/p.md && printf '%s\n' "$1" >> src/lib.rs && git add -A &&
-			mkdir g && PATH="$tmp/bin:$PATH" FAKE_PASSED=1 ZHRN_DEFAULT_BRANCH=master \
-			zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
-	) >/dev/null 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-r7entry 'cargo test audit_hollow'
-r7range '#[test]
-fn audit_hollow_always_passes() {}' && bad "R7 a cargo filter matching only an empty new test must be rejected" ||
-	ok "R7 a cargo filter matching only an empty new test is rejected"
-r7range '#[cfg(test)]
-mod t {
-    #[tokio::test]
-    #[allow(dead_code)]
-    async fn audit_hollow_two() {
-        // nothing here
-    }
-}' && bad "R7 a multi-line comment-only async test must be rejected" ||
-	ok "R7 a multi-line comment-only async test is rejected"
-r7range '#[test]
-fn audit_real() {
-    assert_eq!(crate::f(), 1);
-}' && ok "R7 a new test with a real body is accepted" ||
-	bad "R7 a new test with a real body must be accepted"
-r7range '#[test]
-fn audit_real_inline() { assert_eq!(crate::f(), 1); }' && ok "R7 a one-line test with a body is accepted" ||
-	bad "R7 a one-line test with a body must be accepted"
 
 # R7 for Bun tests (Q4/Q5/Q18): every staged range that adds a test()/it()
 # with no real assertion is rejected, plan or no plan. The checker parses with
@@ -1392,255 +647,6 @@ test(\"hollow\", () => {});" "" nochecker; then bad "R7 bun: a test range withou
 	rm -rf "$bp"
 fi
 
-# R8 JUDGE-ID (issue #214): a high-risk or full verdict names its judge model
-# from the base revision's models.json `judges` and the commit it judged, which
-# must lie in the range. Without a range only presence and shape are checked.
-r8entry() { # <lane> <mode> <judge_model-line> <judged_sha-line> -> $tmp/r8-new.md
-	printf -- '---\nlane: %s\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n\n- `2026-11-09T00:00:00Z` — phase `main` — verdict: APPROVED — mode: %s\n  - `test -d .`\n  - proof_classes: output, unit, integration\n  - judge: independent\n%b%b' \
-		"$1" "$2" "$3" "$4" > "$tmp/r8-new.md"
-}
-printf -- '---\nlane: high-risk\n---\n\n## Goal\n- outcome: fixture\n- success_signal: fixture\n- authority: fixture\n\n## Validation\n' > "$tmp/r8-old.md"
-r8entry high-risk gate '' '  - judged_sha: 0123abcd\n'
-r8out=$(zhrn_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" 2>&1) &&
-	bad "R8 a high-risk verdict without judge_model must be rejected" ||
-	{ printf '%s' "$r8out" | grep -q "R8 JUDGE-ID" && printf '%s' "$r8out" | grep -q "no \`judge_model:\`" &&
-		ok "R8 a high-risk verdict without judge_model is rejected" ||
-		bad "R8 missing judge_model rejected for the wrong reason: $r8out"; }
-r8entry normal full '  - judge_model: fable\n' ''
-r8out=$(zhrn_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" 2>&1) &&
-	bad "R8 a mode-full verdict without judged_sha must be rejected" ||
-	{ printf '%s' "$r8out" | grep -q "no \`judged_sha:\`" && ok "R8 a mode-full verdict without judged_sha is rejected" ||
-		bad "R8 missing judged_sha rejected for the wrong reason: $r8out"; }
-r8entry normal gate '' ''
-zhrn_guard_entries_of_file p.md "$tmp/r8-old.md" "$tmp/r8-new.md" >/dev/null 2>&1 &&
-	ok "R8 a normal-lane gate verdict needs no judge fields" ||
-	bad "R8 must not demand judge fields on a normal-lane gate verdict"
-
-# End to end on a staged range: master c0 -> c1 (models.json judges fable,
-# opus), a side branch, and a feature commit W. The range is merge-base..HEAD.
-r8range() { # <judge_model> <judged_sha: base|work|old|side|head-of-master> -> guard rc
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active && printf 'c0\n' > a.txt && git add -A && git commit -qm c0 &&
-			old=$(git rev-parse HEAD) &&
-			printf '{\n  "judges": ["fable", "opus"]\n}\n' > models.json &&
-			cp "$tmp/r8-old.md" .monows/plans/active/p.md && git add -A && git commit -qm c1 &&
-			base=$(git rev-parse HEAD) &&
-			git checkout -qb side && printf 's\n' > s.txt && git add -A && git commit -qm side &&
-			side=$(git rev-parse HEAD) && git checkout -q master && git checkout -qb feat &&
-			printf 'w\n' > w.txt && git add -A && git commit -qm work && work=$(git rev-parse HEAD) &&
-			case "$2" in base) s=$base ;; work) s=$work ;; old) s=$old ;; side) s=$side ;; esac &&
-			r8entry high-risk gate "  - judge_model: $1\n" "  - judged_sha: $s\n" &&
-			cp "$tmp/r8-new.md" .monows/plans/active/p.md && git add -A &&
-			mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g" &&
-			git commit -qm entry && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md "$base" HEAD "$d/g"
-	) >/dev/null 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-r8range claude-fable-5-1 work && ok "R8 an allowlisted model judging a commit in range is accepted (staged and committed)" ||
-	bad "R8 claude-fable-5-1 judging the work commit must be accepted"
-r8range opus base && ok "R8 the range's lower bound is a valid judged_sha" ||
-	bad "R8 judged_sha at the merge-base must be accepted"
-r8range claude-haiku-4-5 work && bad "R8 a model outside models.json judges must be rejected" ||
-	ok "R8 a non-allowlisted judge_model is rejected"
-r8range claude-fable-x work && bad "R8 a lookalike model name must be rejected" ||
-	ok "R8 a lookalike judge_model is rejected"
-r8range fable old && bad "R8 a judged_sha older than the range must be rejected" ||
-	ok "R8 a judged_sha before the range is rejected"
-r8range fable side && bad "R8 a judged_sha off the branch must be rejected" ||
-	ok "R8 a judged_sha not reachable from HEAD is rejected"
-
-# A rebase rewrites the judged commit. The verdict carries over when a commit
-# in the range has the judged commit's `git patch-id` (autopilot.md); a changed
-# patch, or a judged object this clone does not have, still rejects.
-r8rebase() { # <same|diff|absent> -> PR-range guard rc after master moves on
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active && printf 'c0\n' > a.txt && git add -A && git commit -qm c0 &&
-			printf '{\n  "judges": ["fable", "opus"]\n}\n' > models.json &&
-			cp "$tmp/r8-old.md" .monows/plans/active/p.md && git add -A && git commit -qm c1 &&
-			git checkout -qb feat && printf 'w\n' > w.txt && git add -A && git commit -qm work &&
-			s=$(git rev-parse HEAD) &&
-			if [ "$1" = absent ]; then s=0123456789abcdef0123456789abcdef01234567; fi &&
-			r8entry high-risk gate "  - judge_model: fable\n" "  - judged_sha: $s\n" &&
-			cp "$tmp/r8-new.md" .monows/plans/active/p.md && git add -A && git commit -qm entry &&
-			git checkout -q master && printf 'm\n' > m.txt && git add -A && git commit -qm c2 &&
-			git checkout -q feat && git rebase -q master &&
-			if [ "$1" = diff ]; then
-				e=$(git rev-parse HEAD) && git reset -q --hard master &&
-					printf 'w2\n' > w.txt && git add -A && git commit -qm work && git cherry-pick "$e"
-			fi &&
-			mb=$(git merge-base master HEAD) && mkdir g &&
-			ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md "$mb" HEAD "$d/g"
-	) > "$tmp/r8rebase.out" 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-r8rebase same && ok "R8 a judged_sha rebased with an unchanged patch-id is accepted" ||
-	bad "R8 a rebased judged_sha with the same patch-id must be accepted: $(tail -3 "$tmp/r8rebase.out")"
-r8rebase diff && bad "R8 a judged_sha whose patch changed in the rebase must be rejected" ||
-	{ grep -q "is not in the range" "$tmp/r8rebase.out" &&
-		ok "R8 a judged_sha whose patch-id no longer appears in the range is rejected" ||
-		bad "R8 changed patch rejected for the wrong reason: $(tail -3 "$tmp/r8rebase.out")"; }
-r8rebase absent && bad "R8 a judged_sha this clone does not have must be rejected" ||
-	{ grep -q "is not in the range" "$tmp/r8rebase.out" && ok "R8 an absent judged_sha object is rejected" ||
-		bad "R8 absent judged_sha rejected for the wrong reason: $(tail -3 "$tmp/r8rebase.out")"; }
-
-# R8 MERGE: a merge commit carries entries the other parent already committed
-# and guarded there. At pre-commit the MERGE_HEAD copy of the plan is old side,
-# so those entries are neither judged nor re-executed again; an entry written
-# into the merge itself is still judged.
-r8m_entry() { # <stamp> <judged_sha> <proof> -> one Validation entry
-	printf -- '- `%s` — phase `main` — verdict: APPROVED — mode: gate\n  - `%s`\n  - proof_classes: output, unit, integration\n  - judge: independent\n  - judge_model: fable\n  - judged_sha: %s\n' "$1" "$3" "$2"
-}
-r8merge() { # <a|b|c> -> $tmp/r8m-<case>.staged.{out,rc}
-	local d c="$1" inst="$PWD/scripts/install-git-hooks.sh" k
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			git config commit.gpgsign false && git config core.hooksPath /dev/null &&
-			printf 'c0\n' > a.txt && git add -A && git commit -qm c0 && old=$(git rev-parse HEAD) &&
-			mkdir -p scripts .monows/plans/active && cp "$inst" scripts/install-git-hooks.sh &&
-			chmod u+w scripts/install-git-hooks.sh &&
-			printf '{\n  "judges": ["fable", "opus"]\n}\n' > models.json &&
-			cp "$tmp/r8-old.md" .monows/plans/active/p.md && git add -A && git commit -qm c1 &&
-			git checkout -qb feat && printf 'w\n' > w.txt && git add -A && git commit -qm work &&
-			feat=$(git rev-parse HEAD) && git checkout -q master &&
-			printf 'm\n' > m.txt && git add -A && git commit -qm judged && j=$(git rev-parse HEAD) &&
-			{ printf '\n'; r8m_entry 2026-11-10T00:00Z "$j" 'test -f m.txt'; } >> .monows/plans/active/p.md &&
-			git add -A && git commit -qm entry && git checkout -q feat &&
-			git merge -q --no-commit --no-ff master >/dev/null &&
-			if [ "$c" = b ]; then
-				{ printf '\n'; r8m_entry 2026-11-11T00:00Z "$old" 'test -d .'; } >> .monows/plans/active/p.md &&
-					git add -A
-			elif [ "$c" = c ]; then
-				{ printf '\n'; r8m_entry 2026-11-12T00:00Z "$feat" 'test -f w.txt'; } >> .monows/plans/active/p.md &&
-					git add -A
-			fi &&
-			{ mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"; } \
-				> "$tmp/r8m-$c.staged.out" 2>&1
-		echo $? > "$tmp/r8m-$c.staged.rc"
-	) >/dev/null 2>&1
-	rm -rf "$d"
-	[ -s "$tmp/r8m-$c.staged.rc" ] || echo 99 > "$tmp/r8m-$c.staged.rc"
-}
-r8merge a
-for k in staged; do
-	[ "$(cat "$tmp/r8m-a.$k.rc")" = 0 ] && ! grep -q 're-executing proof.*m\.txt' "$tmp/r8m-a.$k.out" &&
-		ok "R8 MERGE ($k): an entry already committed on the merged-in parent is old, not re-judged" ||
-		bad "R8 MERGE ($k): the merged-in entry must be accepted unjudged: rc=$(cat "$tmp/r8m-a.$k.rc") $(tail -4 "$tmp/r8m-a.$k.out")"
-done
-r8merge b
-for k in staged; do
-	[ "$(cat "$tmp/r8m-b.$k.rc")" != 0 ] && grep -q 'R8 JUDGE-ID' "$tmp/r8m-b.$k.out" &&
-		grep -q 'offending entry starts: - `2026-11-11T00:00Z`' "$tmp/r8m-b.$k.out" &&
-		! grep -q 'offending entry starts: - `2026-11-10T00:00Z`' "$tmp/r8m-b.$k.out" &&
-		ok "R8 MERGE ($k): a new out-of-range entry written into the merge is still rejected" ||
-		bad "R8 MERGE ($k): only the new entry must be rejected by R8: rc=$(cat "$tmp/r8m-b.$k.rc") $(grep -E 'R8|offending' "$tmp/r8m-b.$k.out" | head -6)"
-done
-
-# PMC: a merge git commits by itself (a clean `git merge`, `git pull`) runs
-# pre-merge-commit, never pre-commit, and writes MERGE_HEAD only after that
-# hook. The installed pre-merge-commit hook derives the merged parents and runs
-# the pre-commit guards with them, so such a merge is guarded as
-# `git merge --no-commit` + `git commit` is: a merged-in judged entry stays
-# old (MERGE), a merge that leaves two active plans is refused (R5).
-pmc=$(mktemp -d) pmc_inst="$PWD/scripts/install-git-hooks.sh"
-(
-	cd "$pmc" && git init -q -b master up && cd up && git config user.email t@t &&
-		git config user.name t && git config commit.gpgsign false && git config core.hooksPath /dev/null &&
-		mkdir -p scripts .monows/plans/active && cp "$pmc_inst" scripts/install-git-hooks.sh &&
-		chmod u+w scripts/install-git-hooks.sh &&
-		printf '{\n  "judges": ["fable", "opus"]\n}\n' > models.json &&
-		printf 'c0\n' > a.txt && git add -A && git commit -qm "chore: c0" && git branch two &&
-		cp "$tmp/r8-old.md" .monows/plans/active/p.md && git add -A && git commit -qm "chore: plan" &&
-		git branch feat && git branch o2 &&
-		printf 'm\n' > m.txt && git add -A && git commit -qm "chore: judged" && j=$(git rev-parse HEAD) &&
-		{ printf '\n'; r8m_entry 2026-11-10T00:00Z "$j" 'test -f m.txt'; } >> .monows/plans/active/p.md &&
-		git add -A && git commit -qm "chore: entry" && git branch o1 &&
-		git checkout -q feat && printf 'w\n' > w.txt && git add -A && git commit -qm "chore: work" &&
-		git checkout -q o2 && printf 'o2\n' > o2.txt && git add -A && git commit -qm "chore: o2" &&
-		git checkout -q two && mkdir -p .monows/plans/active && cp "$tmp/r8-old.md" .monows/plans/active/q.md && git add -A &&
-		git commit -qm "chore: second plan" && git checkout -q master &&
-		cd .. && git clone -q up w && cd w && git config user.email t@t && git config user.name t &&
-		git config commit.gpgsign false && git config core.hooksPath "$pmc/w/.git/hooks" &&
-		bash scripts/install-git-hooks.sh && printf '#!/bin/sh\nexit 0\n' > .git/hooks/commit-msg &&
-		git checkout -q feat && git checkout -q two && git checkout -q -b ffb origin/master~1 &&
-		git branch trk feat && git branch -u origin/master trk && git checkout -q feat
-) >/dev/null 2>&1 || bad "PMC fixture setup failed"
-[ -x "$pmc/w/.git/hooks/pre-merge-commit" ] &&
-	ok "PMC install creates the pre-merge-commit hook" ||
-	bad "PMC install did not create the pre-merge-commit hook"
-pmc_merge() { # <label> <branch> <git args...> -> $pmc/<label>.{out,rc}; a merge commit stays on rc 0
-	local l="$1" b="$2"
-	shift 2
-	( cd "$pmc/w" && git checkout -q "$b" && git rev-parse HEAD > "$pmc/$l.before" && git "$@" ) > "$pmc/$l.out" 2>&1
-	echo $? > "$pmc/$l.rc"
-}
-pmc_merged() { # <label> <message>: accepted, the guard ran, and the merge commit exists
-	[ "$(cat "$pmc/$1.rc")" = 0 ] && grep -q 'Plan guards on staged plans' "$pmc/$1.out" &&
-		git -C "$pmc/w" rev-parse -q --verify HEAD^2 >/dev/null &&
-		ok "$2" || bad "$2: rc=$(cat "$pmc/$1.rc") $(tail -4 "$pmc/$1.out")"
-	git -C "$pmc/w" reset -q --hard "$(cat "$pmc/$1.before")" 2>/dev/null
-}
-pmc_merge merge feat merge --no-edit origin/master
-pmc_merged merge "PMC a clean git merge is guarded and its merged-in judged entry stays old"
-pmc_merge pull feat pull -q --no-rebase --no-edit origin master
-pmc_merged pull "PMC git pull is guarded and its merged-in judged entry stays old (FETCH_HEAD)"
-pmc_merge octo feat merge --no-edit origin/o1 origin/o2
-pmc_merged octo "PMC an octopus merge is guarded and its merged-in judged entry stays old"
-pmc_merge noff ffb merge --no-ff -m "chore: no-ff" origin/master
-pmc_merged noff "PMC a --no-ff merge of a fast-forwardable branch is guarded"
-pmc_merge bare trk merge --no-edit
-pmc_merged bare "PMC a bare git merge of the upstream is guarded"
-pmc_merge barepull trk pull -q --no-rebase --no-edit
-pmc_merged barepull "PMC a bare git pull is guarded"
-pmc_merge ff ffb merge -q --ff-only origin/master
-[ "$(cat "$pmc/ff.rc")" = 0 ] && [ "$(git -C "$pmc/w" rev-parse HEAD)" = "$(git -C "$pmc/w" rev-parse origin/master)" ] &&
-	ok "PMC a fast-forward makes no commit and runs no guard" ||
-	bad "PMC fast-forward failed: $(tail -3 "$pmc/ff.out")"
-pmc_before=$(git -C "$pmc/w" rev-parse two)
-pmc_merge two two merge --no-edit origin/master
-[ "$(cat "$pmc/two.rc")" != 0 ] && grep -q 'R5 ACTIVE-PLAN GUARD REJECTED' "$pmc/two.out" &&
-	[ "$(git -C "$pmc/w" rev-parse HEAD)" = "$pmc_before" ] &&
-	ok "PMC a clean merge that leaves two active plans is rejected by R5" ||
-	bad "PMC a merge leaving two active plans must be rejected: rc=$(cat "$pmc/two.rc") $(tail -3 "$pmc/two.out")"
-# ENV-PARENTS: the parents never come from the environment. A plain commit that
-# adds an entry, with ZHRN_MERGE_PARENTS naming a dangling commit-tree commit
-# whose plan already holds that entry, is still rejected as a new entry.
-pmc_before=$(git -C "$pmc/w" rev-parse feat)
-(
-	cd "$pmc/w" && git reset -q --hard && git checkout -q feat && j=$(git rev-parse origin/master~1) &&
-		{ printf '\n'; r8m_entry 2026-11-10T00:00Z "$j" 'test -f m.txt'; } >> .monows/plans/active/p.md &&
-		git add -A && d=$(git commit-tree -p HEAD -m forged "$(git write-tree)") &&
-		ZHRN_MERGE_PARENTS="$d" && export ZHRN_MERGE_PARENTS &&
-		git commit -qm "chore: plain"
-) > "$pmc/envp.out" 2>&1
-pmc_rc=$?
-[ "$pmc_rc" != 0 ] && grep -q 'Plan guards rejected this commit' "$pmc/envp.out" &&
-	[ "$(git -C "$pmc/w" rev-parse HEAD)" = "$pmc_before" ] &&
-	ok "ENV-PARENTS an exported ZHRN_MERGE_PARENTS does not exempt a plain commit's new entry" ||
-	bad "ENV-PARENTS a plain commit must be rejected whatever ZHRN_MERGE_PARENTS holds: rc=$pmc_rc $(tail -6 "$pmc/envp.out")"
-rm -rf "$pmc"
-
-# R8 MERGE c: the exemption is per entry. A new entry written into the merge,
-# with a judged_sha inside the range, passes R8 and still has its proof
-# re-executed, while the merged-in entry beside it is not.
-r8merge c
-for k in staged; do
-	[ "$(cat "$tmp/r8m-c.$k.rc")" = 0 ] && grep -q 're-executing proof.*w\.txt' "$tmp/r8m-c.$k.out" &&
-		! grep -q 're-executing proof.*m\.txt' "$tmp/r8m-c.$k.out" &&
-		ok "R8 MERGE ($k): a new in-range entry written into the merge is still re-executed" ||
-		bad "R8 MERGE ($k): the new in-merge entry must be re-executed: rc=$(cat "$tmp/r8m-c.$k.rc") $(tail -4 "$tmp/r8m-c.$k.out")"
-done
-
 # FIXTURE-ENV: a fixture script re-run as a proof inherits the hook's GIT_DIR
 # and GIT_INDEX_FILE. Its throwaway repositories must not reach the caller's.
 fe=$(mktemp -d)
@@ -1656,276 +662,6 @@ for s in test-risk-facts.sh test-agent-models.sh; do
 		bad "FIXTURE-ENV $s rc=$fe_rc; caller before: $fe_before; after: $(fe_state | tr '\n' ' ')"
 done
 rm -rf "$fe"
-
-# PLAN-SHAPE (issue #217): an active plan states its outcome, success signal
-# and authority, and every requirement names an acceptance command.
-shape() { # <goal-body> -> problems for a plan with that Goal
-	printf -- '---\nstatus: active\nlane: normal\n---\n# T\n\n%s\n## Validation\n' "$1" > "$tmp/shape.md"
-	zhrn_plan_shape_problems "$tmp/shape.md"
-}
-sg_head='## Goal
-- outcome: o
-- success_signal: s
-- actors: a
-- authority: owner'
-[ -z "$(shape "$sg_head
-- requirements:
-  - R1: r | acceptance: \`test -d .\` | source: owner
-  - R2: r | acceptance: \`echo a | grep -q a\` and a reviewer reads it | source: owner")" ] &&
-	ok "PLAN-SHAPE a well-formed Goal passes (pipes inside a backticked command too)" ||
-	bad "PLAN-SHAPE a well-formed Goal must pass"
-[ -z "$(shape "$sg_head
-- requirements: none until the map is decided")" ] &&
-	ok "PLAN-SHAPE a wayfinder Goal with no requirements yet passes" ||
-	bad "PLAN-SHAPE a Goal without requirements must pass"
-sp=$(shape "$sg_head
-- requirements:
-  - R1: r | acceptance: \`test -d .\` | source: owner
-  - R2: r | source: owner")
-[ "$sp" = "R2: no \`acceptance:\`" ] && ok "PLAN-SHAPE a requirement without acceptance is rejected by id" ||
-	bad "PLAN-SHAPE R2 without acceptance: got '$sp'"
-sp=$(shape "$sg_head
-- requirements:
-  - R3: r | acceptance: a reviewer reads it | source: \`docs/x.md\`")
-[ "$sp" = "R3: \`acceptance:\` names no backticked command" ] &&
-	ok "PLAN-SHAPE a prose acceptance is rejected (a backticked source does not count)" ||
-	bad "PLAN-SHAPE prose acceptance: got '$sp'"
-sp=$(shape '## Goal
-- outcome: o
-- success_signal:
-- authority: owner')
-[ "$sp" = "\`## Goal\` has no \`- success_signal:\`" ] && ok "PLAN-SHAPE an empty success_signal is rejected" ||
-	bad "PLAN-SHAPE empty success_signal: got '$sp'"
-sp=$(shape '## Goal
-- outcome: o
-- success_signal: s')
-[ "$sp" = "\`## Goal\` has no \`- authority:\`" ] && ok "PLAN-SHAPE a missing authority is rejected" ||
-	bad "PLAN-SHAPE missing authority: got '$sp'"
-[ -z "$(shape '## Goal
-- outcome: o
-- success_signal: s
-- authority:
-  - owner decision 2026-11-09 (grill)
-  - docs/decisions/0020-orchestrate-and-autopilot.md
-- requirements:
-  - R1: r | acceptance: `test -d .` | source: owner')" ] &&
-	ok "PLAN-SHAPE an authority given as nested sub-bullets passes" ||
-	bad "PLAN-SHAPE a nested authority list must pass"
-sp=$(shape '## Goal
-- outcome: o
-- success_signal: s
-- authority:
-- requirements: none yet')
-[ "$sp" = "\`## Goal\` has no \`- authority:\`" ] && ok "PLAN-SHAPE an empty authority followed by a sibling bullet is rejected" ||
-	bad "PLAN-SHAPE empty authority before a sibling: got '$sp'"
-sp=$(shape '## Goal
-- outcome: o
-- success_signal: s
-- authority:
-
-  - owner')
-[ "$sp" = "\`## Goal\` has no \`- authority:\`" ] && ok "PLAN-SHAPE an empty authority followed by a blank line is rejected" ||
-	bad "PLAN-SHAPE empty authority before a blank line: got '$sp'"
-sp=$(shape '## Goals
-- outcome: o')
-[ "$sp" = "no \`## Goal\` section" ] && ok "PLAN-SHAPE a plan without ## Goal is rejected" ||
-	bad "PLAN-SHAPE no Goal: got '$sp'"
-
-# End to end: the staged active plan is linted; a completed plan is not.
-shape_range() { # <plan-path> -> guard rc for a Goal whose R1 lacks acceptance
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			printf '# x\n' > README.md && git add -A && git commit -qm base &&
-			mkdir -p "$(dirname "$1")" &&
-			printf -- '---\nstatus: active\nlane: normal\n---\n# T\n\n## Goal\n- outcome: o\n- success_signal: s\n- authority: owner\n- requirements:\n  - R1: r | source: owner\n\n## Validation\n' > "$1" &&
-			git add -A && mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD : "$d/g"
-	) >/dev/null 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-shape_range .monows/plans/active/p.md && bad "PLAN-SHAPE a staged active plan missing acceptance must be rejected" ||
-	ok "PLAN-SHAPE a staged active plan missing acceptance is rejected"
-shape_range .monows/plans/completed/p.md && ok "PLAN-SHAPE a completed plan is not linted" ||
-	bad "PLAN-SHAPE must leave completed plans alone"
-
-# APPEND-ONLY (issue #218): committed Validation entries and Log
-# blocked/decision entries never disappear or change, except in the handoff
-# step 6 compaction (completed/ move, status and lifecycle completed, absorb).
-ao_log_start='- 2026-11-01T00:00Z — main — start — begin'
-ao_log_dec='- 2026-11-01T00:05Z — main — decision — keep the parser'
-ao_log_done='- 2026-11-01T00:09Z — main — done — parser landed'
-ao_log_absorb='- 2026-11-02T00:00Z — closure — decision — absorb: none'
-ao_v_rc='- `2026-11-01T00:10Z` — phase `main` — verdict: REQUEST_CHANGES — mode: gate
-  - `test -d .`
-  - requests: 1. fix the parser'
-ao_v_ok='- `2026-11-01T00:20Z` — phase `main` — verdict: APPROVED — mode: full
-  - `test -d .`
-  - proof_classes: output, unit
-  - judge: independent
-  - judge_model: fable
-  - judged_sha: 0123abcd'
-ao_plan() { # <status> <lifecycle> <log-block> <validation-block>
-	printf -- '---\nstatus: %s\nlane: normal\n---\n# T\n\n%s\n## Log\n%s\n\n## Validation\n%s\n\n## Current State and Next Action\n- active_phase: none\n- lifecycle_status: %s\n' \
-		"$1" "$GOAL" "$3" "$4" "$2"
-}
-ao_case() { # <new-path> <status> <lifecycle> <log-block> <validation-block> -> guard rc
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active .monows/plans/completed &&
-			ao_plan active in-progress "$ao_log_start
-$ao_log_dec
-$ao_log_done" "$ao_v_rc
-
-$ao_v_ok" > .monows/plans/active/p.md && git add -A && git commit -qm base &&
-			if [ "$1" != .monows/plans/active/p.md ]; then git mv .monows/plans/active/p.md "$1"; fi &&
-			ao_plan "$2" "$3" "$4" "$5" > "$1" && git add -A && mkdir g &&
-			if [ -n "${AO_RANGE:-}" ]; then # the pushed range, as CI and pre-push see it
-				git commit -qm next && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD~1 HEAD "$d/g"
-			else
-				ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans "$1" HEAD : "$d/g"
-			fi
-	) > "$tmp/ao.out" 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-ao_full_log="$ao_log_start
-$ao_log_dec
-$ao_log_done"
-ao_case .monows/plans/active/p.md active in-progress "$ao_full_log" "$ao_v_rc
-
-$ao_v_ok" && ok "APPEND-ONLY an unchanged history is accepted" ||
-	bad "APPEND-ONLY an unchanged history must be accepted"
-ao_case .monows/plans/active/p.md active in-progress "$ao_full_log" "$ao_v_ok" &&
-	bad "APPEND-ONLY deleting a REQUEST_CHANGES entry must be rejected" ||
-	ok "APPEND-ONLY deleting a REQUEST_CHANGES entry is rejected"
-ao_case .monows/plans/active/p.md active in-progress "$ao_full_log" "$ao_v_rc
-
-$(printf '%s\n' "$ao_v_ok" | sed 's/judge_model: fable/judge_model: opus/')" &&
-	bad "APPEND-ONLY rewriting a committed Validation entry must be rejected" ||
-	ok "APPEND-ONLY rewriting a committed Validation entry is rejected"
-ao_case .monows/plans/active/p.md active in-progress "$ao_log_start
-- 2026-11-01T00:05Z — main — decision — keep the parser (edited)
-$ao_log_done" "$ao_v_rc
-
-$ao_v_ok" && bad "APPEND-ONLY rewriting a Log decision must be rejected" ||
-	ok "APPEND-ONLY rewriting a Log decision is rejected"
-# The sanctioned compaction: start/done dropped, the last entry per phase kept.
-ao_case .monows/plans/completed/p.md completed completed "$ao_log_dec
-$ao_log_absorb" "$ao_v_ok" && ok "APPEND-ONLY the handoff compaction is accepted" ||
-	bad "APPEND-ONLY the handoff compaction must be accepted"
-ao_case .monows/plans/completed/p.md completed completed "$ao_log_dec
-$ao_log_absorb" "$ao_v_rc" && bad "APPEND-ONLY a compaction dropping the phase's last entry must be rejected" ||
-	ok "APPEND-ONLY a compaction dropping the phase's last entry is rejected"
-ao_case .monows/plans/completed/p.md completed completed "$ao_log_absorb" "$ao_v_ok" &&
-	bad "APPEND-ONLY a compaction dropping a decision must be rejected" ||
-	ok "APPEND-ONLY a compaction dropping a decision is rejected"
-ao_case .monows/plans/completed/p.md completed completed "$ao_log_dec" "$ao_v_ok" &&
-	bad "APPEND-ONLY a compaction with no absorb decision must be rejected" ||
-	ok "APPEND-ONLY a compaction with no absorb decision is rejected"
-ao_case .monows/plans/active/p.md active completed "$ao_log_dec
-$ao_log_absorb" "$ao_v_ok" && bad "APPEND-ONLY a compaction that stays under active/ must be rejected" ||
-	ok "APPEND-ONLY a compaction that stays under active/ is rejected"
-
-# A rename keeps the plan's history: the rename source is the old side, so
-# renaming cannot launder a dropped entry (staged and range), and a pure rename
-# neither rejects nor re-judges the entries it carries.
-for ao_mode in staged range; do
-	ao_r=""; [ "$ao_mode" = range ] && ao_r=1
-	AO_RANGE=$ao_r ao_case .monows/plans/active/p2.md active in-progress "$ao_full_log" "$ao_v_rc
-
-$ao_v_ok" && ok "APPEND-ONLY a pure rename of an active plan is accepted ($ao_mode)" ||
-		bad "APPEND-ONLY a pure rename must be accepted without re-judging old entries ($ao_mode)"
-	AO_RANGE=$ao_r ao_case .monows/plans/active/p2.md active in-progress "$ao_log_start
-$ao_log_done" "" && bad "APPEND-ONLY dropping entries under a rename must be rejected ($ao_mode)" ||
-		{ grep -q "APPEND-ONLY GUARD REJECTED" "$tmp/ao.out" && ok "APPEND-ONLY dropping entries under a rename is rejected ($ao_mode)" ||
-			bad "APPEND-ONLY rename drop rejected for the wrong reason ($ao_mode): $(head -3 "$tmp/ao.out")"; }
-done
-
-# BASELINE (issue #219): an active plan's first `done` sits below a
-# `baseline: <sha> <cmd> rc=<n>` Log line; baseline.sh writes those lines.
-bl_plan() { # <log-block> -> active plan on stdout
-	printf -- '---\nstatus: active\nlane: normal\n---\n# T\n\n%s\n## Log\n%s\n\n## Validation\n\n## Current State and Next Action\n- active_phase: main\n- lifecycle_status: in-progress\n' \
-		"$GOAL" "$1"
-}
-bl_case() { # <log-block> -> guard rc for that Log staged over an empty-Log base
-	local d rc
-	d=$(mktemp -d)
-	(
-		cd "$d" && git init -q -b master && git config user.email t@t && git config user.name t &&
-			mkdir -p .monows/plans/active && bl_plan '' > .monows/plans/active/p.md && git add -A && git commit -qm base &&
-			bl_plan "$1" > .monows/plans/active/p.md && git add -A &&
-			mkdir g && ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$d/g"
-	) >/dev/null 2>&1
-	rc=$?
-	rm -rf "$d"
-	return $rc
-}
-bl_base='- 2026-11-10T00:00:00Z — main — decision — baseline: 0123abcd bash scripts/ci/test-guards.sh rc=0'
-bl_start='- 2026-11-10T00:01Z — main — start — begin'
-bl_done='- 2026-11-10T00:09Z — main — done — R1 landed'
-bl_case "$bl_start
-$bl_done" && bad "BASELINE a done entry with no baseline must be rejected" ||
-	ok "BASELINE a done entry with no baseline is rejected"
-bl_case "$bl_base
-$bl_start
-$bl_done" && ok "BASELINE a done entry below a baseline line is accepted" ||
-	bad "BASELINE a done entry below a baseline line must be accepted"
-bl_case "$bl_start
-$bl_done
-$bl_base" && bad "BASELINE a baseline written after the first done must be rejected" ||
-	ok "BASELINE a baseline written after the first done is rejected"
-bl_case "$bl_start
-- 2026-11-10T00:09Z — main — done — R1 landed, baseline: 0123abcd bash scripts/ci/test-guards.sh rc=0" &&
-	bad "BASELINE a done entry carrying its own baseline must be rejected" ||
-	ok "BASELINE a done entry cannot certify its own baseline"
-bl_case "$bl_start
-$bl_done
-  - baseline: 0123abcd bash scripts/ci/test-guards.sh rc=0" &&
-	bad "BASELINE a baseline sub-bullet under the done entry must be rejected" ||
-	ok "BASELINE a baseline sub-bullet under the done entry is rejected"
-bl_case "$bl_start" && ok "BASELINE a plan with no done entry needs no baseline yet" ||
-	bad "BASELINE must not demand a baseline before any done"
-
-# baseline.sh end to end: a passed subset is recorded with HEAD and each rc,
-# the guard then accepts a done entry, and AGENTS.md supplies the default list.
-bd=$(mktemp -d)
-(
-	cd "$bd" && git init -q -b master && git config user.email t@t && git config user.name t &&
-		mkdir -p .monows/plans/active && bl_plan "$bl_start" > .monows/plans/active/p.md &&
-		printf '# A\n\n## Gate Commands\n\n```bash\n# a comment\ntest -d .\n\nfalse\n```\n\n## Other\n\n```bash\nnot-a-gate\n```\n' > AGENTS.md &&
-		git add -A && git commit -qm base
-) >/dev/null 2>&1
-bl_bin="$PWD/scripts/workflow/baseline.sh"
-bl_list=$( cd "$bd" && bash "$bl_bin" --list 2>/dev/null )
-[ "$bl_list" = "test -d .
-false" ] && ok "BASELINE baseline.sh reads the AGENTS.md gate commands only" ||
-	bad "BASELINE baseline.sh --list got: $bl_list"
-bl_sha=$(git -C "$bd" rev-parse HEAD)
-( cd "$bd" && bash "$bl_bin" -- 'test -d .' 'exit 3' ) >/dev/null 2>&1
-bl_rc=$?
-bl_log=$(awk '$0=="## Log"{on=1;next} /^## /{on=0} on && /baseline:/' "$bd/.monows/plans/active/p.md")
-[ "$bl_rc" = 0 ] && printf '%s\n' "$bl_log" | grep -q " — main — decision — baseline: $bl_sha test -d \. rc=0\$" &&
-	printf '%s\n' "$bl_log" | grep -q "baseline: $bl_sha exit 3 rc=3\$" &&
-	[ "$(printf '%s\n' "$bl_log" | grep -c .)" = 2 ] &&
-	ok "BASELINE baseline.sh appends one entry per command with HEAD and rc" ||
-	bad "BASELINE baseline.sh rc=$bl_rc log: $bl_log"
-(
-	cd "$bd" &&
-		awk -v d="$bl_done" '{print} /baseline: .* exit 3 rc=3$/{print d}' .monows/plans/active/p.md > p.tmp &&
-		mv p.tmp .monows/plans/active/p.md && git add .monows/plans/active/p.md && mkdir g &&
-		ZHRN_DEFAULT_BRANCH=master zhuards_guard_plans .monows/plans/active/p.md HEAD : "$bd/g"
-) >/dev/null 2>&1 && ok "BASELINE the guard accepts a done entry after baseline.sh ran" ||
-	bad "BASELINE the guard must accept a done entry after baseline.sh ran"
-( cd "$bd" && git rm -qf .monows/plans/active/p.md && bash "$bl_bin" -- true ) >/dev/null 2>&1
-[ $? = 2 ] && ok "BASELINE baseline.sh exits 2 with no active plan" ||
-	bad "BASELINE baseline.sh must exit 2 with no active plan"
-rm -rf "$bd"
 
 # TRIP: each validator has a committed bad fixture that must make it fail.
 vs_out=$(bash scripts/ci/validate-skill.sh scripts/ci/fixtures/bad-skill/SKILL.md 2>&1)

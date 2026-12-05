@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index 6cc3ba89390c1c1339bad74bc45ce8122bea34bf..d0cbdafede513c2fd22f954b95c0b0de9c809471 100644
+--- a/plan.md
++++ b/plan.md
+@@ -292,6 +292,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T09:27:00Z — orchestrate — land — owner merged PR #356 (held lines) at head 9c15302 → merge 069aa45; COORD rebased (rc 0)
+ - 2026-12-03T09:28:00Z — mutation-gate — spawn — T3 PR owner worker (sonnet) ci/mutation-gate-job from origin/master: the held cli-ci.yml job and the AGENTS.md gate-command line from PR #355's body; checks trigger paths, action SHAs, node24 setup-node and the diff base. T4 (#281 rewrite) waits for owner approval
+ - 2026-12-03T09:29:00Z — mutation-gate — done — T3 PR owner worker (sonnet) PASS: PR #357, head 05053f0; cli-ci.yml job mutation-gate (PR-only, base.sha diff, SHAs checked against tags, setup-node v7.2.0 node24) and the AGENTS.md gate line; CI mutation-gate SUCCESS in 10 s (vacuous: no cli/src line); test-action-pins, doc links, pr-guards, test-weakening rc 0; actionlint not installed. Verifier (opus) spawned
++- 2026-12-03T09:31:00Z — mutation-gate — done — T4: owner approved (AskUserQuestion "Viết lại"); issue #281 retitled "test: diff-scoped mutation gate for cli/src (TypeScript)" and rewritten from the PR #355 proposed body, with links to #355 and #357; prior body saved in the coordinator scratchpad. Close #281 when #357 merges
+ 
+ ## Validation
+ 

@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index 3d15d2a4511d8ec03420a34c68e0dba74d8c88be..9fb1da139c71a3b55a2d73ee9a7beacf23dd0c98 100644
+--- a/plan.md
++++ b/plan.md
+@@ -266,6 +266,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T08:45:00Z — plugin-eval — decision — verifier re-judge APPROVE at 7cb7c2a (T1 met, T2 met as written; 14/14 check-suite mutants red; tool_order grader scored in both arms under the 2.1.335 scorer). T3 paid run waits for the owner's spend approval; before T3, R20's acceptance command needs --scaffold --trust-plugin --allow-tools Write Edit as in evals/plugin/README.md (plan amendment, owner). H04 option (b) remains the owner's call. Land waits for the owner's hand merge of PR #351
+ - 2026-12-03T08:47:00Z — skill-frontmatter — decision — verifier re-judge APPROVE_WITH_REQUESTS at a4b0c71 (R17 met; quoted-string metadata rule is stricter than Q30's "as strings", accepted as repo-local lint and disclosed to the owner); 2 low requests sent back (inline-map/digit/dotted-key bypasses and quoted-value false rejects; held-fixture list in the PR body)
+ - 2026-12-03T08:50:00Z — ci-pins — decision — verifier re-judge APPROVE_WITH_REQUESTS at a3f07dc (R14, R15 met; earlier requests fixed; crash path fails closed); last round sent back: bun-version uniqueness fixture, quoted "uses" key. upload-artifact node24 major carried as a follow-up
++- 2026-12-03T08:45:00Z — orchestrate — decision — owner timebox: wrap up the current wave within 15 minutes; verifiers report by 08:55Z, low/nit findings become follow-ups instead of further fix rounds
+ 
+ ## Validation
+ 

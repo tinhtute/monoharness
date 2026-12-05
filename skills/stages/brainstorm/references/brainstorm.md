@@ -6,7 +6,7 @@ A leading subcommand sets the mode; else infer it and ask only when truly ambigu
 | Mode | Use for | Durable effect |
 |---|---|---|
 | `explore` (default) | Trade-off or recommendation | None |
-| `lock` | Create the initiative, or lock a decided `wayfinder` map | One active plan |
+| `lock` | Create the initiative, or lock a decided `wayfinder` map | One plan |
 | `refine` | Change an active plan's scope | Same plan, Goal only |
 
 `lock`/`refine`: read [brainstorm-lock.md](brainstorm-lock.md) now.
