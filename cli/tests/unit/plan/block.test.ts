@@ -235,7 +235,7 @@ describe('the body is never read', () => {
 
 describe('refused input', () => {
   test('no new-shape block is absent, not malformed', () => {
-    const absent = ['', '# Plan\n', '---\nstatus: active\nlane: high-risk\n---\n# Plan\n', '\n---\nzhrn-plan: 1\n', '---\nzhrn-plan: 2\nlane: tiny\n---\n']
+    const absent = ['', '# Plan\n', '---\nstatus: active\nlane: high-risk\n---\n# Plan\n', '---\nzhrn-plan: 2\nlane: tiny\n---\n']
     for (const text of absent) {
       const result = parseBlock(text)
       expect(result.ok).toBe(false)
@@ -354,5 +354,20 @@ describe('judge CORE: cycles and CRLF', () => {
     const r = parseBlock('---\r\nstatus: active\r\nlane: tiny\r\n---\r\n# x\r\n')
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toBe('absent')
+  })
+})
+
+describe('a marker the block does not open is malformed, never absent (N0)', () => {
+  test('a BOM or blank lines before the block are malformed on line 1', () => {
+    const block = '---\nzhrn-plan: 1\nlane: tiny\nphase: a\n---\n'
+    for (const lead of ['\xEF\xBB\xBF', '\u{FEFF}', '\n', '\n\n', '\r\n', '\xEF\xBB\xBF\n']) {
+      const result = parseBlock(lead + block)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.reason).toBe('malformed')
+        expect(result.line).toBe(1)
+        expect(result.field).toBe('line')
+      }
+    }
   })
 })

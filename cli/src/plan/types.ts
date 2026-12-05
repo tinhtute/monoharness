@@ -115,8 +115,9 @@ export interface ParsedBlock {
 export interface BlockError {
   ok: false
   /**
-   * absent: the text does not open with `---\nzhrn-plan: 1\n` (no frontmatter, or
-   * the old `status:`/`lane:` shape). malformed: it does, and a line breaks the grammar.
+   * absent: the text holds no `---\nzhrn-plan: 1\n` opening (no frontmatter, or
+   * the old `status:`/`lane:` shape). malformed: it does, and a line breaks the
+   * grammar; an opening behind a BOM, blank lines or CRLF is malformed too.
    */
   reason: 'absent' | 'malformed'
   /** 1-based line of the offence. */
