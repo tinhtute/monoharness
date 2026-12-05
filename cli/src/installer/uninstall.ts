@@ -29,7 +29,7 @@ import {
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { unregister } from './registry'
 import { assertMigratable, LEGACY_GITIGNORE_WANTS, legacyAgentsSpan, pruneLegacyState, relocateOperations, statePath } from './legacy'
-import { assertHooksRemovable, attributeUninstallOperations, forgetHookHashes, probeGit, recordedHookHashes, removeHooks, unsetMergeDriver } from './consumer'
+import { assertHooksRemovable, attributeUninstallOperations, forgetHookHashes, probeGit, recordedHookHashes, removeHooks, uninstallWiring, unsetMergeDriver } from './consumer'
 
 const AGENTS_CREATED_HEADER = '# Agents'
 
@@ -157,8 +157,9 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     ledger.seedLegacyGitignore(root)
   }
   // An edited zhrn hook refuses the whole uninstall before anything changes.
-  const wiring = probeGit(root)
-  const recordedHooks = recordedHookHashes(ledger)
+  const probed = probeGit(root)
+  const wiring = probed === undefined ? undefined : uninstallWiring(probed)
+  const recordedHooks = recordedHookHashes(root, ledger)
   if (wiring !== undefined) assertHooksRemovable(root, wiring, recordedHooks)
   const retirement = planRetirement(root, base.files, ledger)
   const operations: Operation[] = [...retirement.operations]

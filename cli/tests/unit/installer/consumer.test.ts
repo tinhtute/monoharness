@@ -46,6 +46,21 @@ function zhrn(fixture: Fixture, command: 'install' | 'uninstall', extra: Record<
   return spawnSync(process.execPath, [cli, command, '--root', fixture.root], { cwd: repoRoot, encoding: 'utf8', env: env(fixture, extra) })
 }
 
+function zhrnArgs(fixture: Fixture, args: string[], extra: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [cli, ...args, '--root', fixture.root], { cwd: repoRoot, encoding: 'utf8', env: env(fixture, extra) })
+}
+
+// Rewrites one installed hook as an older zhrn would have left it, hash recorded on the ledger at ledgerRoot.
+function olderTemplate(f: Fixture, name: string, ledgerRoot = f.root): string {
+  const path = join(hooksDir(f), name)
+  const older = readFileSync(path, 'utf8').replace('exec zhrn plan guard', 'exec zhrn plan guard --older')
+  writeFileSync(path, older)
+  const hash = new Bun.CryptoHasher('sha256').update(older).digest('hex')
+  const ownershipPath = join(ledgerRoot, '.zhrn/base/ownership.tsv')
+  writeFileSync(ownershipPath, readFileSync(ownershipPath, 'utf8').replace(new RegExp(`^hook\t${name}\t[0-9a-f]+$`, 'm'), `hook\t${name}\t${hash}`))
+  return path
+}
+
 function fixture(): Fixture {
   const f: Fixture = {
     root: tempDir('zhrn-consumer-repo-'),
@@ -245,6 +260,54 @@ describe('consumer wiring: install and uninstall', () => {
     for (const name of PLAN_HOOKS) expect(existsSync(join(shared, name)), name).toBe(false)
     for (const path of ['AGENTS.md', '.gitattributes', '.zhrn']) expect(existsSync(join(f.root, path)), path).toBe(false)
     expect(driverConfig(f)).toBe('')
+  })
+
+  test('uninstall after a global core.hooksPath appeared still removes the hooks zhrn wrote in the git dir', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    const shared = realpathSync(tempDir('zhrn-consumer-shared-hooks-'))
+    const globalConfig = join(f.config, 'gitconfig')
+    writeFileSync(globalConfig, `[core]\n\thooksPath = ${shared}\n`)
+    const result = zhrn(f, 'uninstall', { GIT_CONFIG_GLOBAL: globalConfig })
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+    for (const name of PLAN_HOOKS) {
+      expect(result.stdout).toContain(`removed    .git/hooks/${name} (plan hook)`)
+      expect(existsSync(join(hooksDir(f), name)), name).toBe(false)
+    }
+    expect(git(f, ['status', '--porcelain']).stdout).toBe('')
+  })
+
+  test('a linked worktree recognises a hook whose hash only the main worktree recorded', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    ok(git(f, ['add', '-A']))
+    ok(git(f, ['commit', '-q', '--no-verify', '-m', 'chore: install zhrn']))
+    const path = olderTemplate(f, 'commit-msg')
+    const linked = join(tempDir('zhrn-consumer-linked-'), 'wt')
+    ok(git(f, ['worktree', 'add', '-q', '-b', 'side', linked]))
+    const again = zhrn({ ...f, root: linked }, 'install')
+    expect(again.stderr).toBe('')
+    expect(again.status).toBe(0)
+    expect(readFileSync(path, 'utf8')).not.toContain('--older')
+  })
+
+  test('update --check reports an older-template hook as stale and update rewrites it', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    expect(zhrnArgs(f, ['update', '--check']).status).toBe(0)
+    const path = olderTemplate(f, 'commit-msg')
+    const check = zhrnArgs(f, ['update', '--check'])
+    expect(check.status).toBe(1)
+    expect(check.stdout).toContain('stale    .git/hooks/commit-msg (plan hook)')
+    const update = zhrnArgs(f, ['update'])
+    expect(update.stderr).toBe('')
+    expect(update.status).toBe(0)
+    expect(update.stdout).toContain('updated    .git/hooks/commit-msg (plan hook)')
+    expect(readFileSync(path, 'utf8')).not.toContain('--older')
+    const hash = new Bun.CryptoHasher('sha256').update(readFileSync(path)).digest('hex')
+    expect(readFileSync(join(f.root, '.zhrn/base/ownership.tsv'), 'utf8')).toContain(`hook\tcommit-msg\t${hash}\n`)
+    expect(zhrnArgs(f, ['update', '--check']).status).toBe(0)
   })
 
   test('a root that is not a git work tree gets no wiring', () => {
