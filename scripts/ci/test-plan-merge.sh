@@ -9,9 +9,10 @@
 #           duplicate seq with different bytes -> the driver refuses, merge conflicts
 #   Part 2  block-conflict rate over cli/tests/fixtures/plan-corpus (rebuilt by its
 #           reconstruct.sh). One trial per snapshot triple (i, i+1, i+2) of a plan:
-#           O = migrate(snapshot i), A = O + the block lines transition i+1 added,
-#           B = O + the block lines transition i+2 added; each side's body is its
-#           snapshot's body. Body conflicts are counted apart (Q27).
+#           O = migrate(snapshot i); A and B are two writers who each saw only O:
+#           A adds the block lines of transition i+1, B those of transition i+2,
+#           each renumbered to the next free seq on O. Each side's body is its
+#           snapshot's body; body conflicts are informational and never gate (Q27).
 #           Kill condition: more than 1 block conflict in 50 trials -> exit 1.
 # Builds zhrn from cli/ unless ZHRN_BIN names a built one. Needs bun and git.
 # Exit: 0 pass; 1 a check failed or the kill condition is crossed; 3 cannot run.
@@ -179,7 +180,7 @@ cat >"$WORK/rate.ts" <<'EOF'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-type Rec = { kind: string; phase?: string }
+type Rec = { kind: string; phase?: string; seq?: number }
 const [root, corpus, scratch] = process.argv.slice(2) as [string, string, string]
 const plan = join(root, 'cli', 'src', 'plan')
 const { migrate } = await import(join(plan, 'migrate.ts'))
@@ -187,7 +188,11 @@ const { parseBlock, serializeBlock, serializeRecord } = await import(join(plan, 
 const { recordKey, runMergeWith } = await import(join(plan, 'merge.ts'))
 mkdirSync(scratch, { recursive: true })
 
-/** O's block plus the lines the transition before -> after added, over after's body. */
+/**
+ * What a writer who has only seen O makes of the transition before -> after:
+ * O's block plus the lines that transition added, each renumbered to the next
+ * free seq of its kind and phase on O, over after's body.
+ */
 function side(o: string, before: string, after: string): { text: string; added: number; skipped: number; rewritten: number } {
   const po = parseBlock(o)
   const pb = parseBlock(before)
@@ -196,13 +201,24 @@ function side(o: string, before: string, after: string): { text: string; added: 
   // A line migrate() wrote differently for the later snapshot under a key the earlier one has: no verb rewrites a line.
   const lines = new Set(pb.block.records.map(serializeRecord))
   const rewritten = pa.block.records.filter((r: Rec) => had.has(recordKey(r)) && !lines.has(serializeRecord(r))).length
-  const inO = new Set(po.block.records.map(recordKey))
   const phases = new Set(po.block.phases.map((p: { name: string }) => p.name))
+  const closed = po.block.records.some((r: Rec) => r.kind === 'close')
   const added: Rec[] = pa.block.records.filter((r: Rec) => !had.has(recordKey(r)))
-  // A line the ancestor's block cannot hold (its phase is not declared there, or its key is taken) is not an append.
-  const fits = added.filter((r) => !inO.has(recordKey(r)) && (r.kind === 'close' || phases.has(r.phase)))
-  const all: Rec[] = [...po.block.records, ...fits]
-  const records = [...all.filter((r) => r.kind !== 'close'), ...all.filter((r) => r.kind === 'close')]
+  // A line the ancestor's block cannot hold: its phase is not declared there, or the plan is already closed.
+  const fits = added.filter((r) => (r.kind === 'close' ? !closed : phases.has(r.phase)))
+  const next = new Map<string, number>()
+  for (const r of po.block.records as Rec[]) {
+    if (r.kind !== 'close') next.set(r.kind + ' ' + r.phase, Math.max(next.get(r.kind + ' ' + r.phase) ?? 0, r.seq as number))
+  }
+  const renumbered = fits
+    .filter((r) => r.kind !== 'close')
+    .sort((x, y) => (x.seq as number) - (y.seq as number))
+    .map((r) => {
+      const seq = (next.get(r.kind + ' ' + r.phase) ?? 0) + 1
+      next.set(r.kind + ' ' + r.phase, seq)
+      return { ...r, seq }
+    })
+  const records = [...po.block.records.filter((r: Rec) => r.kind !== 'close'), ...renumbered, ...[...po.block.records, ...fits].filter((r: Rec) => r.kind === 'close')]
   return { text: serializeBlock({ ...po.block, records }) + after.slice(pa.end), added: fits.length, skipped: added.length - fits.length, rewritten }
 }
 
@@ -254,7 +270,7 @@ for (const slug of readdirSync(corpus).sort()) {
     }
     else if (ab.code === 1 || ba.code === 1) {
       bl++
-      refusals.push(slug + ' ' + i + ': ' + (ab.err || ba.err).trim())
+      refusals.push('plan ' + slug + ', i ' + i + ': ' + (ab.err || ba.err).trim().replace(/; next: .*$/, ''))
     } else throw new Error(slug + ' ' + i + ': the driver exited ' + ab.code + '/' + ba.code + ': ' + ab.err + ba.err)
   }
   console.log([slug, snaps.length, t, bl, bo].join('\t'))
@@ -264,7 +280,7 @@ for (const slug of readdirSync(corpus).sort()) {
 }
 for (const r of refusals) console.log('block conflict: ' + r)
 console.log('snapshots migrate() could not convert: ' + unmigrated + '; block lines appended across the trials: ' + appended + '; lines left out because the ancestor block cannot hold them: ' + skipped + '; lines migrate() rewrote under an existing key (left out): ' + rewritten)
-console.log('trials: ' + trials + '; block conflicts: ' + block + '; body conflicts (counted apart, Q27): ' + body + '; merged blocks that differ by merge order: ' + unordered)
+console.log('trials: ' + trials + '; block conflicts: ' + block + '; body conflicts (informational, not concurrent edits; Q27 reports them separately): ' + body + '; merged blocks that differ by merge order: ' + unordered)
 if (trials === 0) {
   console.log('FAIL: no trial ran, the rate is not measured')
   process.exit(1)
