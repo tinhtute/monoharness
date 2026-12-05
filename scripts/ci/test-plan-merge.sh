@@ -41,6 +41,7 @@ else
   chmod +x "$WORK/bin/zhrn"
 fi
 export PATH="$WORK/bin:$PATH"
+zhrn --version >/dev/null 2>&1 || cannot "the zhrn at $WORK/bin/zhrn does not run"
 zhrn plan --help >/dev/null 2>&1 || cannot "this zhrn has no 'plan' command"
 
 # Git that sees only what this script sets: no user config, no hooks, a fixed identity.
@@ -182,16 +183,19 @@ type Rec = { kind: string; phase?: string }
 const [root, corpus, scratch] = process.argv.slice(2) as [string, string, string]
 const plan = join(root, 'cli', 'src', 'plan')
 const { migrate } = await import(join(plan, 'migrate.ts'))
-const { parseBlock, serializeBlock } = await import(join(plan, 'block.ts'))
+const { parseBlock, serializeBlock, serializeRecord } = await import(join(plan, 'block.ts'))
 const { recordKey, runMergeWith } = await import(join(plan, 'merge.ts'))
 mkdirSync(scratch, { recursive: true })
 
 /** O's block plus the lines the transition before -> after added, over after's body. */
-function side(o: string, before: string, after: string): { text: string; added: number; skipped: number } {
+function side(o: string, before: string, after: string): { text: string; added: number; skipped: number; rewritten: number } {
   const po = parseBlock(o)
   const pb = parseBlock(before)
   const pa = parseBlock(after)
   const had = new Set(pb.block.records.map(recordKey))
+  // A line migrate() wrote differently for the later snapshot under a key the earlier one has: no verb rewrites a line.
+  const lines = new Set(pb.block.records.map(serializeRecord))
+  const rewritten = pa.block.records.filter((r: Rec) => had.has(recordKey(r)) && !lines.has(serializeRecord(r))).length
   const inO = new Set(po.block.records.map(recordKey))
   const phases = new Set(po.block.phases.map((p: { name: string }) => p.name))
   const added: Rec[] = pa.block.records.filter((r: Rec) => !had.has(recordKey(r)))
@@ -199,10 +203,14 @@ function side(o: string, before: string, after: string): { text: string; added: 
   const fits = added.filter((r) => !inO.has(recordKey(r)) && (r.kind === 'close' || phases.has(r.phase)))
   const all: Rec[] = [...po.block.records, ...fits]
   const records = [...all.filter((r) => r.kind !== 'close'), ...all.filter((r) => r.kind === 'close')]
-  return { text: serializeBlock({ ...po.block, records }) + after.slice(pa.end), added: fits.length, skipped: added.length - fits.length }
+  return { text: serializeBlock({ ...po.block, records }) + after.slice(pa.end), added: fits.length, skipped: added.length - fits.length, rewritten }
 }
 
-let trials = 0, block = 0, body = 0, unordered = 0, appended = 0, skipped = 0, unmigrated = 0
+let trials = 0, block = 0, body = 0, unordered = 0, appended = 0, skipped = 0, rewritten = 0, unmigrated = 0
+const head = (text: string): string => {
+  const p = parseBlock(text)
+  return p.ok ? text.slice(0, p.end) : text
+}
 const refusals: string[] = []
 console.log('plan\tsnapshots\ttrials\tblock_conflicts\tbody_conflicts')
 for (const slug of readdirSync(corpus).sort()) {
@@ -224,6 +232,7 @@ for (const slug of readdirSync(corpus).sort()) {
     const b = side(o, m1, m2)
     appended += a.added + b.added
     skipped += a.skipped + b.skipped
+    rewritten += a.rewritten + b.rewritten
     const drive = (x: string, y: string, tag: string) => {
       const [O, A, B] = ['o', 'a', 'b'].map((n) => join(scratch, [slug, i, tag, n].join('-'))) as [string, string, string]
       writeFileSync(O, o, 'latin1')
@@ -238,7 +247,11 @@ for (const slug of readdirSync(corpus).sort()) {
     t++
     if (ab.code === 0 && ba.code === 0) {
       if (ab.out !== ba.out) unordered++
-    } else if (ab.err.startsWith('refused: body:') && ba.err.startsWith('refused: body:')) bo++
+    } else if (ab.err.startsWith('refused: body:') && ba.err.startsWith('refused: body:')) {
+      bo++
+      // The markers name the sides, so only the merged block is compared.
+      if (head(ab.out) !== head(ba.out)) unordered++
+    }
     else if (ab.code === 1 || ba.code === 1) {
       bl++
       refusals.push(slug + ' ' + i + ': ' + (ab.err || ba.err).trim())
@@ -250,14 +263,14 @@ for (const slug of readdirSync(corpus).sort()) {
   body += bo
 }
 for (const r of refusals) console.log('block conflict: ' + r)
-console.log('snapshots migrate() could not convert: ' + unmigrated + '; block lines appended across the trials: ' + appended + '; lines left out because the ancestor block cannot hold them: ' + skipped)
-console.log('trials: ' + trials + '; block conflicts: ' + block + '; body conflicts (counted apart, Q27): ' + body + '; clean merges that differ by merge order: ' + unordered)
+console.log('snapshots migrate() could not convert: ' + unmigrated + '; block lines appended across the trials: ' + appended + '; lines left out because the ancestor block cannot hold them: ' + skipped + '; lines migrate() rewrote under an existing key (left out): ' + rewritten)
+console.log('trials: ' + trials + '; block conflicts: ' + block + '; body conflicts (counted apart, Q27): ' + body + '; merged blocks that differ by merge order: ' + unordered)
 if (trials === 0) {
   console.log('FAIL: no trial ran, the rate is not measured')
   process.exit(1)
 }
 if (unordered > 0) {
-  console.log('FAIL: a clean merge depends on the merge order')
+  console.log('FAIL: a merged block depends on the merge order')
   process.exit(1)
 }
 console.log('block-conflict rate: ' + block + '/' + trials + ' (' + ((100 * block) / trials).toFixed(2) + '%); kill condition: more than 1 in 50')
