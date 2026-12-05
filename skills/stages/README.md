@@ -3,7 +3,7 @@ The lifecycle skill chain (`recall, brainstorm, to-plan, work, check, git, hando
 ## 4-Layer Model
 - **harness** — gone as a runtime since v0.15. Markdown plus git is the system of record; the archive trail lives in git history (`git show 3bab3c0:docs/plans/completed/` for the pre-prune plans).
 - **workflows** — the lifecycle contract itself: `Intent → Plan → Trace → Proof → Handoff/Resume`. Tool-independent; describes what must happen, not how.
-- **skills** — the 10 `SKILL.md` files under `skills/stages/`. The 6 spine skills (`brainstorm`, `to-plan`, `work`, `check`, `handoff`, `recall`) route to their own `references/{stage}.md`. Companions resolve within that skill; cross-stage transitions use host metadata and repository data paths use the consumer root. The skill's reference is read once per session; each plan transition then goes through one `zhrn plan` call (`next` first), and `zhrn` also installs and updates the managed doc set.
+- **skills** — the 9 `SKILL.md` files under `skills/stages/`. The 6 spine skills (`brainstorm`, `to-plan`, `work`, `check`, `handoff`, `recall`) route to their own `references/{stage}.md`. Companions resolve within that skill; cross-stage transitions use host metadata and repository data paths use the consumer root. The skill's reference is read once per session; each plan transition then goes through one `zhrn plan` call (`next` first), and `zhrn` also installs and updates the managed doc set.
 - **cli** — `zhrn`, the TypeScript/Bun binary with install / update / uninstall for the managed doc set and `plan`, the plan state machine. Plan guards run as `zhrn plan guard` from the git hooks and CI.
 
 ## Lifecycle
@@ -26,7 +26,7 @@ The workflow chain covers plan → code → verify → commit/PR, and the core l
 
 A single bounded change needs one branch and one PR (or just a commit). Stack PRs only when a later change depends on an earlier unmerged one, or when the layers are independently reviewable; see the playbook's [Stacked or not](../poteto/playbooks/ship.md#stacked-or-not) section.
 ## No Version Gate
-There is no binary in the execution path, so there is nothing to version-gate. Each spine skill reads its independently installed references. The host must expose all six workflow skills; a fresh repository clone alone does not supply that dependency. Missing required skills/references stop workflow execution with a dependency report, without a retained-procedure fallback.
+There is no version gate. The only binary a stage calls is `zhrn plan`, once per plan transition; it checks the plan block, not a version. Each spine skill reads its independently installed references. The host must expose all six workflow skills; a fresh repository clone alone does not supply that dependency. Missing required skills/references stop workflow execution with a dependency report, without a retained-procedure fallback.
 
 The old `preflight` readiness call and its minimum-version documentation gate were deleted in v0.15. What `zhrn` still does — `install` / `update` / `uninstall` — is scaffold the managed docs, fresh-overwriting WORKFLOW.md and conservatively retiring recorded legacy procedures, replacing the hash-guarded AGENTS.md block, and writing PROJECT.md only when absent, which is a setup concern, not a per-stage one.
 ### Non-spine skills do not stop on a missing binary

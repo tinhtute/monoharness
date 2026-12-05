@@ -4,7 +4,7 @@ This file provides guidance to coding agents (Claude Code, Codex, etc.) working 
 
 ## Repository Overview
 
-This is the personal mono-harness repository for `therealtinhtute`: a `skills.sh`-compatible agent skill set for the SDLC, plus `zhrn`, the TypeScript/Bun CLI/protocol that keeps that lifecycle legible and portable across coding agents. See `.monows/PROJECT.md` for scope and non-goals.
+This is the personal zhrn repository (formerly mono-harness) for `therealtinhtute`: a `skills.sh`-compatible agent skill set for the SDLC, plus `zhrn`, the TypeScript/Bun CLI/protocol that keeps that lifecycle legible and portable across coding agents. See `.monows/PROJECT.md` for scope and non-goals.
 
 ## Layout and Pipeline
 
