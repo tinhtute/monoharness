@@ -5,7 +5,8 @@ import { containsLine, ensureLines } from '../projection/documents'
 import { sha256 } from '../projection/merge-policies'
 import type { Operation } from '../transaction/plan'
 import { KIND_FILE, ORIGIN_CREATED, ORIGIN_PREEXISTING, type OwnershipLedger } from './ownership'
-import { TEMP_PREFIX, TOOL_NAME } from './paths'
+import { originalFileNames, ORIGINAL_DIR, TEMP_PREFIX, TOOL_NAME } from './paths'
+import { statePath } from './legacy'
 
 // Consumer wiring for `zhrn plan` (R9): five thin git hooks, one .gitattributes line and the
 // merge driver in the repository's local git config. Hooks live outside the transaction root
@@ -106,7 +107,7 @@ ${HOOK_MARKER} (${name}): written by \`${TOOL_NAME} install\`, removed by \`${TO
 # It calls \`zhrn plan guard\`. Without zhrn on PATH, or with a zhrn too old to have \`plan\`,
 # it refuses only changes that touch .monows/plans/ and lets every other change through.
 if command -v zhrn >/dev/null 2>&1; then
-  if zhrn plan --help >/dev/null 2>&1; then
+  if zhrn plan --help </dev/null >/dev/null 2>&1; then
     zhrn_ok=1
   else
     zhrn_ok=0
@@ -117,7 +118,7 @@ else
   zhrn_reason="zhrn is not on PATH"
 fi
 refuse() {
-  if [ "$zhrn_reason" = "zhrn is not on PATH" ] && [ -x "$HOME/.local/bin/zhrn" ] && "$HOME/.local/bin/zhrn" plan --help >/dev/null 2>&1; then
+  if [ "$zhrn_reason" = "zhrn is not on PATH" ] && [ -x "$HOME/.local/bin/zhrn" ] && "$HOME/.local/bin/zhrn" plan --help </dev/null >/dev/null 2>&1; then
     zhrn_next='export PATH="$HOME/.local/bin:$PATH"'
   else
     zhrn_next="${INSTALL_COMMAND}"
@@ -150,7 +151,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       ;;
   esac
   if [ "$zhrn_ok" = 1 ]; then
-    zhrn plan guard --range "$base..$local_sha" || exit $?
+    zhrn plan guard --range "$base..$local_sha" </dev/null || exit $?
   elif [ -n "$(git diff --name-only "$base" "$local_sha" -- .monows/plans/)" ]; then
     refuse
   fi
@@ -252,11 +253,32 @@ export function attributeInstallOperations(root: string, ledger: OwnershipLedger
   ledger.record(KIND_GITATTRIBUTES, PLAN_ATTRIBUTE_LINE, current !== undefined && containsLine(current, PLAN_ATTRIBUTE_LINE) ? ORIGIN_PREEXISTING : ORIGIN_CREATED)
   const next = ensureLines(current ?? '', [PLAN_ATTRIBUTE_LINE])
   if (next === current) return { operations: [], output: `current    ${GITATTRIBUTES_TARGET} (plan merge attribute present)\n` }
-  const operation: Operation = current === undefined
-    ? { type: 'write', path: GITATTRIBUTES_TARGET, content: next, expectAbsent: true }
-    : { type: 'write', path: GITATTRIBUTES_TARGET, content: next, expectedSha256: sha256(new TextEncoder().encode(current)) }
-  const verb = current === undefined ? 'installed ' : 'updated   '
-  return { operations: [operation], output: `${verb} ${GITATTRIBUTES_TARGET} (+${PLAN_ATTRIBUTE_LINE})\n` }
+  if (current === undefined) {
+    return {
+      operations: [{ type: 'write', path: GITATTRIBUTES_TARGET, content: next, expectAbsent: true }],
+      output: `installed  ${GITATTRIBUTES_TARGET} (+${PLAN_ATTRIBUTE_LINE})\n`,
+    }
+  }
+  // Keep the consumer's bytes (a missing final newline included) so uninstall restores them exactly.
+  const operations: Operation[] = []
+  if (readOriginalAttributes(root) === undefined) {
+    operations.push({ type: 'copy', source: GITATTRIBUTES_TARGET, destination: attributesOriginalPath(), expectAbsent: true })
+  }
+  operations.push({ type: 'write', path: GITATTRIBUTES_TARGET, content: next, expectedSha256: sha256(new TextEncoder().encode(current)) })
+  return { operations, output: `updated    ${GITATTRIBUTES_TARGET} (+${PLAN_ATTRIBUTE_LINE})\n` }
+}
+
+function attributesOriginalPath(): string {
+  return `${ORIGINAL_DIR}/${originalFileNames(GITATTRIBUTES_TARGET)[0]}`
+}
+
+function readOriginalAttributes(root: string): { path: string; bytes: Uint8Array } | undefined {
+  for (const name of originalFileNames(GITATTRIBUTES_TARGET)) {
+    const path = `${ORIGINAL_DIR}/${name}`
+    const absolute = statePath(root, path)
+    if (lexicalExists(absolute) && lstatSync(absolute).isFile()) return { path, bytes: readFileSync(absolute) }
+  }
+  return undefined
 }
 
 function dropLine(blob: string, line: string): string {
@@ -274,15 +296,19 @@ export function attributeUninstallOperations(root: string, ledger: OwnershipLedg
   const fileOrigin = ledger.get(KIND_FILE, GITATTRIBUTES_TARGET)
   ledger.remove(KIND_GITATTRIBUTES, PLAN_ATTRIBUTE_LINE)
   ledger.remove(KIND_FILE, GITATTRIBUTES_TARGET)
+  const original = readOriginalAttributes(root)
+  const operations: Operation[] = []
+  if (original !== undefined) operations.push({ type: 'remove', path: original.path, expectedSha256: sha256(original.bytes) })
   const current = readText(root, GITATTRIBUTES_TARGET)
-  if (current === undefined || lineOrigin !== ORIGIN_CREATED || !containsLine(current, PLAN_ATTRIBUTE_LINE)) return { operations: [], output: '' }
+  if (current === undefined || lineOrigin !== ORIGIN_CREATED || !containsLine(current, PLAN_ATTRIBUTE_LINE)) return { operations, output: '' }
   const expectedSha256 = sha256(new TextEncoder().encode(current))
   const cleaned = dropLine(current, PLAN_ATTRIBUTE_LINE)
   if (cleaned.trim().length === 0 && fileOrigin === ORIGIN_CREATED) {
-    return { operations: [{ type: 'remove', path: GITATTRIBUTES_TARGET, expectedSha256 }], output: `removed    ${GITATTRIBUTES_TARGET}\n` }
+    operations.push({ type: 'remove', path: GITATTRIBUTES_TARGET, expectedSha256 })
+    return { operations, output: `removed    ${GITATTRIBUTES_TARGET}\n` }
   }
-  return {
-    operations: [{ type: 'write', path: GITATTRIBUTES_TARGET, content: cleaned, expectedSha256 }],
-    output: `restored   ${GITATTRIBUTES_TARGET} (plan merge attribute removed)\n`,
-  }
+  const originalText = original === undefined ? undefined : new TextDecoder().decode(original.bytes)
+  const restoresOriginal = originalText !== undefined && (cleaned === originalText || cleaned === `${originalText}\n`)
+  operations.push({ type: 'write', path: GITATTRIBUTES_TARGET, content: restoresOriginal ? (original as { bytes: Uint8Array }).bytes : cleaned, expectedSha256 })
+  return { operations, output: `restored   ${GITATTRIBUTES_TARGET} (plan merge attribute removed${restoresOriginal ? '; pre-install original' : ''})\n` }
 }

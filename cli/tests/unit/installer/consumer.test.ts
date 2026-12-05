@@ -135,9 +135,9 @@ describe('consumer wiring: install and uninstall', () => {
     expect(zhrn(f, 'install').status).toBe(0)
     expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe(`*.png binary\n${PLAN_ATTRIBUTE_LINE}\n`)
     expect(zhrn(f, 'uninstall').status).toBe(0)
-    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe('*.png binary\n')
-    // Only the missing final newline differs from the committed bytes.
-    expect(git(f, ['diff', '--stat']).stdout).toBe(' .gitattributes | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n')
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe('*.png binary')
+    expect(existsSync(join(f.root, '.zhrn'))).toBe(false)
+    expect(git(f, ['status', '--porcelain']).stdout).toBe('')
   })
 
   test('an existing foreign hook is never clobbered: install refuses before any mutation', () => {
@@ -262,6 +262,28 @@ describe('consumer wiring: hooks at commit and push time', () => {
     const third = ok(git(f, ['rev-parse', 'HEAD'])).trim()
     ok(git(f, ['push', '-q', 'origin', 'topic']))
     expect(readFileSync(log, 'utf8')).toContain(`plan guard --range ${second}..${third}\n`)
+  })
+
+  test('pre-push guards every ref of a multi-ref push', () => {
+    const f = fixture()
+    const remote = tempDir('zhrn-consumer-remote-')
+    ok(git(f, ['init', '-q', '--bare', remote], remote))
+    ok(git(f, ['remote', 'add', 'origin', remote]))
+    ok(git(f, ['push', '-q', 'origin', 'main']))
+    expect(zhrn(f, 'install').status).toBe(0)
+    const base = ok(git(f, ['rev-parse', 'HEAD'])).trim()
+    ok(git(f, ['branch', 'two']))
+    expect(commit(f, 'a.txt', 'a\n').status).toBe(0)
+    const main = ok(git(f, ['rev-parse', 'HEAD'])).trim()
+    ok(git(f, ['checkout', '-q', 'two']))
+    expect(commit(f, 'b.txt', 'b\n').status).toBe(0)
+    const two = ok(git(f, ['rev-parse', 'HEAD'])).trim()
+    const log = join(f.home, 'calls.log')
+    // A guard that drains stdin must not swallow the remaining refs.
+    stub(join(f.bin, 'zhrn'), `cat >/dev/null\nprintf '%s\\n' "$*" >> '${log}'\nexit 0`)
+    ok(git(f, ['push', '-q', 'origin', 'main', 'two']))
+    const ranges = readFileSync(log, 'utf8').split('\n').filter((line) => line.startsWith('plan guard --range'))
+    expect(ranges.sort()).toEqual([`plan guard --range ${base}..${main}`, `plan guard --range ${base}..${two}`].sort())
   })
 
   test('pre-push without zhrn refuses only a push carrying plan changes', () => {
