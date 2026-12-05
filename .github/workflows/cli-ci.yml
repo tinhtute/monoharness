@@ -21,6 +21,7 @@ on:
       - "scripts/reinstall-all.sh"
       - "scripts/ci/test-reinstall-all.sh"
       - "scripts/workflow/**"
+      - "scripts/ci/bundle.pl"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
   pull_request:

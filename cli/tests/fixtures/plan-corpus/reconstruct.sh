@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# Rebuilds every per-commit snapshot of each replay plan from this directory alone
+# Rebuilds every per-commit snapshot of each replay plan from corpus.bundle alone
 # (no git history needed) and checks each against its manifest blob id.
 # Usage: bash reconstruct.sh [DEST_DIR]   DEST_DIR receives <slug>/<index>-<sha7>.md
+#        bash reconstruct.sh --unpack DIR  writes the raw fixture tree (<slug>/manifest.tsv,
+#                                          snapshots, patches) to DIR and checks nothing
 set -euo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
+BUNDLE="$HERE/../../../../scripts/ci/bundle.pl"
+if [ "${1:-}" = --unpack ]; then
+  perl "$BUNDLE" unpack "$HERE/corpus.bundle" "${2:?reconstruct.sh --unpack DIR}"
+  exit 0
+fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+perl "$BUNDLE" unpack "$HERE/corpus.bundle" "$WORK/tree"
+TREE="$WORK/tree"
 DEST=${1:-}
 fail=0
-for manifest in "$HERE"/*/manifest.tsv; do
+for manifest in "$TREE"/*/manifest.tsv; do
   slug=$(basename "$(dirname "$manifest")")
   rm -f "$WORK/plan.md"
   ok=0; total=0
@@ -17,9 +26,9 @@ for manifest in "$HERE"/*/manifest.tsv; do
     [ "$idx" = index ] && continue
     total=$((total + 1))
     case "$file" in
-      *.snapshot) cp "$HERE/$slug/$file" "$WORK/plan.md" ;;
-      *.patch) if [ -s "$HERE/$slug/$file" ]; then
-                 (cd "$WORK" && git apply -p1 "$HERE/$slug/$file")
+      *.snapshot) cp "$TREE/$slug/$file" "$WORK/plan.md" ;;
+      *.patch) if [ -s "$TREE/$slug/$file" ]; then
+                 (cd "$WORK" && git apply -p1 "$TREE/$slug/$file")
                fi ;;
     esac
     got=$(git hash-object "$WORK/plan.md")
