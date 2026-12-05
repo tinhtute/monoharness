@@ -704,9 +704,18 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
     const prepare = lazy(async (): Promise<void> => {
       if (from === null) return
       const upper = deps.reader === undefined ? resolves(deps, 'HEAD^{commit}') : await deps.reader.resolve('HEAD')
-      const fork = deps.git(['merge-base', from, 'HEAD'])
-      if (upper === null || fork.code !== 0) return
-      const lower = fork.stdout.trim()
+      let lower: string | null = null
+      if (deps.reader !== undefined) {
+        try {
+          lower = await deps.reader.mergeBase(from, 'HEAD')
+        } catch {
+          lower = null // git failed: no fork point, as merge-base || return 1
+        }
+      } else {
+        const fork = deps.git(['merge-base', from, 'HEAD'])
+        lower = fork.code === 0 ? fork.stdout.trim() : null
+      }
+      if (upper === null || lower === null) return
       const allow = judgesOf(await readBlob(deps, lower, 'models.json'))
       range = { lower, upper, allow, inRange: (sha) => judgedShaInRange(deps, sha, lower, upper, true) }
     })
