@@ -29,7 +29,7 @@ import {
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { unregister } from './registry'
 import { assertMigratable, LEGACY_GITIGNORE_WANTS, legacyAgentsSpan, pruneLegacyState, relocateOperations, statePath } from './legacy'
-import { attributeUninstallOperations, probeGit, removeHooks, unsetMergeDriver } from './consumer'
+import { assertHooksRemovable, attributeUninstallOperations, forgetHookHashes, probeGit, recordedHookHashes, removeHooks, unsetMergeDriver } from './consumer'
 
 const AGENTS_CREATED_HEADER = '# Agents'
 
@@ -156,10 +156,15 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     ledger.seedLegacyFile(root, AGENTS_TARGET, '')
     ledger.seedLegacyGitignore(root)
   }
+  // An edited zhrn hook refuses the whole uninstall before anything changes.
+  const wiring = probeGit(root)
+  const recordedHooks = recordedHookHashes(ledger)
+  if (wiring !== undefined) assertHooksRemovable(root, wiring, recordedHooks)
   const retirement = planRetirement(root, base.files, ledger)
   const operations: Operation[] = [...retirement.operations]
   const files = new Map(retirement.baseFiles)
   const nextLedger = retirement.ledger
+  forgetHookHashes(nextLedger)
   const kept: string[] = []
   const resolved = new Set<string>()
   let bodyOutput = ''
@@ -321,8 +326,7 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   pruneEmptyStateDirectories(root)
   pruneLegacyState(root)
   let output = retirement.output + bodyOutput
-  const wiring = probeGit(root)
-  if (wiring !== undefined) output += removeHooks(root, wiring) + unsetMergeDriver(root)
+  if (wiring !== undefined) output += removeHooks(root, wiring, recordedHooks) + unsetMergeDriver(root)
   const registryWarning = unregister(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
   if (kept.length === 0) {

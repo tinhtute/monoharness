@@ -26,7 +26,7 @@ import {
 } from './ownership'
 import { register } from './registry'
 import { assertMigratable, migrateAgentsText, migrateGitignore, pruneLegacyState, relocateOperations, statePath } from './legacy'
-import { assertNoForeignHooks, attributeInstallOperations, probeGit, setMergeDriver, writeHooks } from './consumer'
+import { assertNoForeignHooks, attributeInstallOperations, probeGit, recordHookHashes, setMergeDriver, writeHooks } from './consumer'
 
 export interface InstallResult {
   readonly output: string
@@ -120,7 +120,7 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
   const root = resolve(inputRoot)
   assertMigratable(root)
   const wiring = probeGit(root)
-  if (wiring !== undefined) assertNoForeignHooks(root, wiring)
+  const recordedHooks = wiring === undefined ? undefined : assertNoForeignHooks(root, wiring)
   const report = detectBrownfield(root)
   let output = renderBrownfieldReport(report)
 
@@ -187,6 +187,7 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
     const attribute = attributeInstallOperations(root, ledger)
     operations.push(...attribute.operations)
     output += attribute.output
+    recordHookHashes(ledger)
   }
 
   operations.push(stateWriteOperation(OWNERSHIP_FILE, ledger.serialize(), root))
@@ -194,10 +195,10 @@ export function installProject(inputRoot: string, version = '0.0.0-dev'): Instal
 
   const result = executeTransaction(root, relocateOperations(root, operations))
   pruneLegacyState(root)
-  if (wiring === undefined) {
+  if (wiring === undefined || recordedHooks === undefined) {
     output += 'skipped    plan hooks, .gitattributes and merge driver (not the top level of a git work tree)\n'
   } else {
-    output += writeHooks(root, wiring)
+    output += writeHooks(root, wiring, recordedHooks)
     output += setMergeDriver(root)
   }
   const registryWarning = register(root)

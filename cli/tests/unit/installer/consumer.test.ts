@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { HOOK_MARKER, INSTALL_COMMAND, MERGE_DRIVER_COMMAND, PLAN_ATTRIBUTE_LINE, PLAN_HOOKS } from '../../../src/installer/consumer'
 import { removeTempDirs, tempDir } from '../../helpers/tmp'
@@ -42,8 +42,8 @@ function ok(result: { status: number | null; stdout: string; stderr: string }): 
   return result.stdout
 }
 
-function zhrn(fixture: Fixture, command: 'install' | 'uninstall') {
-  return spawnSync(process.execPath, [cli, command, '--root', fixture.root], { cwd: repoRoot, encoding: 'utf8', env: env(fixture) })
+function zhrn(fixture: Fixture, command: 'install' | 'uninstall', extra: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [cli, command, '--root', fixture.root], { cwd: repoRoot, encoding: 'utf8', env: env(fixture, extra) })
 }
 
 function fixture(): Fixture {
@@ -140,6 +140,18 @@ describe('consumer wiring: install and uninstall', () => {
     expect(git(f, ['status', '--porcelain']).stdout).toBe('')
   })
 
+  test('a consumer .gitattributes ending in a blank line comes back byte-identical', () => {
+    const f = fixture()
+    writeFileSync(join(f.root, '.gitattributes'), '*.png binary\n\n')
+    ok(git(f, ['add', '.gitattributes']))
+    ok(git(f, ['commit', '-q', '-m', 'attrs']))
+    expect(zhrn(f, 'install').status).toBe(0)
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toContain(PLAN_ATTRIBUTE_LINE)
+    expect(zhrn(f, 'uninstall').status).toBe(0)
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe('*.png binary\n\n')
+    expect(git(f, ['status', '--porcelain']).stdout).toBe('')
+  })
+
   test('an existing foreign hook is never clobbered: install refuses before any mutation', () => {
     const f = fixture()
     const foreign = '#!/bin/sh\necho consumer hook\n'
@@ -147,7 +159,7 @@ describe('consumer wiring: install and uninstall', () => {
     chmodSync(join(hooksDir(f), 'commit-msg'), 0o755)
     const result = zhrn(f, 'install')
     expect(result.status).toBe(1)
-    expect(result.stderr).toBe('error: refused: git hooks: .git/hooks/commit-msg exists and was not written by zhrn; zhrn never overwrites or chains a foreign hook; next: move it aside (fold its checks back in after `zhrn plan guard`), then rerun zhrn install\n')
+    expect(result.stderr).toBe('error: refused: git hooks: .git/hooks/commit-msg exists and was not written by zhrn; zhrn never overwrites or chains a foreign hook, and nothing after `exec zhrn plan guard` runs; next: mv .git/hooks/commit-msg .git/hooks/commit-msg.pre-zhrn, rerun zhrn install, then copy its checks by hand into the new hook above the zhrn plan guard call\n')
     expect(readFileSync(join(hooksDir(f), 'commit-msg'), 'utf8')).toBe(foreign)
     for (const name of PLAN_HOOKS.filter((name) => name !== 'commit-msg')) expect(existsSync(join(hooksDir(f), name)), name).toBe(false)
     for (const path of ['AGENTS.md', '.gitattributes', '.zhrn']) expect(existsSync(join(f.root, path)), path).toBe(false)
@@ -173,6 +185,66 @@ describe('consumer wiring: install and uninstall', () => {
     expect(existsSync(join(hooksDir(f), 'pre-commit'))).toBe(false)
     expect(zhrn(f, 'uninstall').status).toBe(0)
     for (const name of PLAN_HOOKS) expect(existsSync(join(f.root, '.githooks', name)), name).toBe(false)
+  })
+
+  test('a marker-carrying hook edited after install is neither overwritten by install nor deleted by uninstall', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    const path = join(hooksDir(f), 'pre-commit')
+    const edited = readFileSync(path, 'utf8').replace('  exec zhrn plan guard --staged', '  echo my check\n  exec zhrn plan guard --staged')
+    expect(edited).toContain('echo my check')
+    writeFileSync(path, edited)
+    const reinstall = zhrn(f, 'install')
+    expect(reinstall.status).toBe(1)
+    expect(reinstall.stderr).toBe('error: refused: git hooks: .git/hooks/pre-commit carries the zhrn marker but differs from the hook zhrn wrote; zhrn never overwrites an edited hook; next: mv .git/hooks/pre-commit .git/hooks/pre-commit.edited, then rerun zhrn install\n')
+    expect(readFileSync(path, 'utf8')).toBe(edited)
+    const ownership = readFileSync(join(f.root, '.zhrn/base/ownership.tsv'), 'utf8')
+    const removed = zhrn(f, 'uninstall')
+    expect(removed.status).toBe(1)
+    expect(removed.stderr).toBe('error: refused: git hooks: .git/hooks/pre-commit carries the zhrn marker but differs from the hook zhrn wrote; zhrn never deletes an edited hook; next: mv .git/hooks/pre-commit .git/hooks/pre-commit.edited, then rerun zhrn uninstall\n')
+    expect(readFileSync(path, 'utf8')).toBe(edited)
+    // Refused before any mutation: the ledger, the attribute and the other hooks are all still there.
+    expect(readFileSync(join(f.root, '.zhrn/base/ownership.tsv'), 'utf8')).toBe(ownership)
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe(`${PLAN_ATTRIBUTE_LINE}\n`)
+    expect(existsSync(join(hooksDir(f), 'commit-msg'))).toBe(true)
+    expect(driverConfig(f)).not.toBe('')
+  })
+
+  test('install records the hash of each hook it writes, so a hook from an older template is updated', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    const ownershipPath = join(f.root, '.zhrn/base/ownership.tsv')
+    for (const name of PLAN_HOOKS) {
+      const hash = new Bun.CryptoHasher('sha256').update(readFileSync(join(hooksDir(f), name))).digest('hex')
+      expect(readFileSync(ownershipPath, 'utf8')).toContain(`hook\t${name}\t${hash}\n`)
+    }
+    // Simulate an older zhrn: other hook bytes, with their hash on the ledger.
+    const path = join(hooksDir(f), 'commit-msg')
+    const older = readFileSync(path, 'utf8').replace('exec zhrn plan guard', 'exec zhrn plan guard --older')
+    writeFileSync(path, older)
+    const olderHash = new Bun.CryptoHasher('sha256').update(older).digest('hex')
+    writeFileSync(ownershipPath, readFileSync(ownershipPath, 'utf8').replace(/^hook\tcommit-msg\t[0-9a-f]+$/m, `hook\tcommit-msg\t${olderHash}`))
+    const again = zhrn(f, 'install')
+    expect(again.stderr).toBe('')
+    expect(again.status).toBe(0)
+    expect(again.stdout).toContain('updated    .git/hooks/commit-msg (plan hook)')
+    expect(readFileSync(path, 'utf8')).not.toContain('--older')
+    expect(zhrn(f, 'uninstall').status).toBe(0)
+    expect(existsSync(join(f.root, '.zhrn'))).toBe(false)
+    expect(git(f, ['status', '--porcelain']).stdout).toBe('')
+  })
+
+  test('a core.hooksPath outside the repository (a global one) is refused before any mutation', () => {
+    const f = fixture()
+    const shared = realpathSync(tempDir('zhrn-consumer-shared-hooks-'))
+    const globalConfig = join(f.config, 'gitconfig')
+    writeFileSync(globalConfig, `[core]\n\thooksPath = ${shared}\n`)
+    const result = zhrn(f, 'install', { GIT_CONFIG_GLOBAL: globalConfig })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toBe(`error: refused: core.hooksPath: ${shared} is outside this repository, so plan hooks there would run in every repository that shares it; next: git config --local core.hooksPath "$(git rev-parse --path-format=absolute --git-common-dir)/hooks", then rerun zhrn install\n`)
+    for (const name of PLAN_HOOKS) expect(existsSync(join(shared, name)), name).toBe(false)
+    for (const path of ['AGENTS.md', '.gitattributes', '.zhrn']) expect(existsSync(join(f.root, path)), path).toBe(false)
+    expect(driverConfig(f)).toBe('')
   })
 
   test('a root that is not a git work tree gets no wiring', () => {
@@ -284,6 +356,65 @@ describe('consumer wiring: hooks at commit and push time', () => {
     ok(git(f, ['push', '-q', 'origin', 'main', 'two']))
     const ranges = readFileSync(log, 'utf8').split('\n').filter((line) => line.startsWith('plan guard --range'))
     expect(ranges.sort()).toEqual([`plan guard --range ${base}..${main}`, `plan guard --range ${base}..${two}`].sort())
+  })
+
+  test('pre-push behind an unfetched remote tip refuses with git fetch as next, without calling the guard', () => {
+    const f = fixture()
+    const remote = tempDir('zhrn-consumer-remote-')
+    ok(git(f, ['init', '-q', '--bare', remote], remote))
+    ok(git(f, ['remote', 'add', 'origin', remote]))
+    ok(git(f, ['push', '-q', 'origin', 'main']))
+    const other = tempDir('zhrn-consumer-other-')
+    ok(git(f, ['clone', '-q', '-b', 'main', remote, other], other))
+    for (const [key, value] of [['user.name', 'o'], ['user.email', 'o@o'], ['commit.gpgsign', 'false']]) ok(git(f, ['config', key as string, value as string], other))
+    writeFileSync(join(other, 'theirs.txt'), 'theirs\n')
+    ok(git(f, ['add', 'theirs.txt'], other))
+    ok(git(f, ['commit', '-q', '-m', 'theirs'], other))
+    ok(git(f, ['push', '-q', 'origin', 'main'], other))
+    const theirs = ok(git(f, ['rev-parse', 'HEAD'], other)).trim()
+    expect(zhrn(f, 'install').status).toBe(0)
+    const log = join(f.home, 'calls.log')
+    recordingZhrn(join(f.bin, 'zhrn'), log)
+    expect(commit(f, 'mine.txt', 'mine\n').status).toBe(0)
+    for (const args of [['push', '-q', 'origin', 'main'], ['push', '-q', '--force', 'origin', 'main']]) {
+      const refused = git(f, args)
+      expect(refused.status, args.join(' ')).not.toBe(0)
+      expect(refused.stderr, args.join(' ')).toContain(`refused: refs/heads/main: the remote tip ${theirs} is not in this repository, so the pushed range cannot be guarded; next: git fetch origin\n`)
+      expect(refused.stderr, args.join(' ')).not.toContain('exited 128')
+    }
+    expect(readFileSync(log, 'utf8')).not.toContain('plan guard --range')
+    expect(ok(git(f, ['rev-parse', 'main'], remote)).trim()).toBe(theirs)
+  })
+
+  test('pre-push --force over an unfetched remote tip without zhrn fails closed, then names the install command once fetched', () => {
+    const f = fixture()
+    const remote = tempDir('zhrn-consumer-remote-')
+    ok(git(f, ['init', '-q', '--bare', remote], remote))
+    ok(git(f, ['remote', 'add', 'origin', remote]))
+    ok(git(f, ['push', '-q', 'origin', 'main']))
+    const other = tempDir('zhrn-consumer-other-')
+    ok(git(f, ['clone', '-q', '-b', 'main', remote, other], other))
+    for (const [key, value] of [['user.name', 'o'], ['user.email', 'o@o'], ['commit.gpgsign', 'false']]) ok(git(f, ['config', key as string, value as string], other))
+    writeFileSync(join(other, 'theirs.txt'), 'theirs\n')
+    ok(git(f, ['add', 'theirs.txt'], other))
+    ok(git(f, ['commit', '-q', '-m', 'theirs'], other))
+    ok(git(f, ['push', '-q', 'origin', 'main'], other))
+    const theirs = ok(git(f, ['rev-parse', 'HEAD'], other)).trim()
+    expect(zhrn(f, 'install').status).toBe(0)
+    mkdirSync(join(f.root, '.monows/plans/active'), { recursive: true })
+    writeFileSync(join(f.root, '.monows/plans/active/p.md'), '# p\n')
+    ok(git(f, ['add', '.monows/plans/active/p.md']))
+    expect(git(f, ['-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'plan']).status).toBe(0)
+    const refused = git(f, ['push', '-q', '--force', 'origin', 'main'])
+    expect(refused.status).not.toBe(0)
+    expect(refused.stderr).toContain(`refused: refs/heads/main: the remote tip ${theirs} is not in this repository, so the pushed range cannot be guarded; next: git fetch origin\n`)
+    expect(refused.stderr).not.toContain('bad object')
+    expect(ok(git(f, ['rev-parse', 'main'], remote)).trim()).toBe(theirs)
+    ok(git(f, ['fetch', '-q', 'origin']))
+    const fetched = git(f, ['push', '-q', '--force', 'origin', 'main'])
+    expect(fetched.status).not.toBe(0)
+    expect(fetched.stderr).toContain(`refused: .monows/plans/: zhrn is not on PATH, so plan changes cannot be guarded; next: ${INSTALL_COMMAND}\n`)
+    expect(ok(git(f, ['rev-parse', 'main'], remote)).trim()).toBe(theirs)
   })
 
   test('pre-push without zhrn refuses only a push carrying plan changes', () => {

@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { containsLine, ensureLines } from '../projection/documents'
 import { sha256 } from '../projection/merge-policies'
 import type { Operation } from '../transaction/plan'
-import { KIND_FILE, ORIGIN_CREATED, ORIGIN_PREEXISTING, type OwnershipLedger } from './ownership'
+import { KIND_FILE, ORIGIN_CREATED, ORIGIN_PREEXISTING, OwnershipLedger } from './ownership'
 import { originalFileNames, ORIGINAL_DIR, TEMP_PREFIX, TOOL_NAME } from './paths'
 import { statePath } from './legacy'
 
@@ -16,6 +16,8 @@ export const GITATTRIBUTES_TARGET = '.gitattributes'
 // \`*\` never crosses \`/\` in .gitattributes, so \`.monows/plans/*.md\` would miss active/ and completed/.
 export const PLAN_ATTRIBUTE_LINE = '.monows/plans/**/*.md merge=zhrn-plan'
 export const KIND_GITATTRIBUTES = 'gitattributes'
+// Ledger rows `hook <name> <sha256>`: the bytes zhrn last wrote to each hook slot.
+export const KIND_HOOK = 'hook'
 export const HOOK_MARKER = '# zhrn-managed plan hook'
 export const MERGE_SECTION = 'merge.zhrn-plan'
 export const MERGE_DRIVER_NAME = 'zhrn plan merge driver'
@@ -57,6 +59,22 @@ function lexicalExists(path: string): boolean {
 
 export interface GitWiring {
   readonly hooksDir: string
+  // Set when core.hooksPath points outside both the work tree and the git directory.
+  readonly sharedHooksPath?: string
+}
+
+// realpath of the longest existing prefix, so a hooks dir not created yet still compares.
+function realish(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    const parent = dirname(path)
+    return parent === path ? path : join(realish(parent), basename(path))
+  }
+}
+
+function within(path: string, dir: string): boolean {
+  return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep)
 }
 
 // The wiring applies only when root is the top level of a non-bare git work tree.
@@ -73,7 +91,12 @@ export function probeGit(root: string): GitWiring | undefined {
   const hooks = git(root, ['rev-parse', '--git-path', 'hooks'])
   if (hooks.status !== 0) throw new ConsumerWiringError(`git rev-parse --git-path hooks failed: ${hooks.stderr.trim()}`)
   const path = hooks.stdout.trim()
-  return { hooksDir: isAbsolute(path) ? path : resolve(root, path) }
+  const hooksDir = isAbsolute(path) ? path : resolve(root, path)
+  if (git(root, ['config', '--get', 'core.hooksPath']).status !== 0) return { hooksDir }
+  const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  const owned = [realish(root), ...(common.status === 0 ? [realish(common.stdout.trim())] : [])]
+  const real = realish(hooksDir)
+  return owned.some((dir) => within(real, dir)) ? { hooksDir } : { hooksDir, sharedHooksPath: real }
 }
 
 export function displayPath(root: string, path: string): string {
@@ -139,11 +162,19 @@ if plans_touched; then refuse; fi
 exit 0
 `
   }
-  return `${preamble(name)}# stdin: <local ref> <local sha> <remote ref> <remote sha>, one line per pushed ref.
+  return `${preamble(name)}# $1: the remote; stdin: <local ref> <local sha> <remote ref> <remote sha>, one line per pushed ref.
+remote_name=$1
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   case "$remote_sha" in
-    *[!0]*) base="$remote_sha" ;;
+    *[!0]*)
+      # A remote tip this repository lacks (behind the remote, or --force) cannot be a range base.
+      if ! git cat-file -e "$remote_sha^{commit}" </dev/null 2>/dev/null; then
+        echo "refused: $remote_ref: the remote tip $remote_sha is not in this repository, so the pushed range cannot be guarded; next: git fetch $remote_name" >&2
+        exit 1
+      fi
+      base="$remote_sha"
+      ;;
     *)
       oldest=$(git rev-list --reverse "$local_sha" --not --remotes | head -n 1)
       [ -n "$oldest" ] || continue
@@ -152,28 +183,88 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   esac
   if [ "$zhrn_ok" = 1 ]; then
     zhrn plan guard --range "$base..$local_sha" </dev/null || exit $?
-  elif [ -n "$(git diff --name-only "$base" "$local_sha" -- .monows/plans/)" ]; then
-    refuse
+  else
+    if ! changed=$(git diff --name-only "$base" "$local_sha" -- .monows/plans/ </dev/null); then
+      echo "refused: $remote_ref: git diff $base $local_sha failed, so plan changes cannot be checked; next: git fetch $remote_name" >&2
+      exit 1
+    fi
+    if [ -n "$changed" ]; then refuse; fi
   fi
 done
 exit 0
 `
 }
 
-// Refuse before any mutation when a hook slot holds a hook zhrn did not write.
-export function assertNoForeignHooks(root: string, wiring: GitWiring): void {
-  const foreign = PLAN_HOOKS
-    .map((name) => join(wiring.hooksDir, name))
-    .filter((path) => {
-      const content = readHook(path)
-      return content !== undefined && !isZhrnHook(content)
-    })
-  if (foreign.length === 0) return
-  const shown = foreign.map((path) => displayPath(root, path)).join(', ')
-  throw new ConsumerWiringError(
-    `refused: git hooks: ${shown} exist${foreign.length === 1 ? 's' : ''} and ${foreign.length === 1 ? 'was' : 'were'} not written by ${TOOL_NAME}; ` +
-    `${TOOL_NAME} never overwrites or chains a foreign hook; next: move ${foreign.length === 1 ? 'it' : 'them'} aside (fold ${foreign.length === 1 ? 'its' : 'their'} checks back in after \`zhrn plan guard\`), then rerun ${TOOL_NAME} install`,
+export type HookHashes = ReadonlyMap<PlanHook, string>
+
+// The hash zhrn recorded for each hook slot when it last wrote it.
+export function recordedHookHashes(ledger: OwnershipLedger): HookHashes {
+  const hashes = new Map<PlanHook, string>()
+  for (const name of PLAN_HOOKS) {
+    if (ledger.has(KIND_HOOK, name)) hashes.set(name, ledger.get(KIND_HOOK, name))
+  }
+  return hashes
+}
+
+// Records the hash of every hook install is about to write.
+export function recordHookHashes(ledger: OwnershipLedger): void {
+  for (const name of PLAN_HOOKS) ledger.set(KIND_HOOK, name, sha256(new TextEncoder().encode(hookScript(name))))
+}
+
+export function forgetHookHashes(ledger: OwnershipLedger): void {
+  for (const name of PLAN_HOOKS) ledger.remove(KIND_HOOK, name)
+}
+
+type HookState = 'absent' | 'foreign' | 'managed' | 'edited'
+
+// managed: the bytes this zhrn writes, or the bytes zhrn recorded when it wrote the slot.
+function hookState(name: PlanHook, content: string | undefined, recorded: HookHashes): HookState {
+  if (content === undefined) return 'absent'
+  if (!isZhrnHook(content)) return 'foreign'
+  if (content === hookScript(name)) return 'managed'
+  return recorded.get(name) === sha256(new TextEncoder().encode(content)) ? 'managed' : 'edited'
+}
+
+function editedRefusal(root: string, path: string, verb: 'overwrites' | 'deletes', command: 'install' | 'uninstall'): ConsumerWiringError {
+  const shown = displayPath(root, path)
+  return new ConsumerWiringError(
+    `refused: git hooks: ${shown} carries the zhrn marker but differs from the hook ${TOOL_NAME} wrote; ${TOOL_NAME} never ${verb} an edited hook; ` +
+    `next: mv ${shown} ${shown}.edited, then rerun ${TOOL_NAME} ${command}`,
   )
+}
+
+// Refuse before any mutation when the hooks dir is shared with other repositories, a hook slot
+// holds a hook zhrn did not write, or a hook zhrn wrote was edited since. Returns the recorded hashes.
+export function assertNoForeignHooks(root: string, wiring: GitWiring): HookHashes {
+  if (wiring.sharedHooksPath !== undefined) {
+    throw new ConsumerWiringError(
+      `refused: core.hooksPath: ${wiring.sharedHooksPath} is outside this repository, so plan hooks there would run in every repository that shares it; ` +
+      `next: git config --local core.hooksPath "$(git rev-parse --path-format=absolute --git-common-dir)/hooks", then rerun ${TOOL_NAME} install`,
+    )
+  }
+  const recorded = recordedHookHashes(OwnershipLedger.load(root))
+  const states = PLAN_HOOKS.map((name) => ({ name, path: join(wiring.hooksDir, name), state: hookState(name, readHook(join(wiring.hooksDir, name)), recorded) }))
+  const foreign = states.filter((hook) => hook.state === 'foreign').map((hook) => displayPath(root, hook.path))
+  if (foreign.length > 0) {
+    const one = foreign.length === 1
+    const move = foreign.map((path) => `mv ${path} ${path}.pre-zhrn`).join(' && ')
+    throw new ConsumerWiringError(
+      `refused: git hooks: ${foreign.join(', ')} exist${one ? 's' : ''} and ${one ? 'was' : 'were'} not written by ${TOOL_NAME}; ` +
+      `${TOOL_NAME} never overwrites or chains a foreign hook, and nothing after \`exec zhrn plan guard\` runs; ` +
+      `next: ${move}, rerun ${TOOL_NAME} install, then copy ${one ? 'its' : 'their'} checks by hand into the new hook${one ? '' : 's'} above the zhrn plan guard call`,
+    )
+  }
+  const edited = states.find((hook) => hook.state === 'edited')
+  if (edited !== undefined) throw editedRefusal(root, edited.path, 'overwrites', 'install')
+  return recorded
+}
+
+// Uninstall's pre-mutation check: an edited zhrn hook is never deleted.
+export function assertHooksRemovable(root: string, wiring: GitWiring, recorded: HookHashes): void {
+  for (const name of PLAN_HOOKS) {
+    const path = join(wiring.hooksDir, name)
+    if (hookState(name, readHook(path), recorded) === 'edited') throw editedRefusal(root, path, 'deletes', 'uninstall')
+  }
 }
 
 function atomicWriteExecutable(path: string, content: string): void {
@@ -188,13 +279,14 @@ function atomicWriteExecutable(path: string, content: string): void {
   }
 }
 
-export function writeHooks(root: string, wiring: GitWiring): string {
+export function writeHooks(root: string, wiring: GitWiring, recorded: HookHashes): string {
   let output = ''
   for (const name of PLAN_HOOKS) {
     const path = join(wiring.hooksDir, name)
     const content = hookScript(name)
     const current = readHook(path)
-    if (current !== undefined && !isZhrnHook(current)) throw new ConsumerWiringError(`refused: git hooks: ${displayPath(root, path)} changed during install; next: rerun ${TOOL_NAME} install`)
+    const state = hookState(name, current, recorded)
+    if (state === 'foreign' || state === 'edited') throw new ConsumerWiringError(`refused: git hooks: ${displayPath(root, path)} changed during install; next: rerun ${TOOL_NAME} install`)
     if (current === content && (lstatSync(path).mode & 0o111) !== 0) {
       output += `current    ${displayPath(root, path)} (plan hook)\n`
       continue
@@ -205,16 +297,18 @@ export function writeHooks(root: string, wiring: GitWiring): string {
   return output
 }
 
-export function removeHooks(root: string, wiring: GitWiring): string {
+export function removeHooks(root: string, wiring: GitWiring, recorded: HookHashes): string {
   let output = ''
   for (const name of PLAN_HOOKS) {
     const path = join(wiring.hooksDir, name)
     const current = readHook(path)
-    if (current === undefined) continue
-    if (!isZhrnHook(current)) {
+    const state = hookState(name, current, recorded)
+    if (state === 'absent') continue
+    if (state === 'foreign') {
       output += `KEPT      ${displayPath(root, path)} (not written by ${TOOL_NAME})\n`
       continue
     }
+    if (state === 'edited') throw editedRefusal(root, path, 'deletes', 'uninstall')
     unlinkSync(path)
     output += `removed    ${displayPath(root, path)} (plan hook)\n`
   }
@@ -308,7 +402,9 @@ export function attributeUninstallOperations(root: string, ledger: OwnershipLedg
     return { operations, output: `removed    ${GITATTRIBUTES_TARGET}\n` }
   }
   const originalText = original === undefined ? undefined : new TextDecoder().decode(original.bytes)
-  const restoresOriginal = originalText !== undefined && (cleaned === originalText || cleaned === `${originalText}\n`)
+  // Unchanged since install (current is what install made of the original): the original bytes, blank lines and all.
+  const restoresOriginal = originalText !== undefined &&
+    (current === ensureLines(originalText, [PLAN_ATTRIBUTE_LINE]) || cleaned === originalText || cleaned === `${originalText}\n`)
   operations.push({ type: 'write', path: GITATTRIBUTES_TARGET, content: restoresOriginal ? (original as { bytes: Uint8Array }).bytes : cleaned, expectedSha256 })
   return { operations, output: `restored   ${GITATTRIBUTES_TARGET} (plan merge attribute removed${restoresOriginal ? '; pre-install original' : ''})\n` }
 }
