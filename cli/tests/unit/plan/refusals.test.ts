@@ -32,6 +32,7 @@ const SAMPLES: Record<RefusalName, () => Refusal> = {
   alreadyMigrated: () => REFUSALS.alreadyMigrated(p),
   notMigratable: () => REFUSALS.notMigratable('p.proofs', 'phase merge-migrate has no backticked proof', 'post-cutover-hardening'),
   afterCycle: () => REFUSALS.afterCycle(ph, `zhrn plan new post-cutover-hardening ... --phase ${ph} ...`),
+  planUnwritable: () => REFUSALS.planUnwritable('EACCES', '.monows/plans/active/post-cutover-hardening.md'),
   planLocked: () => REFUSALS.planLocked('.monows/plans/active/.post-cutover-hardening.md.lock', p),
 }
 
@@ -50,7 +51,7 @@ const WORST: [string, () => Refusal][] = [
   ['notMigratable long rule', () => REFUSALS.notMigratable('p.proofs', `phase ${'x'.repeat(200)} has no backticked proof`, 'post-cutover-hardening')],
 ]
 
-const LINE = /^refused: ([^:\n]+): ([^;\n]+); next: ((?:zhrn|git) [^\n]+)\n$/
+const LINE = /^refused: ([^:\n]+): ([^;\n]+); next: ((?:zhrn|git|chmod) [^\n]+)\n$/
 
 describe('every refusal names field, rule and next (R6)', () => {
   test('the sample table covers every constructor', () => {

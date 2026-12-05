@@ -174,6 +174,13 @@ export const REFUSALS = {
       rule: `after: lines form a cycle through ${phase}`,
       next: retry,
     }),
+  // target: the plan when the file is read-only, else its directory (lock or temp file not creatable).
+  planUnwritable: (code: string, target: string): Refusal =>
+    fit({
+      field: 'plan',
+      rule: `${code}: cannot write ${target}`,
+      next: `chmod u+w ${target}`,
+    }),
   planLocked: (lock: string, p: string): Refusal =>
     fit({
       field: 'lock',

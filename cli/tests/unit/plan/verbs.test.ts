@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseBlock } from '../../../src/plan/block'
@@ -9,7 +9,7 @@ import { EXIT, WRITING_VERBS, type PlanContext, type VerbName, type WritingVerb 
 
 const HEAD = 'c0ffee'.padEnd(40, '0')
 const ACTIVE = '.monows/plans/active'
-const REFUSAL = /^refused: [^:\n]+: [^;\n]+; next: (zhrn|git) [^\n]+\n$/
+const REFUSAL = /^refused: [^:\n]+: [^;\n]+; next: (zhrn|git|chmod) [^\n]+\n$/
 
 function fakeDeps(rcs: Record<string, number> = {}): VerbDeps & { ran: string[] } {
   const ran: string[] = []
@@ -195,6 +195,35 @@ async function expectRefused(root: string, verb: VerbName, args: string[], field
 }
 
 describe('refusals leave the file byte-identical (R6)', () => {
+  test('a writing verb refuses an unwritable plan naming field, rule and next', async () => {
+    expect.hasAssertions()
+    const root = await fresh()
+    const dir = join(root, ACTIVE)
+    const before = bytes(root)
+    const check = async (verb: VerbName, args: string[]) => {
+      const r = await run(root, verb, args)
+      expect(r.code).toBe(EXIT.REFUSED)
+      expect(r.out).toBe('')
+      expect(r.err).toMatch(REFUSAL)
+      expect(r.err).toStartWith('refused: plan: ')
+      expect(r.err).toContain('; next: chmod u+w ')
+      expect(Math.ceil(Buffer.byteLength(r.err) / 4)).toBeLessThanOrEqual(40)
+      return r.err
+    }
+    try {
+      chmodSync(dir, 0o555) // no lock, no temp file
+      for (const verb of WRITING_VERBS) await check(verb, WRITES[verb].args)
+      expect(await check('new', ['beta', '--lane', 'tiny', '--phase', 'a', '--classes', 'unit', '--proof', 'true'])).toContain(`chmod u+w ${ACTIVE}\n`)
+      chmodSync(dir, 0o755)
+      chmodSync(plan(root), 0o444) // the plan itself is read-only
+      expect(await check('block', ['ship'])).toContain(`chmod u+w ${ACTIVE}/alpha.md\n`)
+    } finally {
+      chmodSync(dir, 0o755)
+      chmodSync(plan(root), 0o644)
+    }
+    expect(bytes(root)).toBe(before)
+    expect(readdirSync(dir)).toEqual(['alpha.md'])
+  })
   test('gate: unknown phase', async () => {
     expect.hasAssertions()
     await expectRefused(await fresh(), 'gate', GATE('nope'), 'phase')
