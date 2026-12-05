@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
 # The plan merge driver end to end (plan zhrn-plan-state, R11): two clones merge
-# each other's plan change, then the block-conflict rate over the replay set.
+# each other's plan change, then the two-writer block-conflict rate (owner ruling M-e).
 #
 # Usage: bash scripts/ci/test-plan-merge.sh
 #   Part 1  two clones, each appends one line to the block and edits the body:
 #           driver set   -> git merge exits 0, plan byte-identical in both merge orders
 #           driver unset -> stock git conflicts on the same two commits
 #           duplicate seq with different bytes -> the driver refuses, merge conflicts
-#   Part 2  block-conflict rate over cli/tests/fixtures/plan-corpus (rebuilt by its
-#           reconstruct.sh). One trial per snapshot triple (i, i+1, i+2) of a plan:
-#           O = migrate(snapshot i); A and B are two writers who each saw only O:
-#           A adds the block lines of transition i+1, B those of transition i+2,
-#           each renumbered to the next free seq on O. Each side's body is its
-#           snapshot's body; body conflicts are informational and never gate (Q27).
-#           Kill condition: more than 1 block conflict in 50 trials -> exit 1.
+#   Part 2  over cli/tests/fixtures/plan-corpus (rebuilt by its reconstruct.sh):
+#           M-d replay rate, informational only (consecutive transitions recast as concurrent).
+#           M-e gate: per distinct migrated block O, one trial per pair of open phases;
+#           writer A and writer B each run a real writing verb (verbs.ts: gate with each
+#           verdict, amend, block, unblock) on their own phase of O, then merge.ts merges
+#           them over O in both orders. Checks: same bytes in both orders, the result
+#           parses, keeps every appended line and O's body, and equals the verbs applied
+#           in sequence. Same-phase concurrent gates must hit the M-c refusal; not counted.
+#           Kill condition: fewer than 50 trials on migrated blocks, or more than 1 conflict in 50.
+#           PLAN_MERGE_DIR=<dir with merge.ts, block.ts, types.ts> swaps in another driver.
 # Builds zhrn from cli/ unless ZHRN_BIN names a built one. Needs bun and git.
 # Exit: 0 pass; 1 a check failed or the kill condition is crossed; 3 cannot run.
 set -euo pipefail
 export LC_ALL=C
 
 case "${1:-}" in
-  -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   '') ;;
   *) echo "error: unknown argument '$1'" >&2; exit 2 ;;
 esac
@@ -174,9 +177,9 @@ echo "== Part 2: block-conflict rate over the replay set =="
 [ -f "$ROOT/cli/src/plan/migrate.ts" ] || cannot "cli/src/plan/migrate.ts is missing; the rate needs migrate()"
 bash "$ROOT/cli/tests/fixtures/plan-corpus/reconstruct.sh" "$WORK/corpus" >"$WORK/reconstruct.log" 2>&1 ||
   { cat "$WORK/reconstruct.log" >&2; cannot "reconstruct.sh failed"; }
-cat >"$WORK/rate.ts" <<'EOF'
+cat >"$WORK/replay.ts" <<'EOF'
 // argv: <repo root> <corpus dir> <scratch dir>. Prints one row per plan and the totals;
-// exits 1 when block conflicts exceed 1 in 50 trials or nothing could be measured.
+// informational only (M-d, superseded by M-e for the gate): never exits non-zero.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -185,7 +188,7 @@ const [root, corpus, scratch] = process.argv.slice(2) as [string, string, string
 const plan = join(root, 'cli', 'src', 'plan')
 const { migrate } = await import(join(plan, 'migrate.ts'))
 const { parseBlock, serializeBlock, serializeRecord } = await import(join(plan, 'block.ts'))
-const { recordKey, runMergeWith } = await import(join(plan, 'merge.ts'))
+const { recordKey, runMergeWith } = await import(join(process.env.PLAN_MERGE_DIR || plan, 'merge.ts'))
 mkdirSync(scratch, { recursive: true })
 
 /**
@@ -271,7 +274,7 @@ for (const slug of readdirSync(corpus).sort()) {
     else if (ab.code === 1 || ba.code === 1) {
       bl++
       refusals.push('plan ' + slug + ', i ' + i + ': ' + (ab.err || ba.err).trim().replace(/; next: .*$/, ''))
-    } else throw new Error(slug + ' ' + i + ': the driver exited ' + ab.code + '/' + ba.code + ': ' + ab.err + ba.err)
+    } else refusals.push('plan ' + slug + ', i ' + i + ': the driver exited ' + ab.code + '/' + ba.code + ': ' + (ab.err + ba.err).trim())
   }
   console.log([slug, snaps.length, t, bl, bo].join('\t'))
   trials += t
@@ -280,23 +283,211 @@ for (const slug of readdirSync(corpus).sort()) {
 }
 for (const r of refusals) console.log('block conflict: ' + r)
 console.log('snapshots migrate() could not convert: ' + unmigrated + '; block lines appended across the trials: ' + appended + '; lines left out because the ancestor block cannot hold them: ' + skipped + '; lines migrate() rewrote under an existing key (left out): ' + rewritten)
-console.log('trials: ' + trials + '; block conflicts: ' + block + '; body conflicts (informational, not concurrent edits; Q27 reports them separately): ' + body + '; merged blocks that differ by merge order: ' + unordered)
-if (trials === 0) {
-  console.log('FAIL: no trial ran, the rate is not measured')
-  process.exit(1)
-}
-if (unordered > 0) {
-  console.log('FAIL: a merged block depends on the merge order')
-  process.exit(1)
-}
-console.log('block-conflict rate: ' + block + '/' + trials + ' (' + ((100 * block) / trials).toFixed(2) + '%); kill condition: more than 1 in 50')
-if (block * 50 > trials) {
-  console.log('FAIL: kill condition crossed')
-  process.exit(1)
-}
-console.log('PASS block-conflict rate within 1 in 50')
+console.log('M-d trials: ' + trials + '; block conflicts: ' + block + '; body conflicts (informational, not concurrent edits; Q27 reports them separately): ' + body + '; merged blocks that differ by merge order: ' + unordered)
+console.log('M-d replay rate (informational, not a gate; superseded by M-e): ' + block + '/' + trials + (trials ? ' (' + ((100 * block) / trials).toFixed(2) + '%)' : '') + (unordered ? '; ' + unordered + ' merged blocks differ by merge order' : ''))
 EOF
-bun "$WORK/rate.ts" "$ROOT" "$WORK/corpus" "$WORK/rate" || fail "block-conflict rate"
+cat >"$WORK/two-writer.ts" <<'EOF'
+// argv: <repo root> <corpus dir> <scratch dir>. M-e: synthetic two-writer trials.
+// Each side runs a real writing verb (verbs.ts runVerbWith, HEAD and proofs
+// injected) on a different open phase of the same migrated snapshot O; the two
+// results merge through merge.ts over O in both orders. Exit 1 when fewer than
+// 50 two-writer trials ran, when block conflicts exceed 1 in 50, or when a
+// merged result breaks an invariant. PLAN_MERGE_DIR swaps in another merge.ts
+// (with its ./block and ./types beside it) to prove the gate can fail.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+type Rec = { kind: string; phase?: string; seq?: number }
+type Block = { lane: string; base: unknown; phases: { name: string; after: string[] }[]; records: Rec[] }
+const [root, corpus, scratch] = process.argv.slice(2) as [string, string, string]
+const plan = join(root, 'cli', 'src', 'plan')
+const { migrate } = await import(join(plan, 'migrate.ts'))
+const { parseBlock, serializeBlock, serializeRecord } = await import(join(plan, 'block.ts'))
+const { runVerbWith, isDone, laneOk } = await import(join(plan, 'verbs.ts'))
+const { runMergeWith } = await import(join(process.env.PLAN_MERGE_DIR || plan, 'merge.ts'))
+
+const SHA_A = '1'.repeat(40)
+const SHA_B = '2'.repeat(40)
+const P = 'plan.md'
+const deps = { resolveHead: async () => SHA_A, runProof: async () => 0 }
+
+// The real verb on a plan whose bytes are text; null when the verb refuses.
+async function verb(slug: string, text: string, argv: string[]): Promise<string | null> {
+  // One repository per plan, so the verb finds exactly one active plan.
+  const repo = join(scratch, 'repo-' + slug)
+  mkdirSync(join(repo, '.git'), { recursive: true })
+  mkdirSync(join(repo, '.monows', 'plans', 'active'), { recursive: true })
+  const path = join(repo, '.monows', 'plans', 'active', slug + '.md')
+  writeFileSync(path, text, 'latin1')
+  let err = ''
+  const ctx = { cwd: repo, env: {}, stdout: () => {}, stderr: (s: string) => void (err += s) }
+  const code = await runVerbWith(argv[0], argv.slice(1), ctx, deps)
+  const out = readFileSync(path, 'latin1')
+  if (code !== 0) {
+    if (out !== text) throw new Error(argv.join(' ') + ': refused but wrote the plan')
+    return null
+  }
+  return out
+}
+// Writing verbs a writer may run on one phase; side tags A/B keep the bytes of the two writers apart.
+function actions(phase: string, side: 'a' | 'b'): { name: string; argv: string[] }[] {
+  const sha = side === 'a' ? SHA_A : SHA_B
+  const gate = (v: string) => ({ name: 'gate-' + v, argv: ['gate', phase, '--verdict', v, '--mode', 'full', '--judge', 'independent', '--judge-model', 'model-' + side, '--sha', sha] })
+  return [
+    gate('APPROVED'),
+    gate('APPROVE_WITH_REQUESTS'),
+    gate('REQUEST_CHANGES'),
+    { name: 'amend', argv: ['amend', phase, '--classes', 'output,unit', '--proof', 'bun test --side ' + side] },
+    { name: 'block', argv: ['block', phase] },
+    { name: 'unblock', argv: ['unblock', phase] },
+  ]
+}
+const records = (text: string): Set<string> => new Set((parseBlock(text).block as Block).records.map(serializeRecord))
+function merge(o: string, x: string, y: string, tag: string) {
+  const [O, A, B] = ['o', 'a', 'b'].map((n) => join(scratch, tag + '-' + n))
+  writeFileSync(O, o, 'latin1')
+  writeFileSync(A, x, 'latin1')
+  writeFileSync(B, y, 'latin1')
+  let err = ''
+  const code = runMergeWith({ codec: { parseBlock, serializeBlock }, stderr: (s: string) => void (err += s) }, O, A, B, P)
+  return { code, err, out: readFileSync(A, 'latin1') }
+}
+
+// Distinct migrated snapshots by block bytes: a later snapshot with the same block is the same trial again.
+const snapshots: { slug: string; o: string; derived: boolean }[] = []
+const seen = new Set<string>()
+let raw = 0
+for (const slug of readdirSync(corpus).sort()) {
+  for (const f of readdirSync(join(corpus, slug)).sort()) {
+    const o = migrate(readFileSync(join(corpus, slug, f), 'latin1')) as string
+    const p = parseBlock(o)
+    if (!p.ok) continue
+    raw++
+    if (seen.has(slug + '\0' + o.slice(0, p.end))) continue
+    seen.add(slug + '\0' + o.slice(0, p.end))
+    snapshots.push({ slug, o, derived: false })
+  }
+}
+// unblock needs a blocked phase and no snapshot has one: per distinct O, also O with its first open phase
+// blocked by the real block verb.
+let derived = 0
+for (const { slug, o } of [...snapshots]) {
+  const b = parseBlock(o).block as Block
+  const first = b.phases.map((ph) => ph.name).find((n) => !isDone(b, n) || !laneOk(b, n))
+  if (first === undefined || b.phases.length < 2) continue
+  const blocked = await verb(slug, o, ['block', first])
+  if (blocked === null) continue
+  snapshots.push({ slug, o: blocked, derived: true })
+  derived++
+}
+
+const failures: string[] = []
+const combos = new Map<string, number>()
+let two = 0, twoCorpus = 0, conflicts = 0, same = 0, sameCorpus = 0, seqChecked = 0, seqRefused = 0, idx = 0
+const conflictLines: string[] = []
+for (const { slug, o, derived } of snapshots) {
+  idx++
+  const po = parseBlock(o)
+  const block = po.block as Block
+  const body = o.slice(po.end)
+  const open = block.phases.map((ph) => ph.name).filter((n) => !isDone(block, n) || !laneOk(block, n))
+  // Each applicable action, run once per phase and side on O.
+  const apply = new Map<string, { name: string; argv: string[]; text: string }[]>()
+  for (const ph of open) {
+    for (const side of ['a', 'b'] as const) {
+      const ok = []
+      for (const act of actions(ph, side)) {
+        const text = await verb(slug, o, act.argv)
+        if (text !== null) ok.push({ ...act, text })
+      }
+      apply.set(ph + '\0' + side, ok)
+    }
+  }
+  // Same phase, both sides gate: the designed M-c refusal, never in the rate.
+  for (const ph of open) {
+    const ga = apply.get(ph + '\0a')!.find((x) => x.name === 'gate-APPROVED')
+    const gb = apply.get(ph + '\0b')!.find((x) => x.name === 'gate-REQUEST_CHANGES')
+    if (ga === undefined || gb === undefined) continue
+    same++
+    if (!derived) sameCorpus++
+    const seq = (parseBlock(ga.text).block as Block).records.filter((r) => r.kind === 'v' && r.phase === ph).reduce((m, r) => Math.max(m, r.seq as number), 0)
+    const want = 'refused: ' + ph + ' v seq ' + seq + ': duplicate seq with different bytes; next: resolve ' + P + ' by hand, then git add ' + P + '\n'
+    for (const [x, y, tag] of [[ga.text, gb.text, 'same-ab'], [gb.text, ga.text, 'same-ba']] as const) {
+      const r = merge(o, x, y, tag)
+      if (r.code !== 1 || r.err !== want || r.out !== x) failures.push(slug + ' same-phase ' + ph + ' ' + tag + ': exit ' + r.code + ', stderr ' + JSON.stringify(r.err) + (r.out !== x ? ', %A changed' : ''))
+    }
+  }
+  // Two writers, two different open phases: one trial per phase pair, the verb pair rotating over what applies.
+  let pair = 0
+  for (let i = 0; i < open.length; i++) {
+    for (let j = i + 1; j < open.length; j++) {
+      const [X, Y] = [open[i] as string, open[j] as string]
+      const xs = apply.get(X + '\0a')!
+      const ys = apply.get(Y + '\0b')!
+      const all = xs.flatMap((a) => ys.map((b) => [a, b] as const))
+      if (all.length === 0) continue
+      const [a, b] = all[(pair++ * 7 + idx) % all.length]!
+      two++
+      if (!derived) twoCorpus++
+      const combo = a.name + ' x ' + b.name
+      combos.set(combo, (combos.get(combo) ?? 0) + 1)
+      const ab = merge(o, a.text, b.text, 'ab')
+      const ba = merge(o, b.text, a.text, 'ba')
+      const where = slug + ' ' + X + ':' + a.name + ' | ' + Y + ':' + b.name
+      if (ab.code === 1 || ba.code === 1) {
+        conflicts++
+        conflictLines.push(where + ': ' + (ab.err || ba.err).trim())
+        continue
+      }
+      if (ab.code !== 0 || ba.code !== 0) {
+        failures.push(where + ': driver exited ' + ab.code + '/' + ba.code + ' ' + (ab.err + ba.err).trim())
+        continue
+      }
+      if (ab.out !== ba.out) failures.push(where + ': merged bytes differ by merge order')
+      const pm = parseBlock(ab.out)
+      if (!pm.ok) {
+        failures.push(where + ': merged file does not parse')
+        continue
+      }
+      if (ab.out.slice(pm.end) !== body) failures.push(where + ': merged body differs from O')
+      const lines = new Set(ab.out.slice(0, pm.end).split('\n'))
+      for (const r of [...records(a.text), ...records(b.text)]) if (!lines.has(r)) failures.push(where + ': merged block lost ' + r)
+      const merged = records(ab.out)
+      // Sequential replay, both orders: the second verb on the first's result. A refusal is a precondition the first changed (informational).
+      for (const [first, second, side] of [[a, b, 'b'], [b, a, 'a']] as const) {
+        const argv = actions(second.argv[1] as string, side).find((x) => x.name === second.name)!.argv
+        const seq = await verb(slug, first.text, argv)
+        if (seq === null) {
+          seqRefused++
+          continue
+        }
+        seqChecked++
+        const got = records(seq)
+        if (got.size !== merged.size || [...got].some((r) => !merged.has(r))) failures.push(where + ': merge differs from applying the verbs in sequence')
+      }
+    }
+  }
+}
+
+console.log('M-e snapshots: ' + raw + ' migrated, ' + snapshots.length + ' distinct blocks, ' + derived + ' of them derived by the block verb')
+console.log('M-e verb pairs (two-writer trials):')
+for (const [k, v] of [...combos].sort()) console.log('  ' + v + '\t' + k)
+for (const c of conflictLines) console.log('M-e block conflict: ' + c)
+console.log('M-e sequential replays matching the merge: ' + seqChecked + '; replays the first verb made the second refuse (informational): ' + seqRefused)
+console.log('M-e same-phase concurrent gates: ' + same + ', ' + sameCorpus + ' on migrated blocks (M-c refusal expected; not in the rate)')
+console.log('M-e two-writer trials: ' + two + ' (' + twoCorpus + ' on migrated blocks, ' + (two - twoCorpus) + ' on derived ones); block conflicts: ' + conflicts + '; rate ' + conflicts + '/' + two + (two ? ' (' + ((100 * conflicts) / two).toFixed(2) + '%)' : '') + '; gate: >= 50 trials on migrated blocks and conflicts <= 1 in 50')
+if (same === 0) failures.push('no same-phase gate trial ran; the M-c refusal is not exercised')
+if (twoCorpus < 50) failures.push(twoCorpus + ' two-writer trials on migrated blocks, fewer than 50; the rate is not measured')
+else if (conflicts * 50 > two) failures.push('kill condition crossed: ' + conflicts + ' block conflicts in ' + two + ' two-writer trials')
+for (const f of failures) console.log('FAIL: ' + f)
+if (failures.length > 0) process.exit(1)
+console.log('PASS M-e block-conflict rate within 1 in 50')
+EOF
+echo "-- M-d replay (informational)"
+bun "$WORK/replay.ts" "$ROOT" "$WORK/corpus" "$WORK/replay" || fail "the M-d replay did not run"
+echo
+echo "-- M-e two-writer trials (the gate)"
+bun "$WORK/two-writer.ts" "$ROOT" "$WORK/corpus" "$WORK/two-writer" || fail "two-writer block-conflict rate"
 
 echo
 echo "test-plan-merge: OK"
