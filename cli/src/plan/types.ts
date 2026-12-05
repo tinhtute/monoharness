@@ -184,6 +184,8 @@ export interface GitReader {
   readIndexFile(path: string): Promise<Uint8Array | null>
   readAt(rev: string, path: string): Promise<Uint8Array | null>
   resolve(rev: string): Promise<string | null>
+  /** `git merge-base a b`: null when they share no history; throws when git fails. */
+  mergeBase(a: string, b: string): Promise<string | null>
 }
 
 /** The `ctx` of runVerb(verb, args, ctx) and runGuard(args, ctx). */

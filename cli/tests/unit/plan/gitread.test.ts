@@ -376,3 +376,93 @@ describe('fallback to the git CLI is taken and equals git', () => {
     await expect(outside.reader.readIndexFile('a.md')).rejects.toThrow(/git cat-file failed/)
   }, TIMEOUT)
 })
+
+
+describe('mergeBase', () => {
+  const commit = (dir: string, file: string, text: string, msg: string, date: number) => {
+    writeFileSync(join(dir, file), text)
+    git(dir, 'add', file)
+    const r = spawnSync('git', ['commit', '-q', '-m', msg], { cwd: dir, env: { ...ENV, GIT_COMMITTER_DATE: date + ' +0000', GIT_AUTHOR_DATE: date + ' +0000' } })
+    if (r.status !== 0) throw new Error('commit failed: ' + r.stderr.toString())
+    return git(dir, 'rev-parse', 'HEAD').toString().trim()
+  }
+  /** Every pair against `git merge-base`, with the path each one must take. */
+  const against = async (dir: string, pairs: [string, string][], via: 'fast' | 'cli') => {
+    const { reader, trace } = traced(dir)
+    for (const [a, b] of pairs) {
+      expect(await reader.mergeBase(a, b)).toBe(oracle(dir, ENV, 'merge-base', a, b)?.toString().trim() ?? null)
+    }
+    expect(trace.map((e) => e.op)).toEqual(pairs.map(() => 'mergeBase'))
+    expect(trace.map((e) => e.via)).toEqual(pairs.map(() => via))
+    return trace
+  }
+  // main: 1-2-3-M(4)   side: 2-s1-s2, merged into main at M; topic forks at 3.
+  const history = () => {
+    const dir = repo('merge-base')
+    commit(dir, 'a.md', '1\n', 'one', 1_700_000_100)
+    git(dir, 'branch', 'side')
+    commit(dir, 'a.md', '2\n', 'two', 1_700_000_200)
+    git(dir, 'checkout', '-q', 'side')
+    commit(dir, 'b.md', 's1\n', 's1', 1_700_000_250)
+    commit(dir, 'b.md', 's2\n', 's2', 1_700_000_260)
+    git(dir, 'checkout', '-q', 'main')
+    git(dir, 'branch', 'topic')
+    spawnSync('git', ['merge', '-q', '--no-edit', 'side'], { cwd: dir, env: { ...ENV, GIT_COMMITTER_DATE: '1700000300 +0000' } })
+    git(dir, 'checkout', '-q', 'topic')
+    commit(dir, 'c.md', 't\n', 't1', 1_700_000_400)
+    git(dir, 'update-ref', 'refs/remotes/origin/main', 'main')
+    return dir
+  }
+  const PAIRS: [string, string][] = [
+    ['refs/remotes/origin/main', 'HEAD'],
+    ['HEAD', 'refs/heads/main'],
+    ['refs/heads/side', 'refs/heads/topic'],
+    ['refs/heads/side', 'refs/heads/main'], // an ancestor: itself
+    ['HEAD', 'HEAD'],
+  ]
+
+  test('loose and packed objects match git merge-base on the fast path', async () => {
+    const dir = history()
+    expect((await against(dir, PAIRS, 'fast')).length).toBe(PAIRS.length)
+    // topic forks at commit two, below the merge on main.
+    expect(await traced(dir).reader.mergeBase('refs/remotes/origin/main', 'HEAD')).toBe(git(dir, 'rev-parse', 'topic~1').toString().trim())
+    git(dir, 'gc', '-q', '--aggressive')
+    expect(existsSync(join(dir, '.git', 'packed-refs'))).toBe(true)
+    expect((await against(dir, PAIRS, 'fast')).length).toBe(PAIRS.length)
+  }, TIMEOUT)
+
+  test('unrelated histories: null, as git merge-base exits 1', async () => {
+    const dir = history()
+    git(dir, 'checkout', '-q', '--orphan', 'lone')
+    commit(dir, 'z.md', 'z\n', 'lone', 1_700_000_500)
+    await against(dir, [['HEAD', 'refs/heads/main']], 'fast')
+    expect(await traced(dir).reader.mergeBase('HEAD', 'refs/heads/main')).toBeNull()
+  }, TIMEOUT)
+
+  test('criss-cross: two merge bases go to the CLI, which picks as git does', async () => {
+    const dir = repo('criss-cross')
+    commit(dir, 'a.md', 'base\n', 'base', 1_700_000_100)
+    git(dir, 'branch', 'b')
+    commit(dir, 'x.md', 'x\n', 'x', 1_700_000_200)
+    git(dir, 'checkout', '-q', 'b')
+    commit(dir, 'y.md', 'y\n', 'y', 1_700_000_210)
+    const env = { ...ENV, GIT_COMMITTER_DATE: '1700000300 +0000' }
+    spawnSync('git', ['merge', '-q', '--no-edit', 'main'], { cwd: dir, env })
+    git(dir, 'checkout', '-q', 'main')
+    spawnSync('git', ['merge', '-q', '--no-edit', 'b~1'], { cwd: dir, env })
+    expect(oracle(dir, ENV, 'merge-base', '--all', 'main', 'b')?.toString().trim().split('\n').length).toBe(2)
+    const trace = await against(dir, [['refs/heads/main', 'refs/heads/b']], 'cli')
+    expect(trace[0]?.reason).toBe('unsupported: more than one merge base candidate')
+  }, TIMEOUT)
+
+  test('off the allowlist: shallow repositories and revision syntax go to the CLI', async () => {
+    const dir = history()
+    const rev = await against(dir, [['main~1', 'HEAD']], 'cli')
+    expect(rev[0]?.reason).toBe('unsupported: revision syntax not on the allowlist')
+    const shallow = mkdir('shallow')
+    git(shallow, 'clone', '-q', '--depth', '2', 'file://' + dir, '.')
+    const s = await against(shallow, [['HEAD', 'HEAD']], 'cli')
+    expect(s[0]?.reason).toBe('unsupported: shallow')
+    await expect(traced(dir).reader.mergeBase('HEAD', 'refs/heads/none')).rejects.toThrow(/git merge-base failed/)
+  }, TIMEOUT)
+})

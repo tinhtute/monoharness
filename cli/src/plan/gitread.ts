@@ -22,7 +22,7 @@ import type { GitReader } from './types'
 export type { GitReader }
 
 export interface GitReadTrace {
-  op: 'readIndexFile' | 'readAt' | 'resolve'
+  op: 'readIndexFile' | 'readAt' | 'resolve' | 'mergeBase'
   via: 'fast' | 'cli'
   /** Why the fast path was not taken: `unsupported: …` (allowlist) or `read error: …`. */
   reason?: string
@@ -471,6 +471,120 @@ function readBlobAt(layout: Layout, rev: string, path: string): Buffer | null {
   return obj.data
 }
 
+// ---- merge base ----------------------------------------------------------------------
+
+interface CommitInfo {
+  parents: string[]
+  date: number
+}
+
+function readCommit(layout: Layout, oid: string): CommitInfo {
+  const obj = readObject(layout.objects, oid)
+  if (obj.type !== 'commit') throw new Unsupported('merge base of a ' + obj.type)
+  const head = obj.data.toString('latin1', 0, Math.max(0, obj.data.indexOf('\n\n')))
+  const parents: string[] = []
+  let date: number | null = null
+  for (const line of head.split('\n')) {
+    if (line.startsWith('parent ')) {
+      const p = line.slice(7)
+      if (!OID.test(p)) throw new Error('commit parent not understood')
+      parents.push(p)
+    } else if (line.startsWith('committer ')) {
+      const m = /> (\d+) [+-]\d{4}$/.exec(line)
+      if (!m?.[1]) throw new Error('committer line not understood')
+      date = Number(m[1])
+    }
+  }
+  if (date === null) throw new Error('commit has no committer')
+  return { parents, date }
+}
+
+const PARENT1 = 1
+const PARENT2 = 2
+const STALE = 4
+const RESULT = 8
+
+/**
+ * git's paint_down_to_common, newest committer date first: the candidates every walk from
+ * a and from b reaches before a common ancestor marks them stale. One candidate is the merge
+ * base; more (criss-cross, or clock skew) is where git's own tie-break decides, so the CLI does.
+ */
+function mergeBaseOf(layout: Layout, a: string, b: string): string | null {
+  for (const name of ['shallow', 'info/grafts']) if (readIfExists(join(layout.commonDir, name)) !== null) throw new Unsupported(name)
+  const one = resolveRev(layout, a)
+  const two = resolveRev(layout, b)
+  if (one === two) {
+    readCommit(layout, one)
+    return one
+  }
+  const flags = new Map<string, number>()
+  const commits = new Map<string, CommitInfo>()
+  const info = (oid: string): CommitInfo => {
+    let c = commits.get(oid)
+    if (c === undefined) {
+      c = readCommit(layout, oid)
+      commits.set(oid, c)
+    }
+    return c
+  }
+  // Max-heap on committer date; equal dates pop in insertion order, as git's prio_queue does.
+  const heap: { oid: string; date: number; n: number }[] = []
+  let n = 0
+  const before = (x: { date: number; n: number }, y: { date: number; n: number }): boolean => x.date > y.date || (x.date === y.date && x.n < y.n)
+  const push = (oid: string): void => {
+    const item = { oid, date: info(oid).date, n: n++ }
+    heap.push(item)
+    for (let i = heap.length - 1; i > 0; ) {
+      const up = (i - 1) >> 1
+      if (!before(heap[i]!, heap[up]!)) break
+      ;[heap[i], heap[up]] = [heap[up]!, heap[i]!]
+      i = up
+    }
+  }
+  const pop = (): string => {
+    const top = heap[0]!
+    const last = heap.pop()!
+    if (heap.length > 0) {
+      heap[0] = last
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1
+        const r = l + 1
+        let best = i
+        if (l < heap.length && before(heap[l]!, heap[best]!)) best = l
+        if (r < heap.length && before(heap[r]!, heap[best]!)) best = r
+        if (best === i) break
+        ;[heap[i], heap[best]] = [heap[best]!, heap[i]!]
+        i = best
+      }
+    }
+    return top.oid
+  }
+  flags.set(one, PARENT1)
+  flags.set(two, PARENT2)
+  push(one)
+  push(two)
+  const found: string[] = []
+  while (heap.some((e) => ((flags.get(e.oid) ?? 0) & STALE) === 0)) {
+    const oid = pop()
+    let f = (flags.get(oid) ?? 0) & (PARENT1 | PARENT2 | STALE)
+    if (f === (PARENT1 | PARENT2)) {
+      if (((flags.get(oid) ?? 0) & RESULT) === 0) {
+        flags.set(oid, (flags.get(oid) ?? 0) | RESULT)
+        found.push(oid)
+      }
+      f |= STALE
+    }
+    for (const parent of info(oid).parents) {
+      const pf = flags.get(parent) ?? 0
+      if ((pf & f) === f) continue
+      flags.set(parent, pf | f)
+      push(parent)
+    }
+  }
+  if (found.length > 1) throw new Unsupported('more than one merge base candidate')
+  return found[0] ?? null
+}
+
 // ---- git CLI --------------------------------------------------------------------------
 
 function gitCatFile(cwd: string, env: Record<string, string | undefined>, spec: string, content: boolean): { oid: string; type: string; data: Buffer } | null {
@@ -550,6 +664,19 @@ export function createGitReader(cwd: string, options: GitReaderOptions = {}): Gi
           return readBlobAt(l, rev, path)
         },
         () => cliBlob(rev + ':' + path),
+      )
+    },
+    async mergeBase(a, b) {
+      return run<string | null>(
+        'mergeBase',
+        (l) => mergeBaseOf(l, a, b),
+        () => {
+          const r = spawnSync('git', ['merge-base', a, b], { cwd, env: env as NodeJS.ProcessEnv })
+          if (r.error) throw r.error
+          if (r.status === 1 && r.stdout.length === 0) return null
+          if (r.status !== 0) throw new Error('git merge-base failed (exit ' + r.status + '): ' + r.stderr.toString('utf8').trim())
+          return r.stdout.toString('utf8').trim()
+        },
       )
     },
     async resolve(rev) {

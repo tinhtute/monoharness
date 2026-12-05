@@ -338,6 +338,17 @@ phase_of() { last_phase "$T/src-$1.md"; }
 # block_setup SIZE: the sources the plan verbs restore (see PLAN_VERBS), built
 # with the verbs themselves; any failing step exits 2 with its output.
 SG=(git -c core.hooksPath=/dev/null -c user.name=bench -c user.email=bench@localhost -c commit.gpgsign=false)
+# staged_one VERDICT-ERE ROW: the staged plan diff adds exactly one line, a v line of that verdict,
+# so the guard row measures what its label says.
+staged_one() {
+  local added
+  added=$("${SG[@]}" diff --cached -U0 -- .monows/plans/active/bench.md | grep '^+' | grep -v '^+++' || true)
+  if [ "$(printf '%s\n' "$added" | grep -c .)" != 1 ] || ! printf '%s\n' "$added" | grep -Eq "^\+v: $BENCH_PHASE [0-9]+ $1( |$)"; then
+    echo "setup: guard ($2) must stage exactly one v line ($1); staged:" >&2
+    printf '%s\n' "$added" >&2
+    exit 2
+  fi
+}
 block_setup() {
   local size=$1 repo=$T/repo-$1 plan=.monows/plans/active/bench.md m=$T/merge-$1
   local gate=(--verdict APPROVED --mode full --judge independent --judge-model "$BENCH_JUDGE")
@@ -365,6 +376,8 @@ block_setup() {
     step "$ZHRN" plan gate "$BENCH_PHASE" "${gate[@]}"
     cp "$plan" "$T/src-merge-$size.md"
     cp "$T/src-block-$size.md" "$m/O.md"
+    # Leave the work tree at the snapshot: the guard copies below stage from it.
+    cp "$T/src-block-$size.md" "$plan"
   )
   # guard: one repository copy per staged state, the work tree the snapshot.
   local g
@@ -381,11 +394,13 @@ block_setup() {
     step "$ZHRN" plan block "$BENCH_PHASE"
     step "${SG[@]}" add "$plan"
     cp "$T/src-block-$size.md" "$plan"
+    staged_one 'BLOCKED' "block line"
     step "$ZHRN" plan guard --staged
     cd "$repo-guard-gate"
     cp "$T/src-merge-$size.md" "$plan"
     step "${SG[@]}" add "$plan"
     cp "$T/src-block-$size.md" "$plan"
+    staged_one '(APPROVED|APPROVE_WITH_REQUESTS)' "gate line"
     step "$ZHRN" plan guard --staged
   )
 }
