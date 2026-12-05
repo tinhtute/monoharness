@@ -109,10 +109,11 @@ echo "# consumer" >README.md
 git add README.md
 git commit -q -m "chore: initial commit"
 echo "consumer at <tmp>/consumer, remote <tmp>/remote.git"
-HOOK_DIR="$(git rev-parse --path-format=absolute --git-path hooks)"
 
 section "zhrn install"
 step 0 zhrn install
+# After install: the installer may point core.hooksPath elsewhere.
+HOOK_DIR="$(git rev-parse --path-format=absolute --git-path hooks)"
 for h in $HOOKS; do
 	[ -x "$HOOK_DIR/$h" ] || die "install: hook $h missing or not executable"
 	grep -q 'zhrn' "$HOOK_DIR/$h" || die "install: hook $h does not call zhrn"
@@ -138,13 +139,13 @@ step 0 git add "$PLAN"
 step 0 git commit -m "feat: gate the demo build phase"
 step 0 git log -1 --format=%B
 expect_out 'Plan: demo phase: build' "prepare-commit-msg trailer"
+step 0 zhrn plan status
 
 section "close"
 step 0 zhrn plan close
 grep -q '^close: [0-9a-f]\{40\}$' "$PLAN" || die "close: no close line in $PLAN"
 step 0 git add "$PLAN"
 step 0 git commit -m "feat: close the demo plan"
-step 0 zhrn plan status
 
 section "push through pre-push"
 step 0 git push -q origin HEAD:refs/heads/main
