@@ -17,7 +17,7 @@ Copy the block into the consumer repository chat when you want the agent to
 install, refresh, or work with zhrn.
 
 ```text
-Work in this git repository. Read https://github.com/tinhtute/monoharness/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zhrn is not on PATH or outdated, install/upgrade it with scripts/install-zhrn.sh. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If this repo has no .monows/WORKFLOW.md, run zhrn install. If the repo is initialized, has the pre-0.41 .zharness/base, or zhrn install reports drifted files, run zhrn update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Plans live only in .monows/plans/ — multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zhrn only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zhrn install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.
+Work in this git repository. Read https://github.com/tinhtute/zhrn/blob/master/README.md and, once they exist, this repo's AGENTS.md and .monows/WORKFLOW.md. If zhrn is not on PATH or outdated, install/upgrade it with scripts/install-zhrn.sh. Before upgrading, independently install the six workflow skills (brainstorm, to-plan, work, check, handoff, recall) using the skills instructions below. If a required skill or reference is missing, report the dependency and stop workflow execution. If this repo has no .monows/WORKFLOW.md, run zhrn install. If the repo is initialized, has the pre-0.41 .zharness/base, or zhrn install reports drifted files, run zhrn update to refresh WORKFLOW and conservatively retire recorded legacy procedures (edited/unknown files and recovery data are retained; PROJECT.md is never overwritten, and an edited AGENTS.md block makes update refuse with a diff). Plans live only in .monows/plans/ — multi-session or complex work uses exactly one file at .monows/plans/active/{slug}.md, moved to .monows/plans/completed/ upon verified handoff. Small changes need no plan. zhrn only manages the doc set (install/update/uninstall) — it does not run the lifecycle. Missing AGENTS.md: zhrn install, do not invent the file. Claude Code reads AGENTS.md natively; only if the consumer already has a CLAUDE.md, add the line @AGENTS.md to it.
 ```
 
 ## Install zhrn
@@ -73,8 +73,8 @@ are optional, except that `grill` requires `in-your-own-words` and `reframe`.
 Skills are not part of `zhrn install`; installing over SSH needs local SSH keys:
 
 ```bash
-npx skills add git@github.com:tinhtute/monoharness.git --list   # list without installing
-npx skills add git@github.com:tinhtute/monoharness.git -a claude-code pi -g -y
+npx skills add git@github.com:tinhtute/zhrn.git --list   # list without installing
+npx skills add git@github.com:tinhtute/zhrn.git -a claude-code pi -g -y
 ```
 
 The harness agents (`scout`, `worker`, `engineer`, `verifier`, `architect`)

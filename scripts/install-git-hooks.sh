@@ -62,7 +62,7 @@ zhrn_guard_plan() {                    # <base> <head> <zhrn plan guard args...>
   if [ -x "$HOME/.local/bin/zhrn" ] && "$HOME/.local/bin/zhrn" plan --help >/dev/null 2>&1; then
     next='export PATH="$HOME/.local/bin:$PATH"'
   else
-    next="gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/monoharness/contents/scripts/install-zhrn.sh | bash"
+    next="gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/zhrn/contents/scripts/install-zhrn.sh | bash"
   fi
   # shellcheck disable=SC2016 # the backticks are literal
   printf 'refused: zhrn: `zhrn plan` is missing or too old and this change touches .monows/plans/; next: %s\n' "$next" >&2

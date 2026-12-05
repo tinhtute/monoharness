@@ -23,7 +23,7 @@
 #   bash scripts/reinstall-all.sh --verify    # only print the status table
 #   bash scripts/reinstall-all.sh --autostash # stash tracked edits for the run, restore them after
 # Env: CLAUDE_DIR (default ~/.claude), AGENTS_SKILLS_DIR (default ~/.agents/skills),
-#      SKILLS_SOURCE (default git@github.com:tinhtute/monoharness.git)
+#      SKILLS_SOURCE (default git@github.com:tinhtute/zhrn.git)
 # Exit: 0 every row ok; 1 a row failed; 2 usage error or unmet precondition.
 
 set -euo pipefail
@@ -31,7 +31,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"
 AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
-SKILLS_SOURCE="${SKILLS_SOURCE:-git@github.com:tinhtute/monoharness.git}"
+SKILLS_SOURCE="${SKILLS_SOURCE:-git@github.com:tinhtute/zhrn.git}"
 SKILL_AGENTS=(claude-code pi) # one installed copy each; both are compared below
 RETIRED_SKILLS=( # "<name>=<start of its last description>"
   "mono=Entry router: match a task to one of"
