@@ -2,8 +2,8 @@
 # brainstorm lock; keep the whole file at or under 50 lines)
 
 ## What is this project?
-- mono-harness: the source repository for `zhrn`, a TypeScript/Bun
-  install/update/uninstall CLI, plus the independently installed SDLC skills,
+- zhrn (formerly mono-harness): the source repository for `zhrn`, a
+  TypeScript/Bun install/update/uninstall CLI with the `zhrn plan` state machine, plus the independently installed SDLC skills,
   harness agents and workflow guards.
 - `zhrn` scaffolds and maintains a markdown-first workflow harness in a
   consumer git repository. It does not run the lifecycle, own a task database,
@@ -44,8 +44,6 @@
   CI fixture gates live in `scripts/ci/`.
 
 ## What are we working on right now?
-- plan: none active; halve-codebase shipped as zhrn v0.42.0 on 2026-12-04 and
-  its plan was deleted (git log -- .monows/plans/active/halve-codebase.md);
-  issue-360-followups completed
-  2026-12-04, its MCP probe and owner follow-ups stay in issue #360;
-  orchestrator and skill-system follow-up stays in issue #329.
+- plan: none active; zhrn-plan-state shipped as zhrn v0.43.0 on 2026-12-05
+  (.monows/plans/completed/zhrn-plan-state.md); orchestrator and skill-system
+  follow-up stays in issue #329, MCP probe follow-ups in issue #360.
