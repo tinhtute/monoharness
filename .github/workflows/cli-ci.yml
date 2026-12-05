@@ -186,6 +186,9 @@ jobs:
   plan-latency-gate:
     # R4 / Q28: p95 minus hello p95 <= 15 ms per verb at 17 KB and 100 KB,
     # p95(100 KB) - p95(17 KB) <= 3 ms; the p95 table goes to the step summary.
+    # Report-only on ubuntu-latest by owner ruling 2026-12-05: guard rows run
+    # +15.4 to +16.5 ms there (about 10 ms of fixed per-process overhead on that
+    # runner); a miss marks the step, not the job. macOS stays gated locally.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -199,4 +202,5 @@ jobs:
         working-directory: cli
 
       - name: Latency gate (table in the step summary)
+        continue-on-error: true
         run: bash scripts/ci/bench-plan-latency.sh --gate
