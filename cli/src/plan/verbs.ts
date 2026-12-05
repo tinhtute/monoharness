@@ -316,7 +316,9 @@ function takeOver(lock: string): boolean {
   try {
     closeSync(fd)
     if (lockAbandoned(lock)) unlinkSync(lock)
-  } catch {
+  } catch (error) {
+    // A lock that would not go away is no progress: wait like any waiter.
+    if ((error as { code?: string }).code !== 'ENOENT') return false
   } finally {
     try {
       unlinkSync(guard)
