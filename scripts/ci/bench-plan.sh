@@ -13,8 +13,18 @@
 #                                 per-plan transition counts (pinned below), and
 #                                 stats.tsv (totals, and the three replayed plans'
 #                                 rows against their last snapshot)
-#   bench-plan.sh --check effort  later phase: exits 2 (needs zhrn plan)
-#   bench-plan.sh --check tokens  later phase: exits 2 (needs zhrn plan)
+#   bench-plan.sh --check effort  R2: one zhrn call per transition on a migrated replay plan,
+#                                 each call at most 200 bytes of argv, diff bytes per writing
+#                                 transition reported (not gated); builds zhrn from cli/ (needs
+#                                 bun and git) or uses $ZHRN; exits 2 when zhrn has no plan verbs
+#   bench-plan.sh --check tokens  R3: what zhrn prints per transition (next output plus any
+#                                 refusal) is at most 40 tokens, ceil(bytes/4), same rule as
+#                                 tokens_read; exits 2 like --check effort
+#   bench-plan.sh --report        before table, then the after columns (writes, argv, diff,
+#                                 tokens, wall_ms of one zhrn call) and the latency-before.tsv
+#                                 rows beside bench-plan-latency.sh --report's after rows; the
+#                                 after part says "needs zhrn plan" and exits 0 until zhrn
+#                                 has plan verbs
 #   bench-plan.sh --recompute     print the computed columns (no wall_ms), the
 #                                 input used to regenerate before.tsv
 #   bench-plan.sh --rules         print the counting rules
@@ -45,6 +55,13 @@
 #   writes          transitions with diff_bytes > 0. Medians are taken over the
 #                   writes after index 000 (the creation commit is not a step).
 #
+#   after tokens    ceil(bytes/4) of what zhrn prints during one transition: the next output
+#                   plus the refusal text of a refused call (stdout and stderr, both counted).
+#   after argv_B    bytes of the command line the agent emits for one transition, "zhrn" and
+#                   the spaces included. R2 gates it at 200 bytes, not the diff bytes.
+#   after diff_B    same counting rule as diff_bytes, over the plan's git diff in a scratch
+#                   repository, one writing transition (gate, close) at a time. Reported only.
+#
 # Exit codes: 0 ok; 1 check failed; 2 usage, or a check that needs zhrn plan.
 set -euo pipefail
 export LC_ALL=C
@@ -59,6 +76,9 @@ REF_WORK_MD=1621        # skills/stages/work/references/work.md
 REF_WORK_FULL=10320     # skills/stages/work/references/work-full.md
 REF_BYTES=$((REF_WORK_SKILL + REF_WORK_MD + REF_WORK_FULL))
 LOG_TAIL=5
+EFFORT_MAX_B=200     # R2: bytes the agent emits per transition
+TOKENS_MAX=40        # R3: tokens zhrn prints per transition
+LATENCY_BEFORE="$CORPUS/latency-before.tsv"
 
 # Pinned transition counts per replay plan (the one place; capture.sh REPLAY holds the same).
 PINNED="skills-to-monoclaudian:4 split-monoclaudian:5 post-cutover-hardening:61"
@@ -185,6 +205,131 @@ print_table() {
   print_stats
 }
 
+# ---- after: zhrn plan, driven in a scratch repository --------------------------------------
+# The one place that spells the verbs' flags. The surface file freezes the verb names, exit codes
+# and the refusal line; the flags below follow the verbs' own --help and change here only.
+# {phase} is the first phase of the migrated replay plan.
+# label|writes|args      writes=1: the call appends one line to the block (gate, close)
+AFTER_STEPS=(
+  "gate|1|plan gate {phase} --verdict APPROVED --mode gate --judge same-session"
+  "close|1|plan close {phase}"
+)
+# One refused call: closing the already closed phase must refuse with the R6 line.
+AFTER_REFUSAL="plan close {phase}"
+AFTER_PLAN=skills-to-monoclaudian
+
+# zhrn_setup DIR: sets ZHRN_CMD; 2 when zhrn has no plan verbs.
+zhrn_setup() {
+  if [ -n "${ZHRN:-}" ]; then ZHRN_CMD=("$ZHRN")
+  else
+    command -v bun >/dev/null 2>&1 || { echo "bench-plan: bun not found; set ZHRN to a zhrn binary" >&2; return 2; }
+    bun build "$ROOT/cli/src/cli.ts" --outfile "$1/zhrn.js" --target bun >/dev/null 2>&1 || { echo "bench-plan: bun build of cli/src/cli.ts failed" >&2; return 1; }
+    ZHRN_CMD=(bun "$1/zhrn.js")
+  fi
+  "${ZHRN_CMD[@]}" plan --help >/dev/null 2>&1 || { echo "bench-plan: needs zhrn plan: 'zhrn plan --help' exits non-zero" >&2; return 2; }
+}
+
+# diff_bytes_of: stdin is a unified diff; prints bytes by the diff_bytes rule above.
+diff_bytes_of() {
+  awk 'BEGIN{n=0} /^@@/{on=1; next} on && /^\\ No newline/{next} on && /^[+-]/{n += length($0)} END{print n}'
+}
+
+# timed_in DIR OUTFILE ARGS...: runs ARGS in DIR with stdout and stderr merged into OUTFILE and appends the ms.
+timed_in() {
+  local d=$1 o=$2 t=$3; shift 3
+  ( cd "$d" && T="$t" perl -MTime::HiRes=time -e '$s=time; $r=system(@ARGV); open F,">>",$ENV{T}; printf F "%.1f\n",(time-$s)*1000; exit($r>>8)' -- "$@" ) >"$o" 2>&1
+}
+
+# after_run DIR OUT: runs the scenario in a scratch repo; one TSV row per call in OUT:
+# label rc writes argv_B next_B refusal_B diff_B wall_ms
+after_run() {
+  local dir=$1 out=$2 snap="$1/snap" repo="$1/repo" plan last phase label w args line i rc db rb
+  rebuild "$snap" || return 1
+  for last in "$snap/$AFTER_PLAN"/*.md; do :; done
+  mkdir -p "$repo/.monows/plans/active"
+  git -C "$repo" init -q
+  git -C "$repo" config user.email bench@example.invalid
+  git -C "$repo" config user.name bench
+  plan=".monows/plans/active/$AFTER_PLAN.md"
+  cp "$last" "$repo/$plan"
+  git -C "$repo" add -A && git -C "$repo" commit -qm base
+  phase=$(perl -ne 'print "$1\n" and exit if /^- phase_slug: `([^`]+)`/' "$repo/$plan")
+  [ -n "$phase" ] || { echo "bench-plan: no phase_slug in the $AFTER_PLAN snapshot" >&2; return 1; }
+  ( cd "$repo" && "${ZHRN_CMD[@]}" plan migrate >/dev/null 2>&1 ) || { echo "bench-plan: zhrn plan migrate failed on $AFTER_PLAN" >&2; return 1; }
+  git -C "$repo" add -A && git -C "$repo" commit -q --allow-empty -m migrate
+  : > "$out"
+  i=0
+  for line in "${AFTER_STEPS[@]}" "refusal|0|$AFTER_REFUSAL"; do
+    i=$((i + 1)); label=${line%%|*}; w=${line#*|}; w=${w%%|*}; args=${line#*|*|}; args=${args//\{phase\}/$phase}
+    : > "$dir/ms.$i"
+    timed_in "$repo" "$dir/next.$i" "$dir/ms.$i" "${ZHRN_CMD[@]}" plan next || true
+    : > "$dir/ms.$i"
+    rc=0
+    # shellcheck disable=SC2086
+    timed_in "$repo" "$dir/res.$i" "$dir/ms.$i" "${ZHRN_CMD[@]}" $args || rc=$?
+    db=0; rb=0
+    [ "$rc" -ne 0 ] && rb=$(wc -c < "$dir/res.$i" | tr -d ' ')
+    [ "$w" = 1 ] && db=$(git -C "$repo" diff --no-color -U0 -- "$plan" | diff_bytes_of)
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$rc" "$w" "$(printf 'zhrn %s' "$args" | wc -c | tr -d ' ')" \
+      "$(wc -c < "$dir/next.$i" | tr -d ' ')" "$rb" "$db" "$(cat "$dir/ms.$i")" >> "$out"
+    if [ "$w" = 1 ] && [ "$rc" -eq 0 ]; then git -C "$repo" add -A; git -C "$repo" commit -qm "$label"; fi
+  done
+}
+
+# after_check MODE: effort | tokens
+after_check() {
+  local mode=$1 tmp fail=0 label rcx w argv nextb refb diffb ms tok med
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
+  zhrn_setup "$tmp" || return $?
+  after_run "$tmp" "$tmp/after.tsv" || return 1
+  [ -s "$tmp/after.tsv" ] || { echo "bench-plan --check $mode: FAIL (no calls ran)" >&2; return 1; }
+  while IFS=$'\t' read -r label rcx w argv nextb refb diffb ms; do
+    if [ "$label" = refusal ]; then
+      [ "$rcx" -eq 1 ] || { echo "FAIL $label: want rc=1 (refusal), got rc=$rcx" >&2; fail=1; }
+    elif [ "$rcx" -ne 0 ]; then echo "FAIL $label: rc=$rcx" >&2; fail=1; fi
+    if [ "$mode" = effort ]; then
+      [ "$argv" -le "$EFFORT_MAX_B" ] || { echo "FAIL $label: $argv B of argv, limit $EFFORT_MAX_B" >&2; fail=1; }
+      printf '%-8s rc=%s argv_B=%s diff_B=%s wall_ms=%s\n' "$label" "$rcx" "$argv" "$diffb" "$ms"
+    else
+      tok=$(( (nextb + refb + 3) / 4 ))
+      [ "$tok" -le "$TOKENS_MAX" ] || { echo "FAIL $label: $tok tokens printed (next $nextb B + refusal $refb B), limit $TOKENS_MAX" >&2; fail=1; }
+      printf '%-8s next_B=%s refusal_B=%s tokens=%s\n' "$label" "$nextb" "$refb" "$tok"
+    fi
+  done < "$tmp/after.tsv"
+  if [ "$mode" = effort ]; then
+    med=$(awk -F'\t' '!/^#/ && $1 != "plan" {n++; a[n]=$5} END {for(i=2;i<=n;i++){t=a[i];for(j=i-1;j>=1&&a[j]+0>t+0;j--)a[j+1]=a[j];a[j+1]=t} print (n%2)?a[(n+1)/2]:(a[n/2]+a[n/2+1])/2}' "$TABLE")
+    echo "reported, not gated: today's whole-file rewrite is a median $med B per transition; diff_B above is the added and removed bytes of the plan's git diff"
+  fi
+  [ "$fail" -eq 0 ] || { echo "bench-plan --check $mode: FAIL" >&2; return 1; }
+  echo "bench-plan --check $mode: ok"
+}
+
+# report_after: the R1 after columns and the latency rows.
+report_after() {
+  local tmp rc=0 writes=0 label rcx w argv nextb refb diffb ms
+  echo
+  echo "after: zhrn plan on the migrated $AFTER_PLAN replay plan (counting rules: bench-plan.sh --rules)"
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
+  zhrn_setup "$tmp" || rc=$?
+  if [ "$rc" -ne 0 ]; then echo "  after: not available: needs zhrn plan"; else
+    after_run "$tmp" "$tmp/after.tsv" || return 1
+    printf '%-8s %5s %7s %7s %10s %10s %8s\n' call rc writes argv_B next_B refusal_B diff_B
+    while IFS=$'\t' read -r label rcx w argv nextb refb diffb ms; do
+      printf '%-8s %5s %7s %7s %10s %10s %8s  wall_ms=%s tokens=%s\n' "$label" "$rcx" "$w" "$argv" "$nextb" "$refb" "$diffb" "$ms" "$(( (nextb + refb + 3) / 4 ))"
+      writes=$((writes + w))
+    done < "$tmp/after.tsv"
+    echo "  writes per plan (one gate and one close for one phase): $writes"
+  fi
+  echo
+  echo "latency, before (latency-before.tsv: p95 of one write-script call, bash fork/exec; hello is the Bun floor)"
+  [ -f "$LATENCY_BEFORE" ] || { echo "bench-plan: missing $LATENCY_BEFORE" >&2; return 1; }
+  grep -v '^#' "$LATENCY_BEFORE"
+  echo "latency, after (bench-plan-latency.sh --report)"
+  if [ "$rc" -ne 0 ]; then echo "  not available: needs zhrn plan"; else
+    bash "$ROOT/scripts/ci/bench-plan-latency.sh" --report || return 1
+  fi
+}
+
 print_stats() {
   [ -f "$STATS" ] || { echo "bench-plan: missing $STATS" >&2; exit 1; }
   echo "corpus statistics (stats.tsv: every archived plan at 811a0f0, expected totals checked by --check)"
@@ -281,9 +426,10 @@ case "${1:-}" in
   --check)
     case "${2:-}" in
       "") check ;;
-      effort|tokens) echo "bench-plan --check $2: not yet available: needs zhrn plan" >&2; exit 2 ;;
+      effort|tokens) after_check "$2" ;;
       *) die_usage "unknown check: $2 (expected effort or tokens)" ;;
     esac ;;
+  --report) print_table; report_after ;;
   --recompute)
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     rebuild "$tmp/snap" || exit 1
