@@ -1,0 +1,9 @@
+# latency-before.tsv: p95 of one call of the work stage's write script (removed at cutover), the before row for the zhrn plan verbs; hello is the Bun floor timed in the same loop.
+# write script: git blob 3e97d37a2a0f6a955c28fab32ff0890a31bb0d47 (find it: git log --all --find-object=3e97d37a2a0f6a955c28fab32ff0890a31bb0d47; at d0a5287 it lives under skills/stages/work/scripts/).
+# regenerate: git cat-file -p 3e97d37a2a0f6a955c28fab32ff0890a31bb0d47 >ws.sh && bash scripts/ci/bench-plan-latency.sh --before ws.sh >cli/tests/fixtures/plan-corpus/latency-before.tsv
+# method: one sample = one fork/exec of 'bash SCRIPT start <last phase> <plan>' timed by one perl process (Time::HiRes), stdio on /dev/null, a fresh copy of the plan (last phase reopened as planned) written before each sample outside the timed window; slots round-robin with the 17KB/100KB order swapped every round; 10 warm-up rounds dropped; p50/p95 by nearest rank; build: bun build --compile --bytecode for hello.
+# plans: 17KB = split-monoclaudian last snapshot reopened, 100KB = post-cutover-hardening last snapshot reopened (cli/tests/fixtures/plan-corpus/).
+# note: measured with other agents running on the host; expect a few ms of run-to-run noise
+command	plan	plan_bytes	samples	p50_ms	p95_ms	hello_p95_ms	p95_minus_hello_ms	exit_nonzero	host	bun	bash	date
+bash {write-script} start docs {plan}	17KB	16953	100	57.73	72.98	6.01	66.97	0	Darwin arm64	1.4.1	5.3.20(1)-release	2026-12-05
+bash {write-script} start plugin-eval {plan}	100KB	100831	100	72.71	88.16	6.02	82.14	0	Darwin arm64	1.4.1	5.3.20(1)-release	2026-12-05
