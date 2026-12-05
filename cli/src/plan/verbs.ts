@@ -26,6 +26,7 @@ import {
   proofSetHash,
   serializeBlock,
 } from './block'
+import { createGitReader } from './gitread'
 import { planFlag, REFUSALS, refuse } from './refuse'
 import { findRoot, listActive, planPath, selectPlan, SLUG_RE, takePlanFlag } from './select'
 import {
@@ -61,9 +62,9 @@ export interface VerbDeps {
 
 export const defaultDeps: VerbDeps = {
   async resolveHead(root) {
-    const r = Bun.spawnSync(['git', 'rev-parse', '--verify', '-q', 'HEAD^{commit}'], { cwd: root, stdout: 'pipe', stderr: 'ignore' })
-    const sha = r.stdout.toString().trim()
-    return r.exitCode === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : null
+    // In-process on the allowlisted layout, git CLI otherwise (gitread.ts, R10).
+    const sha = await createGitReader(root).resolve('HEAD')
+    return sha !== null && /^[0-9a-f]{40}$/.test(sha) ? sha : null
   },
   async runProof(cmd, root, env) {
     const p = Bun.spawn(['sh', '-c', cmd], { cwd: root, env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
@@ -132,6 +133,15 @@ export function isBlocked(block: Block, phase: string): boolean {
   return lastVLine(block, phase)?.verdict === 'BLOCKED'
 }
 
+/** The phase's effective v line satisfies the lane's close rule (Q16, V-b); assumes isDone. */
+export function laneOk(block: Block, phase: string): boolean {
+  const v = lastVLine(block, phase)
+  if (v === null) return false
+  if (block.lane === 'high-risk') return v.mode === 'full' && v.judge === 'independent'
+  if (block.lane === 'normal') return v.mode === 'gate' || v.mode === 'full'
+  return true
+}
+
 /** The default gate a lane needs at close (Q16). */
 function laneGate(lane: Lane): string {
   return lane === 'high-risk' ? '--mode full --judge independent' : '--mode gate --judge same-session'
@@ -141,13 +151,13 @@ function laneGate(lane: Lane): string {
 export function nextLine(block: Block, p: string): string {
   const closed = closeLine(block)
   if (closed !== null) return `closed ${closed.sha.slice(0, 7)}; next: none\n`
-  const open = block.phases.filter((ph) => !isDone(block, ph.name))
+  const open = block.phases.filter((ph) => !isDone(block, ph.name) || !laneOk(block, ph.name))
   if (open.length === 0) return `all phases done; next: zhrn plan close${p}\n`
   const ready = open.find((ph) => ph.after.every((d) => isDone(block, d))) ?? (open[0] as Phase)
   const name = ready.name
   if (isBlocked(block, name)) return `${name} BLOCKED; next: zhrn plan unblock ${name}${p}\n`
   const v = lastVLine(block, name)
-  const why = v !== null && APPROVABLE.includes(v.verdict) ? 'stale' : v === null || v.verdict === 'UNBLOCKED' ? 'open' : v.verdict
+  const why = isDone(block, name) ? 'lane' : v !== null && APPROVABLE.includes(v.verdict) ? 'stale' : v === null || v.verdict === 'UNBLOCKED' ? 'open' : 'changes'
   return `${name} ${why}; next: zhrn plan gate ${name} --verdict APPROVED ${laneGate(block.lane)} --judge-model <id>${p}\n`
 }
 
@@ -170,10 +180,10 @@ function statusText(block: Block, slug: string): string {
  * One write: tmp file in the same directory, then rename over the plan. Plans
  * are read and written as latin1 so every body byte (UTF-8 included) survives.
  */
-export function atomicWrite(path: string, text: string): void {
+export function atomicWrite(path: string, text: string | Buffer): void {
   const tmp = join(dirname(path), `.${basename(path)}.zhrn-${process.pid}.tmp`)
   try {
-    writeFileSync(tmp, Buffer.from(text, 'latin1'))
+    writeFileSync(tmp, typeof text === 'string' ? Buffer.from(text, 'latin1') : text)
     renameSync(tmp, path)
   } catch (error) {
     try {
@@ -199,7 +209,10 @@ function load(args: string[], ctx: PlanContext): Load {
   const flag = takePlanFlag(args)
   if (!flag.ok) return { ok: false, code: usage(ctx, flag.usage) }
   const root = findRoot(ctx.cwd)
-  if (root === null) return { ok: false, code: usage(ctx, 'not inside a git repository') }
+  if (root === null) {
+    ctx.stderr('error: not inside a git repository\n')
+    return { ok: false, code: EXIT.INTERNAL }
+  }
   const sel = selectPlan(listActive(root), flag.plan)
   if (!sel.ok) return { ok: false, code: refuse(ctx, sel.refusal) }
   const p = planFlag(sel.flagNeeded || flag.plan !== null ? sel.slug : null)
@@ -271,7 +284,7 @@ async function verbNew(args: string[], ctx: PlanContext, deps: VerbDeps): Promis
   }
 
   const root = findRoot(ctx.cwd)
-  if (root === null) throw new Usage('not inside a git repository')
+  if (root === null) throw new Error('not inside a git repository')
   const path = planPath(root, slug)
   let body = `# ${slug}\n`
   if (existsSync(path)) {
@@ -356,8 +369,7 @@ async function verbClose(plan: Loaded, rest: string[], ctx: PlanContext, deps: V
     const v = lastVLine(block, ph.name)
     if (v === null || !APPROVABLE.includes(v.verdict)) return refuse(ctx, REFUSALS.notApproved(ph.name, p))
     if (!isDone(block, ph.name)) return refuse(ctx, REFUSALS.staleApproval(ph.name, p))
-    if (block.lane === 'high-risk' && (v.mode !== 'full' || v.judge !== 'independent')) return refuse(ctx, REFUSALS.highRiskClose(ph.name, p))
-    if (block.lane === 'normal' && v.mode !== 'gate' && v.mode !== 'full') return refuse(ctx, REFUSALS.normalCloseMode(ph.name, p))
+    if (!laneOk(block, ph.name)) return refuse(ctx, block.lane === 'high-risk' ? REFUSALS.highRiskClose(ph.name, p) : REFUSALS.normalCloseMode(ph.name, p))
   }
   const sha = await deps.resolveHead(plan.root)
   if (sha === null) return refuse(ctx, REFUSALS.headUnresolved())
@@ -436,11 +448,12 @@ function runMigrate(args: string[], ctx: PlanContext, migrate: (text: string) =>
   if (!flag.ok) return usage(ctx, flag.usage)
   if (flag.rest.length > 0) throw new Usage('zhrn plan migrate takes no arguments besides --plan')
   const root = findRoot(ctx.cwd)
-  if (root === null) throw new Usage('not inside a git repository')
+  if (root === null) throw new Error('not inside a git repository')
   const sel = selectPlan(listActive(root), flag.plan)
   if (!sel.ok) return refuse(ctx, sel.refusal)
   const path = planPath(root, sel.slug)
-  atomicWrite(path, migrate(readFileSync(path, 'latin1')))
+  // migrate.ts works on decoded text (old Log lines use " — "), so this path is UTF-8.
+  atomicWrite(path, Buffer.from(migrate(readFileSync(path, 'utf8')), 'utf8'))
   return EXIT.OK
 }
 

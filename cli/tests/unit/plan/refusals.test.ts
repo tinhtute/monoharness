@@ -4,28 +4,30 @@ import { EXIT, type PlanContext, type Refusal } from '../../../src/plan/types'
 
 // One sample per constructor. Record<RefusalName, ...> makes tsc fail when a
 // refusal is added without a sample, so the checks below cover every refusal.
-const p = planFlag('zhrn-plan-state')
+// Worst realistic case for the 40-token cap: --plan present, the longest corpus slug, a long phase name.
+const p = planFlag('post-cutover-hardening')
+const ph = 'merge-migrate'
 const SAMPLES: Record<RefusalName, () => Refusal> = {
   noActivePlan: () => REFUSALS.noActivePlan(),
-  planAmbiguous: () => REFUSALS.planAmbiguous(['alpha', 'beta']),
-  planUnknown: () => REFUSALS.planUnknown('gamma', ['alpha']),
-  planExists: () => REFUSALS.planExists('alpha'),
-  blockAbsent: () => REFUSALS.blockAbsent(''),
-  blockMalformed: () => REFUSALS.blockMalformed('v', 7, 'seq is not a number', '.monows/plans/active/alpha.md'),
-  unknownPhase: () => REFUSALS.unknownPhase('shp', ['build', 'ship'], ''),
-  noProofs: () => REFUSALS.noProofs('build', 'zhrn plan amend build --classes unit --proof <cmd>'),
-  noClasses: () => REFUSALS.noClasses('build', 'zhrn plan amend build --classes unit --proof <cmd>'),
-  afterUnknown: () => REFUSALS.afterUnknown('ship', 'buld', 'zhrn plan new alpha --lane normal --phase ship ...'),
-  noBase: () => REFUSALS.noBase(''),
-  closed: () => REFUSALS.closed('0123456789abcdef0123456789abcdef01234567', ''),
-  afterNotApproved: () => REFUSALS.afterNotApproved('ship', 'build', ''),
-  phaseBlocked: () => REFUSALS.phaseBlocked('build', p),
-  phaseNotBlocked: () => REFUSALS.phaseNotBlocked('build', ''),
-  notApproved: () => REFUSALS.notApproved('build', ''),
-  staleApproval: () => REFUSALS.staleApproval('build', ''),
-  highRiskClose: () => REFUSALS.highRiskClose('ship', ''),
-  normalCloseMode: () => REFUSALS.normalCloseMode('build', ''),
-  sameProofs: () => REFUSALS.sameProofs('build', ''),
+  planAmbiguous: () => REFUSALS.planAmbiguous(['post-cutover-hardening', 'zhrn-plan-state']),
+  planUnknown: () => REFUSALS.planUnknown('post-cutover-hardenin', ['post-cutover-hardening']),
+  planExists: () => REFUSALS.planExists('post-cutover-hardening'),
+  blockAbsent: () => REFUSALS.blockAbsent(p),
+  blockMalformed: () => REFUSALS.blockMalformed('v.seq', 17, 'must be a positive integer without a leading zero', '.monows/plans/active/post-cutover-hardening.md'),
+  unknownPhase: () => REFUSALS.unknownPhase('shp', ['build', 'ship'], p),
+  noProofs: () => REFUSALS.noProofs(ph, `zhrn plan amend ${ph} --classes unit --proof <cmd>${p}`),
+  noClasses: () => REFUSALS.noClasses(ph, `zhrn plan new post-cutover-hardening ... --phase ${ph} --classes unit --proof <cmd>`),
+  afterUnknown: () => REFUSALS.afterUnknown(ph, 'buld', 'zhrn plan new post-cutover-hardening ... --phase buld ...'),
+  noBase: () => REFUSALS.noBase(p),
+  closed: () => REFUSALS.closed('0123456789abcdef0123456789abcdef01234567', p),
+  afterNotApproved: () => REFUSALS.afterNotApproved(ph, 'consumer', p),
+  phaseBlocked: () => REFUSALS.phaseBlocked(ph, p),
+  phaseNotBlocked: () => REFUSALS.phaseNotBlocked(ph, p),
+  notApproved: () => REFUSALS.notApproved(ph, p),
+  staleApproval: () => REFUSALS.staleApproval(ph, p),
+  highRiskClose: () => REFUSALS.highRiskClose(ph, p),
+  normalCloseMode: () => REFUSALS.normalCloseMode(ph, p),
+  sameProofs: () => REFUSALS.sameProofs(ph, p),
   headUnresolved: () => REFUSALS.headUnresolved(),
 }
 

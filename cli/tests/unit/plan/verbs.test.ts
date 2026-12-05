@@ -184,6 +184,13 @@ async function expectRefused(root: string, verb: VerbName, args: string[], field
   expect(r.err.startsWith(`refused: ${field}: `)).toBe(true)
   expect(Math.ceil(r.err.length / 4)).toBeLessThanOrEqual(40)
   expect(bytes(root)).toBe(before)
+  // The suggested next command must be runnable: not a usage error (exit 2).
+  const next = r.err.slice(r.err.indexOf('; next: ') + 8).trim()
+  if (next.startsWith('zhrn plan ') && !next.includes('<') && !next.includes('...')) {
+    const [nv, ...nargs] = next.slice('zhrn plan '.length).split(' ')
+    const probe = await run(root, nv as VerbName, nargs)
+    expect(probe.code).not.toBe(EXIT.USAGE)
+  }
 }
 
 describe('refusals leave the file byte-identical (R6)', () => {
@@ -313,7 +320,7 @@ describe('next (R3: <= 40 tokens) and status', () => {
     expect(await next()).toBe('build BLOCKED; next: zhrn plan unblock build\n')
     await run(root, 'unblock', ['build'])
     await run(root, 'gate', GATE('build', 'REQUEST_CHANGES'))
-    expect(await next()).toStartWith('build REQUEST_CHANGES; next: zhrn plan gate build ')
+    expect(await next()).toStartWith('build changes; next: zhrn plan gate build ')
     await run(root, 'gate', GATE('build'))
     expect(await next()).toStartWith('ship open; next: zhrn plan gate ship ')
     await run(root, 'gate', GATE('ship'))
@@ -323,6 +330,30 @@ describe('next (R3: <= 40 tokens) and status', () => {
     expect(await next()).toBe('all phases done; next: zhrn plan close\n')
     await run(root, 'close', [])
     expect(await next()).toBe('closed c0ffee0; next: none\n')
+  })
+  test('a gate below the lane close rule is not done for next (agrees with close)', async () => {
+    const root = await fresh('high-risk')
+    await run(root, 'gate', GATE('build', 'APPROVED', 'gate', 'same-session'))
+    await run(root, 'gate', GATE('ship'))
+    const r = await run(root, 'next', [])
+    expect(r.out).toBe('build lane; next: zhrn plan gate build --verdict APPROVED --mode full --judge independent --judge-model <id>\n')
+    expect((await run(root, 'close', [])).code).toBe(EXIT.REFUSED)
+    const n = await fresh('normal')
+    await run(n, 'gate', GATE('build', 'APPROVED', 'bounded', 'same-session'))
+    expect((await run(n, 'next', [])).out).toStartWith('build lane; next: zhrn plan gate build ')
+  })
+  test('next stays <= 40 tokens with the longest corpus slug and --plan', async () => {
+    const root = repo()
+    const slug = 'post-cutover-hardening'
+    const args = [slug, '--lane', 'high-risk', '--phase', 'merge-migrate', '--classes', 'unit', '--proof', 'true']
+    expect((await run(root, 'new', args)).code).toBe(0)
+    writeFileSync(plan(root, 'zhrn-plan-state'), bytes(root, slug))
+    const g = ['merge-migrate', '--verdict', 'REQUEST_CHANGES', '--mode', 'full', '--judge', 'independent', '--judge-model', 'claude-fable-5-2', '--plan', slug]
+    for (const step of [null, g]) {
+      if (step) expect((await run(root, 'gate', step)).code).toBe(0)
+      const r = await run(root, 'next', ['--plan', slug])
+      expect(Math.ceil(Buffer.byteLength(r.out) / 4)).toBeLessThanOrEqual(40)
+    }
   })
   test('normal lane suggests a same-session gate', async () => {
     const r = await run(await fresh('normal'), 'next', [])
@@ -397,6 +428,15 @@ describe('usage', () => {
   })
 })
 
+describe('outside a repository', () => {
+  test('exit 3 (git error), nothing written', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zhrn-norepo-'))
+    expect((await run(dir, 'next', [])).code).toBe(EXIT.INTERNAL)
+    expect((await run(dir, 'new', ['alpha', '--lane', 'tiny', '--phase', 'a', '--classes', 'unit', '--proof', 'true'])).code).toBe(EXIT.INTERNAL)
+    expect(readdirSync(dir)).toEqual([])
+  })
+})
+
 describe('migrate seam', () => {
   test('without migrate.ts wired in: exit 3', async () => {
     const r = await run(await fresh(), 'migrate', [])
@@ -404,22 +444,38 @@ describe('migrate seam', () => {
   })
   test('with a migrate function: the selected plan is rewritten', async () => {
     const root = repo()
-    writeFileSync(plan(root), '# old\n')
-    const r = await run(root, 'migrate', [], { ...fakeDeps(), migrate: (t) => `X${t}` })
+    const old = '# old\n- 2026-12-05T07:10:45Z — measure — start\n'
+    writeFileSync(plan(root), old)
+    let seen = ''
+    const r = await run(root, 'migrate', [], { ...fakeDeps(), migrate: (t) => ((seen = t), `X${t}`) })
     expect(r.code).toBe(0)
-    expect(bytes(root)).toBe('X# old\n')
+    expect(seen).toBe(old) // decoded as UTF-8, so " — " matches
+    expect(readFileSync(plan(root), 'utf8')).toBe(`X${old}`)
   })
 })
 
 describe('default deps against real git', () => {
   test('new runs the proofs on HEAD: base is HEAD and the highest rc', async () => {
     const root = mkdtempSync(join(tmpdir(), 'zhrn-verbs-git-'))
-    const git = (...a: string[]) => Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root, stdout: 'pipe' })
+    // Strip GIT_* so a run from inside a git hook cannot touch the outer repository.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
+    const git = (...a: string[]) => Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root, env, stdout: 'pipe' })
     git('init', '-q')
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const head = git('rev-parse', 'HEAD').stdout.toString().trim()
     const { defaultDeps } = await import('../../../src/plan/verbs')
-    const r = await run(root, 'new', ['alpha', '--lane', 'tiny', '--phase', 'a', '--classes', 'output', '--proof', 'test -d .git', '--proof', 'exit 3'], defaultDeps)
+    let out = ''
+    let err = ''
+    const ctx: PlanContext = { cwd: root, env, stdout: (t) => (out += t), stderr: (t) => (err += t) }
+    const saved = { ...process.env }
+    for (const k of Object.keys(process.env)) if (k.startsWith('GIT_')) delete process.env[k]
+    let code: number
+    try {
+      code = await runVerbWith('new', ['alpha', '--lane', 'tiny', '--phase', 'a', '--classes', 'output', '--proof', 'test -d .git', '--proof', 'exit 3'], ctx, defaultDeps)
+    } finally {
+      Object.assign(process.env, saved)
+    }
+    const r = { code, out, err }
     expect(r.code).toBe(0)
     expect(bytes(root)).toContain(`base: ${head} rc=3\n`)
   })

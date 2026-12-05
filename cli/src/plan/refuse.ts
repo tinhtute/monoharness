@@ -66,12 +66,12 @@ export const REFUSALS = {
   // retry: the caller's command line with the missing part filled in.
   noProofs: (phase: string, retry: string): Refusal => ({
     field: 'proof',
-    rule: `phase ${phase} declares no proof`,
+    rule: `${phase} has no --proof`,
     next: retry,
   }),
   noClasses: (phase: string, retry: string): Refusal => ({
     field: 'proof_classes',
-    rule: `phase ${phase} declares no proof class`,
+    rule: `${phase} has no --classes`,
     next: retry,
   }),
   afterUnknown: (phase: string, dep: string, retry: string): Refusal => ({
@@ -107,22 +107,22 @@ export const REFUSALS = {
   notApproved: (phase: string, p: string): Refusal => ({
     field: 'verdict',
     rule: `phase ${phase} has no current APPROVED v line`,
-    next: `zhrn plan gate ${phase} --verdict APPROVED${p}`,
+    next: `zhrn plan next${p}`,
   }),
   staleApproval: (phase: string, p: string): Refusal => ({
     field: 'proof_hash',
     rule: `phase ${phase} was amended after its APPROVED v line`,
-    next: `zhrn plan gate ${phase} --verdict APPROVED${p}`,
+    next: `zhrn plan next${p}`,
   }),
   highRiskClose: (phase: string, p: string): Refusal => ({
     field: 'judge',
     rule: `high-risk close needs ${phase} gated full, independent`,
-    next: `zhrn plan gate ${phase} --verdict APPROVED --mode full --judge independent${p}`,
+    next: `zhrn plan next${p}`,
   }),
   normalCloseMode: (phase: string, p: string): Refusal => ({
     field: 'mode',
     rule: `close needs ${phase} gated in mode gate or full`,
-    next: `zhrn plan gate ${phase} --verdict APPROVED --mode gate${p}`,
+    next: `zhrn plan next${p}`,
   }),
   sameProofs: (phase: string, p: string): Refusal => ({
     field: 'proof',
