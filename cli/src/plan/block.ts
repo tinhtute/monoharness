@@ -224,6 +224,10 @@ export function serializeRecord(record: BlockRecord): string {
  */
 export function parseBlock(text: string): ParseResult {
   if (!text.startsWith(OPENING)) {
+    // A block written with CRLF is a block, not an old-shape plan: never read it as absent.
+    if (/^---\r?\nzhrn-plan: 1\r?\n/.test(text.slice(0, 20))) {
+      return { ok: false, reason: 'malformed', line: text.startsWith('---\r') ? 1 : 2, field: 'line', rule: 'must use LF line endings' }
+    }
     const line = text.startsWith(`${DELIMITER}\n`) ? 2 : 1
     return { ok: false, reason: 'absent', line, field: 'block', rule: `the plan must open with ${DELIMITER} and ${MARKER}` }
   }
@@ -318,7 +322,42 @@ export function parseBlock(text: string): ParseResult {
       return { ok: false, reason: 'malformed', line: entry.line, field: 'after', rule: `${unknown} is not a declared phase` }
     }
   }
+  if (afterLines.length > 0) {
+    const cycle = afterCycle(phases)
+    if (cycle !== null) {
+      const at = afterLines.find((entry) => entry.phase.name === cycle) ?? (afterLines[0] as { line: number })
+      return { ok: false, reason: 'malformed', line: at.line, field: 'after', rule: `after: lines form a cycle through ${cycle}` }
+    }
+  }
   return { ok: true, block: { version: 1, lane, base, phases, records }, end: pos }
+}
+
+/** A phase on an after: cycle, or null when the after: graph is acyclic. */
+export function afterCycle(phases: readonly Phase[]): string | null {
+  const after = new Map(phases.map((phase) => [phase.name, phase.after]))
+  const state = new Map<string, 'open' | 'done'>()
+  const visit = (name: string): string | null => {
+    const seen = state.get(name)
+    if (seen === 'done') return null
+    if (seen === 'open') return name
+    state.set(name, 'open')
+    for (const dep of after.get(name) ?? []) {
+      const cycle = visit(dep)
+      if (cycle !== null) return cycle
+    }
+    state.set(name, 'done')
+    return null
+  }
+  for (const phase of phases) {
+    const cycle = visit(phase.name)
+    if (cycle !== null) return cycle
+  }
+  return null
+}
+
+/** A phase name the grammar can hold. */
+export function isPhaseName(name: string): boolean {
+  return NAME.test(name)
 }
 
 /**

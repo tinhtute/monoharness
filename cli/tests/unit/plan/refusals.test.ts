@@ -29,7 +29,26 @@ const SAMPLES: Record<RefusalName, () => Refusal> = {
   normalCloseMode: () => REFUSALS.normalCloseMode(ph, p),
   sameProofs: () => REFUSALS.sameProofs(ph, p),
   headUnresolved: () => REFUSALS.headUnresolved(),
+  alreadyMigrated: () => REFUSALS.alreadyMigrated(p),
+  notMigratable: () => REFUSALS.notMigratable('p.proofs', 'phase merge-migrate has no backticked proof', 'post-cutover-hardening'),
+  afterCycle: () => REFUSALS.afterCycle(ph, `zhrn plan new post-cutover-hardening ... --phase ${ph} ...`),
+  planLocked: () => REFUSALS.planLocked('.monows/plans/active/.post-cutover-hardening.md.lock', p),
 }
+
+// Worst cases: unbounded lists and the longest rules must still fit one 40-token line.
+const LONG = Array.from({ length: 400 }, (_, i) => `phase-with-a-long-name-${i}`)
+const SLUGS = ['post-cutover-hardening', 'zhrn-plan-state', 'split-monoclaudian', 'skills-to-monoclaudian']
+const PATH = '.monows/plans/active/post-cutover-hardening.md'
+const WORST: [string, () => Refusal][] = [
+  ['planAmbiguous 4 slugs', () => REFUSALS.planAmbiguous(SLUGS)],
+  ['planAmbiguous 50 slugs', () => REFUSALS.planAmbiguous(Array.from({ length: 50 }, (_, i) => `${SLUGS[i % 4]}-${i}`))],
+  ['unknownPhase 400 phases', () => REFUSALS.unknownPhase('phase-with-a-long-name', LONG, p)],
+  ['blockMalformed v rule', () => REFUSALS.blockMalformed('v', 17, 'needs <phase> <seq> <verdict> <mode> <judge> <judge-model> <judged-sha> <proof-hash>', PATH)],
+  ['blockMalformed BLOCKED rule', () => REFUSALS.blockMalformed('v', 123, 'a UNBLOCKED line writes "-" for mode, judge, judge-model, judged-sha and proof-hash', PATH)],
+  ['blockMalformed p.proofs rule', () => REFUSALS.blockMalformed('p.proofs', 123, 'a proof command must be printable ASCII without a tab or line break', PATH)],
+  ['blockMalformed 300-char rule', () => REFUSALS.blockMalformed('v.judge-model', 99999, 'x'.repeat(300), PATH)],
+  ['notMigratable long rule', () => REFUSALS.notMigratable('p.proofs', `phase ${'x'.repeat(200)} has no backticked proof`, 'post-cutover-hardening')],
+]
 
 const LINE = /^refused: ([^:\n]+): ([^;\n]+); next: ((?:zhrn|git) [^\n]+)\n$/
 
@@ -37,7 +56,7 @@ describe('every refusal names field, rule and next (R6)', () => {
   test('the sample table covers every constructor', () => {
     expect(Object.keys(SAMPLES).sort()).toEqual(Object.keys(REFUSALS).sort())
   })
-  for (const [name, make] of Object.entries(SAMPLES)) {
+  for (const [name, make] of [...Object.entries(SAMPLES), ...WORST]) {
     test(name, () => {
       const r = make()
       expect(r.field.trim()).not.toBe('')

@@ -13,12 +13,14 @@
 // guard re-runs them (Q7). `migrate` lives in its own module and reaches
 // runVerb through the deps seam (VerbDeps.migrate).
 
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   appendRecord,
+  afterCycle,
   BlockFormatError,
   closeLine,
+  isPhaseName,
   currentProofSet,
   lastVLine,
   nextSeq,
@@ -27,7 +29,7 @@ import {
   serializeBlock,
 } from './block'
 import { createGitReader } from './gitread'
-import { migrate, MigrateError } from './migrate'
+import { MigrateError, planMigration } from './migrate'
 import { planFlag, REFUSALS, refuse } from './refuse'
 import { findRoot, listActive, planPath, selectPlan, SLUG_RE, takePlanFlag } from './select'
 import {
@@ -37,6 +39,7 @@ import {
   MODES,
   PLAN_VERBS,
   PROOF_CLASSES,
+  WRITING_VERBS,
   type Block,
   type BlockRecord,
   type Judge,
@@ -57,8 +60,10 @@ export interface VerbDeps {
   resolveHead(root: string): Promise<string | null>
   /** Runs one proof command in root; resolves its exit code. */
   runProof(cmd: string, root: string, env: Record<string, string | undefined>): Promise<number>
-  /** Seam for migrate.ts (migrate(text): string); a test may leave it unset. */
-  migrate?: (text: string) => string
+  /** Seam for migrate.ts (planMigration): the migrated text and what it skipped; a test may leave it unset. */
+  migrate?: (text: string) => { text: string; issues: string[] }
+  /** How long a writer waits for the plan lock before refusing (default LOCK_WAIT_MS). */
+  lockWaitMs?: number
 }
 
 export const defaultDeps: VerbDeps = {
@@ -71,7 +76,7 @@ export const defaultDeps: VerbDeps = {
     const p = Bun.spawn(['sh', '-c', cmd], { cwd: root, env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
     return Math.min(await p.exited, 255)
   },
-  migrate,
+  migrate: planMigration,
 }
 
 const GATE_VERDICTS = ['APPROVED', 'APPROVE_WITH_REQUESTS', 'REQUEST_CHANGES'] as const satisfies readonly Verdict[]
@@ -195,19 +200,22 @@ export function atomicWrite(path: string, text: string | Buffer): void {
   }
 }
 
-interface Loaded {
+interface Selected {
   root: string
   slug: string
   path: string
   p: string
+}
+
+interface Loaded extends Selected {
   text: string
   block: Block
   end: number
 }
 
-type Load = { ok: true; plan: Loaded; rest: string[] } | { ok: false; code: number }
+type Select = { ok: true; sel: Selected; rest: string[] } | { ok: false; code: number }
 
-function load(args: string[], ctx: PlanContext): Load {
+function select(args: string[], ctx: PlanContext): Select {
   const flag = takePlanFlag(args)
   if (!flag.ok) return { ok: false, code: usage(ctx, flag.usage) }
   const root = findRoot(ctx.cwd)
@@ -218,15 +226,104 @@ function load(args: string[], ctx: PlanContext): Load {
   const sel = selectPlan(listActive(root), flag.plan)
   if (!sel.ok) return { ok: false, code: refuse(ctx, sel.refusal) }
   const p = planFlag(sel.flagNeeded || flag.plan !== null ? sel.slug : null)
-  const path = planPath(root, sel.slug)
-  const text = readFileSync(path, 'latin1')
+  return { ok: true, sel: { root, slug: sel.slug, path: planPath(root, sel.slug), p }, rest: flag.rest }
+}
+
+function malformed(sel: Selected, parsed: { field: string; line: number; rule: string }): Refusal {
+  return REFUSALS.blockMalformed(parsed.field, parsed.line, parsed.rule, sel.path.slice(sel.root.length + 1))
+}
+
+type Read = { ok: true; plan: Loaded } | { ok: false; code: number }
+
+function read(sel: Selected, ctx: PlanContext): Read {
+  const text = readFileSync(sel.path, 'latin1')
   const parsed = parseBlock(text)
   if (!parsed.ok) {
-    const rel = path.slice(root.length + 1)
-    const r = parsed.reason === 'absent' ? REFUSALS.blockAbsent(p) : REFUSALS.blockMalformed(parsed.field, parsed.line, parsed.rule, rel)
+    const r = parsed.reason === 'absent' ? REFUSALS.blockAbsent(sel.p) : malformed(sel, parsed)
     return { ok: false, code: refuse(ctx, r) }
   }
-  return { ok: true, plan: { root, slug: sel.slug, path, p, text, block: parsed.block, end: parsed.end }, rest: flag.rest }
+  return { ok: true, plan: { ...sel, text, block: parsed.block, end: parsed.end } }
+}
+
+// ── Lock ────────────────────────────────────────────────────────────────────
+//
+// Writers read, change and rename the plan; two at once would each rename over
+// the other's line. One O_EXCL lock file next to the plan, held from the read
+// to the rename, serialises them. It is a dotfile without .md (never a plan
+// for listActive) and lives only while a verb runs. It holds the writer's pid,
+// so a lock left by a killed process is taken over.
+
+export const LOCK_WAIT_MS = 2000
+const LOCK_STALE_MS = 10_000
+
+export function lockPath(path: string): string {
+  return join(dirname(path), `.${basename(path)}.lock`)
+}
+
+/** The lock's writer is gone: its pid is dead, or it never wrote one and the file is old. */
+function lockAbandoned(lock: string): boolean {
+  let text: string
+  try {
+    text = readFileSync(lock, 'latin1')
+  } catch {
+    return false // released meanwhile: just try again
+  }
+  const pid = Number(text.trim())
+  if (!Number.isInteger(pid) || pid <= 0) {
+    try {
+      return Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS
+    } catch {
+      return false
+    }
+  }
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (error) {
+    return (error as { code?: string }).code === 'ESRCH'
+  }
+}
+
+/** Takes the plan's lock, waiting up to waitMs; resolves its release, or null when another writer kept it. */
+async function acquireLock(path: string, waitMs: number): Promise<(() => void) | null> {
+  const lock = lockPath(path)
+  const deadline = Date.now() + waitMs
+  for (;;) {
+    try {
+      const fd = openSync(lock, 'wx')
+      try {
+        writeSync(fd, `${process.pid}\n`)
+      } finally {
+        closeSync(fd)
+      }
+      return () => {
+        try {
+          unlinkSync(lock)
+        } catch {}
+      }
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'EEXIST') throw error
+    }
+    if (lockAbandoned(lock)) {
+      try {
+        unlinkSync(lock)
+      } catch {}
+      continue
+    }
+    if (Date.now() >= deadline) return null
+    await Bun.sleep(2 + Math.random() * 8)
+  }
+}
+
+/** Runs fn holding the plan's lock; refuses when the lock stays taken. */
+async function locked(sel: Selected, ctx: PlanContext, deps: VerbDeps, fn: () => Promise<number> | number): Promise<number> {
+  const release = await acquireLock(sel.path, deps.lockWaitMs ?? LOCK_WAIT_MS)
+  if (release === null) return refuse(ctx, REFUSALS.planLocked(lockPath(sel.path).slice(sel.root.length + 1), sel.p))
+  try {
+    return await fn()
+  } finally {
+    release()
+  }
 }
 
 function append(plan: Loaded, record: BlockRecord): number {
@@ -285,29 +382,41 @@ async function verbNew(args: string[], ctx: PlanContext, deps: VerbDeps): Promis
     if (dep !== undefined) return refuse(ctx, REFUSALS.afterUnknown(ph.name, dep, `zhrn plan new ${slug} ... --phase ${dep} ...`))
   }
 
-  const root = findRoot(ctx.cwd)
-  if (root === null) throw new Error('not inside a git repository')
-  const path = planPath(root, slug)
-  let body = `# ${slug}\n`
-  if (existsSync(path)) {
-    body = readFileSync(path, 'latin1')
-    const existing = parseBlock(body)
-    if (existing.ok || existing.reason !== 'absent') return refuse(ctx, REFUSALS.planExists(slug))
-  }
-  const head = await deps.resolveHead(root)
-  if (head === null) return refuse(ctx, REFUSALS.headUnresolved())
-  let rc = 0
-  for (const set of sets) for (const cmd of set.proofs) rc = Math.max(rc, await deps.runProof(cmd, root, ctx.env))
+  // Every value is checked before anything runs: names, after: graph, then the whole block on a placeholder base.
+  for (const ph of phases) if (!isPhaseName(ph.name)) throw new BlockFormatError('phase', 'must match [a-z0-9][a-z0-9-]*')
+  const cycle = afterCycle(phases)
+  if (cycle !== null) return refuse(ctx, REFUSALS.afterCycle(cycle, retry(cycle)))
   const records: ProofSet[] = phases.map((ph, i) => {
     const set = sets[i] as { classes: ProofClass[]; proofs: string[] }
     return { kind: 'p', phase: ph.name, seq: 1, classes: set.classes, proofs: set.proofs }
   })
-  const block: Block = { version: 1, lane, base: { sha: head, rc }, phases, records }
-  const text = serializeBlock(block) // throws BlockFormatError on a name or command the grammar cannot hold
+  serializeBlock({ version: 1, lane, base: { sha: '0'.repeat(40), rc: 0 }, phases, records }) // throws BlockFormatError
+
+  const root = findRoot(ctx.cwd)
+  if (root === null) throw new Error('not inside a git repository')
+  const path = planPath(root, slug)
+  /** The body new keeps: the block-less plan's bytes, or "# <slug>"; null when the plan already has a block. */
+  const bodyOf = (): string | null => {
+    if (!existsSync(path)) return `# ${slug}\n`
+    const text = readFileSync(path, 'latin1')
+    const existing = parseBlock(text)
+    return existing.ok || existing.reason !== 'absent' ? null : text
+  }
+  if (bodyOf() === null) return refuse(ctx, REFUSALS.planExists(slug))
+  const head = await deps.resolveHead(root)
+  if (head === null) return refuse(ctx, REFUSALS.headUnresolved())
+  let rc = 0
+  for (const set of sets) for (const cmd of set.proofs) rc = Math.max(rc, await deps.runProof(cmd, root, ctx.env))
+  const text = serializeBlock({ version: 1, lane, base: { sha: head, rc }, phases, records })
   mkdirSync(dirname(path), { recursive: true })
-  atomicWrite(path, text + body)
-  ctx.stdout(`base: ${head.slice(0, 7)} rc=${rc}\n`)
-  return EXIT.OK
+  // The proofs ran unlocked; the body is read again under the lock, right before the write.
+  return locked({ root, slug, path, p: '' }, ctx, deps, () => {
+    const body = bodyOf()
+    if (body === null) return refuse(ctx, REFUSALS.planExists(slug))
+    atomicWrite(path, text + body)
+    ctx.stdout(`base: ${head.slice(0, 7)} rc=${rc}\n`)
+    return EXIT.OK
+  })
 }
 
 async function verbGate(plan: Loaded, rest: string[], ctx: PlanContext, deps: VerbDeps): Promise<number> {
@@ -411,35 +520,43 @@ export async function runVerbWith(verb: VerbName, args: string[], ctx: PlanConte
       ctx.stderr('error: zhrn plan migrate is not available in this build\n')
       return EXIT.INTERNAL
     }
-    if (verb === 'migrate') return runMigrate(args, ctx, deps.migrate as (text: string) => string)
-    const loaded = load(args, ctx)
-    if (!loaded.ok) return loaded.code
-    const { plan, rest } = loaded
-    switch (verb) {
-      case 'next':
-        if (rest.length > 0) throw new Usage('zhrn plan next takes no arguments besides --plan')
-        ctx.stdout(nextLine(plan.block, plan.p))
-        return EXIT.OK
-      case 'status':
-        if (rest.length > 0) throw new Usage('zhrn plan status takes no arguments besides --plan')
-        ctx.stdout(statusText(plan.block, plan.slug))
-        return EXIT.OK
-      case 'gate':
-        return await verbGate(plan, rest, ctx, deps)
-      case 'amend':
-        return verbAmend(plan, rest, ctx)
-      case 'close':
-        return await verbClose(plan, rest, ctx, deps)
-      case 'block':
-        return verbBlock(plan, rest, ctx, 'BLOCKED')
-      case 'unblock':
-        return verbBlock(plan, rest, ctx, 'UNBLOCKED')
+    const selected = select(args, ctx)
+    if (!selected.ok) return selected.code
+    const { sel, rest } = selected
+    if (verb === 'migrate') {
+      const migrate = deps.migrate as NonNullable<VerbDeps['migrate']>
+      return await locked(sel, ctx, deps, () => runMigrate(sel, rest, ctx, migrate))
     }
+    const run = async (): Promise<number> => {
+      const loaded = read(sel, ctx)
+      if (!loaded.ok) return loaded.code
+      const { plan } = loaded
+      switch (verb) {
+        case 'next':
+          if (rest.length > 0) throw new Usage('zhrn plan next takes no arguments besides --plan')
+          ctx.stdout(nextLine(plan.block, plan.p))
+          return EXIT.OK
+        case 'status':
+          if (rest.length > 0) throw new Usage('zhrn plan status takes no arguments besides --plan')
+          ctx.stdout(statusText(plan.block, plan.slug))
+          return EXIT.OK
+        case 'gate':
+          return await verbGate(plan, rest, ctx, deps)
+        case 'amend':
+          return verbAmend(plan, rest, ctx)
+        case 'close':
+          return await verbClose(plan, rest, ctx, deps)
+        case 'block':
+          return verbBlock(plan, rest, ctx, 'BLOCKED')
+        case 'unblock':
+          return verbBlock(plan, rest, ctx, 'UNBLOCKED')
+      }
+      return usage(ctx, `unknown plan verb ${verb}`)
+    }
+    // Readers need no lock: every write is one rename, so a read sees a whole file.
+    return (WRITING_VERBS as readonly string[]).includes(verb) ? await locked(sel, ctx, deps, run) : await run()
   } catch (error) {
     if (error instanceof Usage) return usage(ctx, error.message)
-    if (error instanceof MigrateError) {
-      return refuse(ctx, { field: error.field, rule: error.rule, next: 'edit the plan by hand, then zhrn plan migrate' })
-    }
     // A value the block grammar cannot hold (phase name, judge model, proof command).
     if (error instanceof BlockFormatError) return usage(ctx, `${error.field}: ${error.rule}`)
     ctx.stderr(`error: ${error instanceof Error ? error.message : String(error)}\n`)
@@ -447,18 +564,30 @@ export async function runVerbWith(verb: VerbName, args: string[], ctx: PlanConte
   }
 }
 
-/** migrate seam: selects the block-less plan and rewrites it as block + original bytes. */
-function runMigrate(args: string[], ctx: PlanContext, migrate: (text: string) => string): number {
-  const flag = takePlanFlag(args)
-  if (!flag.ok) return usage(ctx, flag.usage)
-  if (flag.rest.length > 0) throw new Usage('zhrn plan migrate takes no arguments besides --plan')
-  const root = findRoot(ctx.cwd)
-  if (root === null) throw new Error('not inside a git repository')
-  const sel = selectPlan(listActive(root), flag.plan)
-  if (!sel.ok) return refuse(ctx, sel.refusal)
-  const path = planPath(root, sel.slug)
-  // migrate.ts works on decoded text (old Log lines use " — "), so this path is UTF-8.
-  atomicWrite(path, Buffer.from(migrate(readFileSync(path, 'utf8')), 'utf8'))
+/**
+ * migrate: the block-less plan becomes block + its original bytes. migrate.ts
+ * reads decoded text (old Log lines use " — "), so the text is decoded only to
+ * build the block; the file is written as the block's bytes followed by the
+ * original bytes, untouched even where they are not UTF-8 (R12).
+ */
+function runMigrate(sel: Selected, rest: string[], ctx: PlanContext, migrate: NonNullable<VerbDeps['migrate']>): number {
+  if (rest.length > 0) throw new Usage('zhrn plan migrate takes no arguments besides --plan')
+  const raw = readFileSync(sel.path)
+  const existing = parseBlock(raw.toString('latin1'))
+  if (existing.ok) return refuse(ctx, REFUSALS.alreadyMigrated(sel.p))
+  if (existing.reason === 'malformed') return refuse(ctx, malformed(sel, existing))
+  const decoded = raw.toString('utf8')
+  let migration: { text: string; issues: string[] }
+  try {
+    migration = migrate(decoded)
+  } catch (error) {
+    if (error instanceof MigrateError) return refuse(ctx, REFUSALS.notMigratable(error.field, error.rule, sel.slug))
+    throw error
+  }
+  if (!migration.text.endsWith(decoded)) throw new Error('migrate changed the original text')
+  const block = migration.text.slice(0, migration.text.length - decoded.length)
+  atomicWrite(sel.path, Buffer.concat([Buffer.from(block, 'utf8'), raw]))
+  for (const issue of migration.issues) ctx.stderr(`migrate: ${issue}\n`)
   return EXIT.OK
 }
 

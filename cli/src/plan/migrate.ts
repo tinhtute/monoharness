@@ -20,7 +20,7 @@
 // a verdict, mode, judge, judge_model or judged_sha gets no v line, and an old
 // `status: completed` gets no close line (its SHA is not in the file).
 
-import { parseBlock, proofSetHash, serializeBlock } from './block'
+import { afterCycle, parseBlock, proofSetHash, serializeBlock } from './block'
 import { JUDGES, LANES, MODES, PROOF_CLASSES, type Block, type Lane, type Phase, type ProofClass, type ProofSet, type VLine } from './types'
 
 /** The old plan cannot be migrated; field and rule read like a Refusal. */
@@ -163,10 +163,10 @@ export function planMigration(text: string): Migration {
   const issues: string[] = []
   const lane = old.lane
   if (lane === null || !(LANES as readonly string[]).includes(lane)) {
-    throw new MigrateError('lane', `the old frontmatter needs lane: ${LANES.join('|')}`)
+    throw new MigrateError('lane', `old frontmatter needs lane: ${LANES.join('|')}`)
   }
   const laneValue = lane as Lane
-  if (old.phases.length === 0) throw new MigrateError('phase', 'the plan declares no - phase_slug: line')
+  if (old.phases.length === 0) throw new MigrateError('phase', 'no - phase_slug: line')
   const names = new Set<string>()
   for (const phase of old.phases) {
     if (!NAME.test(phase.name)) throw new MigrateError('phase', `line ${phase.line}: ${phase.name} must match [a-z0-9][a-z0-9-]*`)
@@ -212,7 +212,7 @@ export function planMigration(text: string): Migration {
       if (proof !== proof.trim() || !PRINTABLE.test(proof)) issues.push(`phase ${phase.name}: proof ${JSON.stringify(proof)} is not printable ASCII without a tab or edge space; left out`)
       else proofs.push(proof)
     }
-    if (proofs.length === 0) throw new MigrateError('p.proofs', `phase ${phase.name} has no backticked proof in its latest Validation entry or its phase check line`)
+    if (proofs.length === 0) throw new MigrateError('p.proofs', `phase ${phase.name} has no backticked proof`)
     const classes = (latest ? classesOf(latest.subs) : null) ?? LANE_CLASSES[laneValue]
     sets.set(phase.name, { kind: 'p', phase: phase.name, seq: 1, classes, proofs })
   }
@@ -269,6 +269,8 @@ export function planMigration(text: string): Migration {
   }
   if (old.status === 'completed') issues.push('status: completed, but the close SHA is not in the file; no close line')
 
+  const cycle = afterCycle(phases)
+  if (cycle !== null) throw new MigrateError('after', `depends_on cycle through ${cycle}`)
   const block: Block = { version: 1, lane: laneValue, base, phases, records: [...sets.values(), ...vLines] }
   return { text: serializeBlock(block) + text, block, issues }
 }

@@ -235,7 +235,7 @@ describe('the body is never read', () => {
 
 describe('refused input', () => {
   test('no new-shape block is absent, not malformed', () => {
-    const absent = ['', '# Plan\n', '---\nstatus: active\nlane: high-risk\n---\n# Plan\n', '---\r\nzhrn-plan: 1\r\n', '\n---\nzhrn-plan: 1\n', '---\nzhrn-plan: 2\nlane: tiny\n---\n']
+    const absent = ['', '# Plan\n', '---\nstatus: active\nlane: high-risk\n---\n# Plan\n', '\n---\nzhrn-plan: 1\n', '---\nzhrn-plan: 2\nlane: tiny\n---\n']
     for (const text of absent) {
       const result = parseBlock(text)
       expect(result.ok).toBe(false)
@@ -330,5 +330,29 @@ describe('refused input', () => {
     expect(proofSetHash({ classes: ['output'], proofs: set.proofs })).not.toBe(hash)
     expect(proofSetHash({ classes: [...set.classes], proofs: ['bun test', 'true'] })).not.toBe(hash)
     expect(proofSetHash({ classes: ['output'], proofs: ['a', 'b'] })).not.toBe(proofSetHash({ classes: ['output'], proofs: ['b', 'a'] }))
+  })
+})
+
+describe('judge CORE: cycles and CRLF', () => {
+  test('an after: cycle is malformed (field after)', () => {
+    const text = '---\nzhrn-plan: 1\nlane: tiny\nphase: a\nafter: a c\nphase: b\nafter: b a\nphase: c\nafter: c b\n---\n'
+    const r = parseBlock(text)
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.reason).toBe('malformed')
+      expect(r.field).toBe('after')
+    }
+  })
+  test('a CRLF opening is malformed, not absent', () => {
+    for (const text of ['---\r\nzhrn-plan: 1\r\nlane: tiny\r\n---\r\n', '---\nzhrn-plan: 1\r\nlane: tiny\n---\n', '---\r\nzhrn-plan: 1\nlane: tiny\n---\n']) {
+      const r = parseBlock(text)
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.reason).toBe('malformed')
+    }
+  })
+  test('an old-shape CRLF frontmatter stays absent', () => {
+    const r = parseBlock('---\r\nstatus: active\r\nlane: tiny\r\n---\r\n# x\r\n')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toBe('absent')
   })
 })
