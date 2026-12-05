@@ -66,7 +66,7 @@ SIZE_LIMIT_MS=3   # p95 at 100 KB - p95 at 17 KB, per verb (R4, Q28)
 # ------------------------------------------------------------------------------
 
 usage() {
-  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -210,7 +210,7 @@ selftest() {
 
   # end to end: --report on a failing extra command exits non-zero (needs Bun)
   if command -v bun >/dev/null; then
-    set +e; out=$(BENCH_SAMPLES=20 BENCH_WARMUP=0 bash "$0" --report -- false 2>&1); rc=$?; set -e
+    set +e; out=$(GITHUB_STEP_SUMMARY='' BENCH_SAMPLES=20 BENCH_WARMUP=0 bash "$0" --report -- false 2>&1); rc=$?; set -e
     want "--report -- false exits 1" 1 "$rc" "$(printf '%s\n' "$out" | grep -E '^\| false|^FAIL')"
   else
     echo "skip --report -- false end to end: bun not on PATH"
@@ -386,7 +386,7 @@ if [ "$MODE" = before ]; then
   ws_blob=$(git hash-object "$WSCRIPT")
   host=$(uname -sm); bunv=$(bun --version); bashv=$(bash -c 'echo "$BASH_VERSION"'); day=$(date -u +%Y-%m-%d)
   echo "# latency-before.tsv: p95 of one call of the work stage's write script (removed at cutover), the before row for the zhrn plan verbs; hello is the Bun floor timed in the same loop."
-  echo "# write script: git blob $ws_blob (find it: git log --all --find-object=$ws_blob; at d0a5287 it lives under skills/stages/work/scripts/)."
+  echo "# write script: git blob $ws_blob (find it: git log --all --find-object=$ws_blob; it lives under skills/stages/work/scripts/ until cutover)."
   echo "# regenerate: git cat-file -p $ws_blob >ws.sh && bash scripts/ci/bench-plan-latency.sh --before ws.sh >cli/tests/fixtures/plan-corpus/latency-before.tsv"
   echo "# method: one sample = one fork/exec of 'bash SCRIPT start <last phase> <plan>' timed by one perl process (Time::HiRes), stdio on /dev/null, a fresh copy of the plan (last phase reopened as planned) written before each sample outside the timed window; slots round-robin with the 17KB/100KB order swapped every round; $WARMUP warm-up rounds dropped; p50/p95 by nearest rank; build: bun build $BUILD_MODE for hello."
   echo "# plans: 17KB = split-monoclaudian last snapshot reopened, 100KB = post-cutover-hardening last snapshot reopened (cli/tests/fixtures/plan-corpus/)."
