@@ -206,6 +206,9 @@ describe('fast path equals git on other layouts', () => {
     const dir = repo('main-wt')
     const wt = join(mkdir('linked'), 'wt')
     git(dir, 'worktree', 'add', '-q', '-b', 'side', wt)
+    // extensions.worktreeConfig stays on the allowlist: it adds config.worktree and moves no file this reader opens.
+    git(dir, 'config', 'extensions.worktreeConfig', 'true')
+    git(wt, 'config', '--worktree', 'core.sparseCheckout', 'false')
     writeFileSync(join(wt, 'a.md'), 'a staged in the linked worktree\n')
     git(wt, 'add', 'a.md')
     // The main worktree's index and HEAD must not leak in.
@@ -370,6 +373,6 @@ describe('fallback to the git CLI is taken and equals git', () => {
     expect(u.trace.map((e) => e.via)).toEqual(['cli', 'cli']) // no ref and no index file yet
 
     const outside = traced(mkdir('not-a-repo'), { ...ENV, GIT_CEILING_DIRECTORIES: ROOT })
-    expect(outside.reader.readIndexFile('a.md')).rejects.toThrow(/git cat-file failed/)
+    await expect(outside.reader.readIndexFile('a.md')).rejects.toThrow(/git cat-file failed/)
   }, TIMEOUT)
 })

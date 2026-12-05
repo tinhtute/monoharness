@@ -104,7 +104,8 @@ function checkConfig(text: string): void {
     if (section === 'core' && key === 'repositoryformatversion') {
       if (value !== '0' && value !== '1') throw new Unsupported('repository format version ' + value)
     } else if (section.startsWith('extensions')) {
-      const ok = section === 'extensions' && ((key === 'objectformat' && value === 'sha1') || (key === 'refstorage' && value === 'files'))
+      // worktreeConfig only adds config.worktree, which moves neither the index, the refs nor the objects.
+      const ok = section === 'extensions' && ((key === 'objectformat' && value === 'sha1') || (key === 'refstorage' && value === 'files') || key === 'worktreeconfig')
       if (!ok) throw new Unsupported('extension ' + key + '=' + value)
     }
   }
