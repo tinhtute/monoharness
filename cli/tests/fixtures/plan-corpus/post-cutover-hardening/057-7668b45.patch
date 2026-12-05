@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index dcc899f411eea587c22f106b228bcedbe404b4db..9579e057d8c7b1b6febda9f8d7099ead898e90f2 100644
+--- a/plan.md
++++ b/plan.md
+@@ -296,6 +296,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T09:40:00Z — mutation-gate — decision — verifier (opus) APPROVE_WITH_REQUESTS at 05053f0: T3 met (15/15 checks; SHAs match tags, node24; a scratch merge-ref run on a weak registry.ts:6 edit FAILs 50%). Request (1) low: base.sha can differ from the merge ref's first parent, scoring master's own lines (false-positive FAIL shown). Coordinator decision: fix now despite the timebox, because the plan's risks name a mutation-gate false positive on unrelated PRs; one-line change to HEAD^1, coordinator delta check instead of a re-judge. The AGENTS.md hunk is intended (the brief's scope). Same pattern at hook-guard ZHARNESS_BASE_REF → follow-up
+ - 2026-12-03T09:42:00Z — mutation-gate — gate — coordinator delta check at 225676f: the only change since the approved 05053f0 is cli-ci.yml (6+/6−), the gate step diffs "$(git rev-parse HEAD^1)" HEAD and the comment states why; pr-guards, test-weakening and test-action-pins rc 0; 15/15 checks SUCCESS, mutation-gate included. Land waits for the owner's merge of PR #357; then close #281. Follow-up: hook-guard ZHARNESS_BASE_REF has the same base.sha pattern
+ - 2026-12-03T09:45:00Z — orchestrate — land — owner merged PR #357 (mutation-gate T3) at head 225676f → merge 8bc63ab; issue #281 closed with links to #355 and #357; COORD rebased. Phase mutation-gate: T1–T4 done
++- 2026-12-03T09:50:00Z — orchestrate — decision — owner: skip enabling pull_request_target and immutable releases for now; clean up, land this plan log, cut release v0.40.0, then reinstall everything (AskUserQuestion "Cả hai"). Cleanup: 12 merged agent worktrees trashed and pruned; 26 local branches deleted (12 merged PR branches, 14 worktree-agent-* branches, each an ancestor of origin/master); kept: coord, attestation (#350 open)
+ 
+ ## Validation
+ 

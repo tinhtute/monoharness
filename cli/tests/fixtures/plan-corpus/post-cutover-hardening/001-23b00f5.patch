@@ -1,0 +1,35 @@
+diff --git a/plan.md b/plan.md
+index 089fd60a43289f3b405ccad07f9bf54a6970c309..b7a410ec6cde0176e1fa54f0a19e4f048de9281e 100644
+--- a/plan.md
++++ b/plan.md
+@@ -216,12 +216,28 @@ lane: high-risk
+ - 2026-12-03T06:39:26Z — hardening/T5 — done — R5: scripts/ci/test-rust-migration.sh downloads cli/v0.38.1 (gh, checksum verified against checksums.txt), installs it into a scratch repo with a committed AGENTS.md and .gitignore, then runs TS update and uninstall: rc 0, `git status --porcelain --untracked-files=all` empty, no .zharness/. New cli-ci job `rust-migration` (bun 1.3.4, GH_TOKEN). Red: against the c6fb712 TS source the script fails with ".zharness/ left after uninstall" (AGENTS.md.orig, manifest, ownership); now `bash scripts/ci/test-rust-migration.sh` → OK (zharness_linux_amd64.tar.gz). CI run pending until a PR exists; actionlint not installed locally, YAML parses.
+ - 2026-12-03T06:39:26Z — hardening/T6 — done — R6 (CHANGELOG half): CHANGELOG v0.39.0 Changed gains the Q15 size rows (linux_amd64 binary 828,112 → 103,788,241, tarballs, darwin_arm64, linux_arm64, removed 1,850,000-byte gate; ADR 0023:41). Check: `grep -n 103,788,241 CHANGELOG.md` line 18; `bash scripts/ci/test-release-guard.sh` 18 passed; release-guard OK (0.39.0). The release body half is T7, waiting for owner approval.
+ - 2026-12-03T06:41:36Z — hardening/T7 — done — R6 (release half): owner approved 2026-12-03; `gh release edit cli/v0.39.0` appended a "Size regression (known)" table with the Q15 rows; the prior body (15 chars) kept above it, saved at the session scratchpad. Check: `gh release view cli/v0.39.0 --json body --jq .body | grep -n 103,788,241` → line 9.
++- 2026-12-03T06:58:15Z — hardening — done — Gate-1 requests fixed: (1) update treats a WORKFLOW.md with any symlinked path component as not current, so the transaction refuses it; (2) uninstall prune skips any path with a symlinked component and is best-effort after the commit; (3) cli-ci hook-guard job sets up bun 1.3.4 + cli deps, so the R7 Bun fixtures run; (4) pre-push and scripts/ci/hook-guard.sh run the Bun guard over the range before the plan early-exit; (5) test-agent-models matches "worktree $ro" exactly; (6) readonly-worktree.sh --remove asks git for a linked worktree rooted at the path before any chmod; (7) checksum lookup is an exact awk field match. Red first: the 2 new bun tests, 3 new R7 PP/HG fixtures, and the fake verify-ro fixture against the 07f030e script all failed before the fix. Check: test-zharness-ts 80 pass; test-guards 223/0; test-agent-models OK (also with TMPDIR under verify-ro.*); test-rust-migration OK; pr-guards 26/0; doc links OK.
+ 
+ ## Validation
+ 
++- 2026-12-03T06:51:56Z — phase `hardening` — verdict: REQUEST_CHANGES — mode: full
++  - `cd cli && bun test` — rc=0; 78 pass, 0 fail
++  - `bash scripts/ci/verify-doc-links.sh` — rc=0; doc links OK
++  - scope: drift — the research doc and .monows/PROJECT.md are outside the phase surfaces (plan authority and project pointer)
++  - proof_classes: output, unit, integration
++  - requirements: R1 met | R2 not met (prune follows a symlinked .zharness/base out of the repo) | R3 met | R4 not met (an identical symlinked WORKFLOW.md is no longer refused) | R5 met (cli-ci rust-migration green) | R6 met | R7 partly met (pre-commit only; CI hook-guard SKIPs the Bun fixtures; pre-push and hook-guard.sh do not call it) | R8 partly met (test-agent-models fails with TMPDIR under verify-ro.*)
++  - success_signal: not met — the phase check fails in the verifier's own TMPDIR setup
++  - rollback_point: c6fb7128e926334b9a7fa92db92ae511707b4ada
++  - requests: (1) major, cli/src/installer/update.ts:117 — byte comparison follows a symlinked WORKFLOW.md and skips the transaction's symlink refusal (2) major, cli/src/installer/uninstall.ts:111 — prune lstat checks only the last component; a symlinked .zharness/base lets it rmdir outside the repo (3) major, .github/workflows/cli-ci.yml hook-guard — no bun, R7 Bun fixtures SKIP (4) major, scripts/install-git-hooks.sh pre-push and scripts/ci/hook-guard.sh do not call the Bun guard (5) minor, scripts/ci/test-agent-models.sh:60 — grep 'verify-ro\.' matches the fixture's own path; match "$ro" exactly (6) minor, scripts/workflow/readonly-worktree.sh:13 — --remove chmods before git confirms a worktree (7) minor — prune throws on EACCES after commit; checksum regex leaves dots unescaped
++  - mode_reason: full (high-risk plan, phase gate)
++  - proof_gaps: judge probes of symlink cases were run by hand, not committed as tests; the --remove probe was blocked by a permission denial; judge: independent is testimony
++  - judge: independent
++  - judge_model: claude-opus-5-5
++  - judged_sha: 07f030e6f8376759c8c0c98fb6ad592af3a106b4
++
+ ## Current State and Next Action
+ - active_phase: hardening
+ - lifecycle_status: in-progress
+-- blockers: none
++- blockers: none (gate-1 requests fixed; awaiting gate 2)
+ - open_items: none (map locked 2026-12-03: 38 questions decided, no fog)
+-- exact_next_action: commit + PR, then independent verifier gate on the head SHA
++- exact_next_action: re-gate phase hardening on the new head with an independent verifier

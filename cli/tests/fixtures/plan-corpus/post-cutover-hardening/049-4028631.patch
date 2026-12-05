@@ -1,0 +1,12 @@
+diff --git a/plan.md b/plan.md
+index 9a8b5a843b9049b30ed179ce28ee58e54c3195d8..0bedae767f541c2faeca6ed910ecbdc019e83a0f 100644
+--- a/plan.md
++++ b/plan.md
+@@ -287,6 +287,7 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T09:25:00Z — held-lines — done — PR owner worker (sonnet) PASS: PR #356, head 9c15302; AGENTS.md (action-pins gate line, evals/plugin sentence, cli/mutation/** always-review), CHANGELOG Unreleased (plugin eval, pre-merge-commit hook without --force), CONTRIBUTING.md:27, orchestrate.md worktree caveat, skills-ci.yml push paths; test-guards TRIP skipped (fixtures wired by #354); risk-facts 34/0, risk-verdict 40/0, doc links, release-guard, action pins rc=0. Verifier (opus) spawned
+ - 2026-12-03T09:30:00Z — mutation-gate — done — PR owner fixed both requests at 67246c4: paths come from --name-only -z with quotePath and noprefix pinned, and comma or glob paths fail closed; only Killed and Timeout count as detected (Ignored, RuntimeError, CompileError, NoCoverage and Survived count as undetected); fixtures 38/14 on c31c0d7 → 52/0; phase check rc=0; held YAML without push.paths. Same verifier re-judges
+ - 2026-12-03T09:33:00Z — held-lines — gate — verifier (opus) APPROVE_WITH_REQUESTS at 9c15302: every held item applied or soundly skipped; every AGENTS.md job and script path exists; risk-facts.sh flags a cli/mutation/** path only with the new Always-review line (red/green); 14/14 checks; pr-guards and test-weakening rc=0. Low follow-ups (timebox): CHANGELOG.md:12 wording about existing hooks; the Unreleased lines cite R20/#286 rather than PR numbers, so the release cut must name #347–#356; CONTRIBUTING.md:27-28 still says --force. Land waits for the owner's merge of PR #356
++- 2026-12-03T09:38:00Z — mutation-gate — gate — verifier (opus) re-judge APPROVE at 67246c4: the new tests are red against the c31c0d7 gate (14 FAIL) and green now (52/0); real runs FAIL on a "Stryker disable" comment (6 Ignored counted as undetected), on a spaced non-ASCII file (0%), and on a comma path (refused before Stryker); check-mutation red; sandbox unchanged; pr-guards and test-weakening rc=0. Follow-ups (low): --no-renames mutates every line of a renamed file (cost choice); MUTATION_GATE_STRYKER is honoured unconditionally; no-merge-base message. Land waits for the owner's merge of PR #355; T3 (cli-ci.yml job) and T4 (#281 rewrite, owner approval) follow
+ 
+ ## Validation
+ 

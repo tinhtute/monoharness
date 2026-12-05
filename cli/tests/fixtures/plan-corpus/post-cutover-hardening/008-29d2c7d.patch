@@ -1,0 +1,13 @@
+diff --git a/plan.md b/plan.md
+index f15742d2cdb10e4d39bae93cf9fae3fd172ae5f0..4205228cd6eccc0f3a2b49bc7d8317c226da5d61 100644
+--- a/plan.md
++++ b/plan.md
+@@ -239,6 +239,8 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T07:48:00Z — test-gaps — spawn — verifier (opus, high, fable advisor) on PR #345 at 6391b88
+ - 2026-12-03T07:53:00Z — test-gaps — decision — verifier APPROVE_WITH_REQUESTS at 6391b88 (R9 partly met: the non-UTF-8 ledger fail-closed test was dropped, ownership.ts:69 mutant survives; recovery test does not kill a skipped rollback; stale PR body; duplicate imports); all four sent back to the same PR owner; a new head needs a new verdict
+ - 2026-12-03T08:00:00Z — test-gaps — done — PR owner (opus) fixed requests 1–4: head 2a4b1f7 (plain push), +356/-2 (the 2 are merged imports), 104 pass, 0 hollow of 67, 13 CI checks green; verifier re-judge requested at 2a4b1f7
++- 2026-12-03T07:58:00Z — test-gaps — decision — verifier (opus) APPROVE at 2a4b1f7 (R9 met; 13 mutants killed; recovery and lock tests 5/5); Land waits for the owner's hand merge of PR #345 (risk-verdict, pr-guards, test-weakening workflows still startup_failure); the gate entry is recorded after the merge, when 2a4b1f7 is in master
++- 2026-12-03T07:59:00Z — orchestrate — spawn — fan-out of 8 PR owners, each in an isolated worktree from origin/master: issue-286 engineer (opus) fix/issue-286-followups; doc-guards worker (sonnet) docs/post-cutover-doc-guards; ci-pins worker (sonnet) ci/post-cutover-pins; attestation engineer (opus) feat/installer-attestation; skill-frontmatter worker (sonnet) chore/skill-frontmatter-metadata; adr-bytecode worker (sonnet) docs/adr-0023-bytecode; adr-mcp-mirror engineer (opus) feat/skill-mcp-mirror; plugin-eval engineer (opus) feat/plugin-eval-routing. Held by the coordinator: AGENTS.md, CHANGELOG.md, .monows/**; README.md → doc-guards, ADR 0023 → adr-bytecode, .github/workflows/** → ci-pins. Out of the briefs (owner approval): plugin-eval T3 paid run, mcp-mirror model-session probe, mutation-gate (waits for test-gaps + ci-pins)
+ 
+ ## Validation
+ 

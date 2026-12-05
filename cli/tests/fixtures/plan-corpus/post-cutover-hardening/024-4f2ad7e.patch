@@ -1,0 +1,13 @@
+diff --git a/plan.md b/plan.md
+index 99dd9e6be6f01a70c606b7bd05eb811757cafcfd..88557c5dcffff35798b6d19b659f0fd5470c58ac 100644
+--- a/plan.md
++++ b/plan.md
+@@ -261,6 +261,8 @@ Pasted into every PR-owner, retry and verifier brief of the orchestrate run (own
+ - 2026-12-03T08:27:00Z — attestation — decision — verifier APPROVE_WITH_REQUESTS at 259796f (R16 met; 2 surviving mutants: --json isDraft, no --repo); 4 requests sent back (stub argv asserts, view-failure scenario, immutability check first); merge gated on the owner enabling immutable releases (all 5 latest releases immutable:false)
+ - 2026-12-03T08:27:00Z — plugin-eval — decision — verifier APPROVE_WITH_REQUESTS at 871fe69 (T1 met, T2 met as written, T3 unrun pending spend approval); 4 requests sent back (with-only arm unscored, narrow after matcher, check-suite grader-set asserts, stale error text). Plan note: R20's acceptance command lacks --scaffold, so it would grade unbuilt fixtures; amend at the gate; claude plugin validate rc does not guard T1 (skills count does)
+ - 2026-12-03T08:38:00Z — issue-286 — spawn — PR owner opened PR #352 (head 8d645eb; T1 option (b) pre-merge-commit hook with ZHARNESS_MERGE_PARENTS, T2 session-digest + retro paths, T3 risk-verdict none/locale + agent-model membership; test-guards 234/0, skill-scripts 264/0, risk-verdict 40/0); verifier (opus) spawned with a trust-boundary probe on ZHARNESS_MERGE_PARENTS honoured on any commit without MERGE_HEAD. Held: CHANGELOG hook line, CONTRIBUTING.md:27 hook list, R2 architect requests 5–8 disposition
++- 2026-12-03T08:40:00Z — doc-guards — decision — verifier re-judge APPROVE at 053dc39 (R12 met; split strings removed, master lines byte-identical, Bun group as a new marker_re+= line; test-weakening rc=0 with no label; swarm.md:4 agrees with work-swarm.md:52). Scope widening to skills/poteto/playbooks/swarm.md and skills/reason/hunt/references/bisect-regression.md was granted by the coordinator (08:08 entry). V9 caveats remain research-sourced (Claude Code 2.1.325–2.1.326), not re-verified. Land waits for the owner's hand merge of PR #348
++- 2026-12-03T08:40:00Z — attestation — decision — verifier re-judge APPROVE at a339eb4 (R16 met; 14/15 mutants killed, the survivor fails closed; isImmutable checked before verify-asset). Land waits for the owner: enable immutable releases and cut a release with the merge of PR #350
+ 
+ ## Validation
+ 
