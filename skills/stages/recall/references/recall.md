@@ -8,7 +8,7 @@ Read-only. Rebuilds working context from live state (Git and the plan at `.monow
 | `deep` | `recall deep [topic] [window]` | 1–8; a 7-day window, subagent fan-out, connected MCP sources |
 
 ## Preconditions
-1. Select the active plan by name: exactly one non-empty file may exist under `.monows/plans/active/*.md`; IF more → name every candidate and stop.
+1. Select the active plan by name from `.monows/plans/active/*.md`; IF several are active and the request names none → list every candidate and ask which one. `zhrn plan status [--plan <slug>]` prints the block's state.
 2. Remain read-only: no writes, commits, gates, or code changes.
 3. Transcripts and connected sources yield leads, not evidence: label each `lead (unverified)` until step 8 confirms it against Git or GitHub, and never write one to the plan, its Log or its Validation.
 

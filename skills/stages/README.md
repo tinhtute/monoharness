@@ -3,8 +3,8 @@ The lifecycle skill chain (`recall, brainstorm, to-plan, work, check, git, hando
 ## 4-Layer Model
 - **harness** — gone as a runtime since v0.15. Markdown plus git is the system of record; the archive trail lives in git history (`git show 3bab3c0:docs/plans/completed/` for the pre-prune plans).
 - **workflows** — the lifecycle contract itself: `Intent → Plan → Trace → Proof → Handoff/Resume`. Tool-independent; describes what must happen, not how.
-- **skills** — the 10 `SKILL.md` files under `skills/stages/`. The 6 spine skills (`brainstorm`, `to-plan`, `work`, `check`, `handoff`, `recall`) route to their own `references/{stage}.md`. Companions resolve within that skill; cross-stage transitions use host metadata and repository data paths use the consumer root. No binary sits between the skill and its references — `zhrn` installs and updates the managed doc set and plays no part in running a stage.
-- **cli** — `zhrn`, the TypeScript/Bun binary reduced to install / update / uninstall for the managed doc set. Lifecycle enforcement lives in repo scripts plus the pre-commit hook.
+- **skills** — the 10 `SKILL.md` files under `skills/stages/`. The 6 spine skills (`brainstorm`, `to-plan`, `work`, `check`, `handoff`, `recall`) route to their own `references/{stage}.md`. Companions resolve within that skill; cross-stage transitions use host metadata and repository data paths use the consumer root. The skill's reference is read once per session; each plan transition then goes through one `zhrn plan` call (`next` first), and `zhrn` also installs and updates the managed doc set.
+- **cli** — `zhrn`, the TypeScript/Bun binary with install / update / uninstall for the managed doc set and `plan`, the plan state machine. Plan guards run as `zhrn plan guard` from the git hooks and CI.
 
 ## Lifecycle
 ### Intent → Intake — `brainstorm`
@@ -40,7 +40,7 @@ name: {skill-name}
 description: {what the skill does and when to use it — skills.sh discovery and triggering read this line}
 ---
 
-{Resolve the invocation mode when the stage has one, then} follow [references/{stage}.md](references/{stage}.md) inside this installed skill. Read `.monows/WORKFLOW.md` first if routing is unclear. Resolve cross-stage transitions through host skill metadata and repository data paths from the consumer root. Report a missing required skill or reference and stop; retained legacy procedures are not a fallback. `zhrn` only manages repository docs and plays no part in running a stage.
+{Resolve the invocation mode when the stage has one, then} follow [references/{stage}.md](references/{stage}.md) inside this installed skill. Read `.monows/WORKFLOW.md` first if routing is unclear. Resolve cross-stage transitions through host skill metadata and repository data paths from the consumer root. Report a missing required skill or reference and stop; retained legacy procedures are not a fallback. Read the reference once per session, then call `zhrn plan next` before each plan transition; `zhrn` manages repository docs and plan state.
 
 Defer to: {one line naming the skills this stage hands off to or resumes from}
 ```
@@ -51,9 +51,9 @@ Defer to: {one line naming the skills this stage hands off to or resumes from}
 | `grill` | no plan sections, zero writes | non-spine; `skills/stages/grill/references/grill.md`; requires `in-your-own-words` and `reframe` (`skills/reason/`); hands off to `brainstorm lock` or `wayfinder` |
 | `wayfinder` | partial Goal and `## Map` of one active plan until `brainstorm lock` | non-spine; `skills/stages/wayfinder/references/wayfinder.md`; one HITL decision per session |
 | `to-plan` | Phases and Verification: approach, risks, tasks with `output:`/`check:`/`stop_if:`, `escalate_when:` on high-risk; every requirement traced to a check | skill reference + hand-edited markdown |
-| `work` | Log (append-only); `plan-step.sh` start and done | skill reference + hand-edited markdown |
-| `check` | Validation (append-only): proofs, `requirements:` coverage, `rollback_point:`; `plan-step.sh` gate | skill reference + nested proof sub-bullets |
-| `handoff` | Current State and Next Action, phase closure; `plan-step.sh` close | skill reference + absorb line + `git mv` on completion |
+| `work` | Log (append-only); `zhrn plan next` per transition | skill reference + hand-edited markdown |
+| `check` | Validation (append-only): proofs, `requirements:` coverage, `rollback_point:`; `zhrn plan gate` | skill reference + nested proof sub-bullets |
+| `handoff` | Current State and Next Action, phase closure; `zhrn plan close` | skill reference + absorb line + `git mv` on completion |
 | `recall` | console recap | `state`: git + plan reads only; full: also transcripts and connected sources, leads never written to the plan |
 | `git` | no plan sections | enrichment optional, never blocking |
 | `retro` | no plan sections, except an experiment-mode `.monows/plans/active/harness-improvement-{slug}.md` | non-spine; logic `skills/stages/retro/references/retro.md`, digest `skills/stages/retro/scripts/session-digest.py`, guard mode `skills/stages/retro/references/encoding-invariants.md`, experiment mode `skills/stages/retro/references/harness-improvement.md`, recurrence and new skill/rule/script `skills/stages/retro/references/codify.md`; never blocking on a missing binary |

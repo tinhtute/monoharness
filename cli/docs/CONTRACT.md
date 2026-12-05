@@ -2,15 +2,16 @@
 
 ## What the binary is
 
-`zhrn` is an installer/updater binary. v0.15 deleted the lifecycle
-command surface and the derived-database layer from source. v0.24 rewrote
+`zhrn` is an installer/updater binary with one lifecycle surface, `zhrn plan`.
+v0.15 deleted the earlier lifecycle command surface and the derived-database
+layer from source; `zhrn plan` keeps its state in the plan's frontmatter block only. v0.24 rewrote
 the implementation from Go to Rust; ADR 0023 then moved the implementation
-to TypeScript/Bun without changing that surface. The binary registers exactly
+to TypeScript/Bun without changing that surface. The installer registers exactly
 three verbs — `install`, `update`, and `uninstall` — as listed below and in
-`cli/src/routes.ts`.
+`cli/src/routes.ts`; `plan` is the fourth command, described below.
 
-The command list in this contract therefore mirrors exactly what
-`cli/src/routes.ts` registers, and vice versa.
+The installer commands in this contract mirror exactly what
+`cli/src/routes.ts` registers, and vice versa; `plan` is dispatched separately.
 
 ## How it is built
 
@@ -27,12 +28,13 @@ version from the `cli/v...` tag to `cli/scripts/release.ts`, which defines
 are built with `bun build --compile`, without bytecode, and with consumer
 `.env` and `bunfig.toml` autoloading disabled.
 
-## Command surface (unchanged since v0.15)
+## Command surface
 
 | Verb | Behavior |
 |---|---|
 | `install` | Projects the managed doc set (WORKFLOW, AGENTS block, PROJECT identity scaffold, ignore entries), records upstream hashes under `.zhrn/base/`, and prints a deterministic read-only brownfield report. Idempotent; exits 0. |
 | `update` | Overwrites `WORKFLOW.md`; conservatively retires allowlisted legacy procedures using recorded hashes, ownership and saved originals (ADR 0015); writes `.monows/PROJECT.md` only when absent; replaces the marked `AGENTS.md` block unless its sha256 differs from the one recorded in `.zhrn/base/manifest.json`, in which case it prints the diff, writes nothing, and exits non-zero (`--force` replaces it). `--check [--all]` reports drift read-only and exits 1 on drift. `install`, `update` and `uninstall` migrate a pre-rename (v0.40.x) layout in the same transaction: the old state directory moves to `.zhrn/`, the old AGENTS.md markers, `.gitignore` lines and manifest key are rewritten, and the old registry folds into `$XDG_CONFIG_HOME/zhrn/repos` on the first registry write; when both state directories exist they refuse and write nothing. Other consumer files are untouched; retained retired files stop being active targets (ADRs 0011/0015). |
+| `plan` | `zhrn plan new\|next\|gate\|amend\|close\|block\|unblock\|status\|migrate`, `guard` and `merge`: the plan state machine over the frontmatter block, dispatched from `cli/src/cli.ts` before the installer loads. `--plan <slug>` is required only when more than one plan is active. Exit 0 ok, 1 refusal (stderr `refused: <field>: <rule>; next: <command>`), 2 usage, 3 internal or git error. |
 | `uninstall` | Removes managed files only. A file locally modified beyond both its base and upstream is left in place with a warning; consumer-owned bytes are never deleted (R12). |
 
 Shared flags: `--root <dir>` overrides the target repository (default: git toplevel of the working directory). The root command also registers `-v, --version`, which prints `zhrn version <v>` and exits 0.
@@ -53,17 +55,16 @@ reads staged bytes and trusts no marker an agent writes:
 3. **Independent judge (full)** — a newly added Validation entry whose first
    line declares `mode: full` and which also carries a same-session judge is
    rejected, on every lane.
-4. **At most one active plan** — more than one non-empty file under
-   `.monows/plans/active/` is rejected; zero is a valid idle state.
+4. **Several active plans are allowed** — zero is a valid idle state, and a
+   `zhrn plan` verb needs `--plan <slug>` only when more than one plan is active.
 
 Handoff absorb is playbook protocol, not a hook: close cannot `git mv`
 without an `absorb:` line. Missing absorb is not a commit rejection.
 
-These guards are implemented once in `scripts/install-git-hooks.sh` between
-the `# ZGUARD-CORE-BEGIN` / `# ZGUARD-CORE-END` markers; the local hook and
-the CI job both extract that block verbatim, so neither can drift from the
-other. `.github/workflows/cli-ci.yml` re-runs them against pushed commits,
-covering anyone who bypasses local hooks.
+The plan guards are implemented once in `zhrn plan guard`; the hooks are thin
+wrappers around it and the CI job calls it with `--range <base>..<head>`, so
+neither can drift from the other. `.github/workflows/cli-ci.yml` re-runs it
+against pushed commits, covering anyone who bypasses local hooks.
 
 Tool allow/deny is the **host** agent runtime (Claude/Pi/Codex), not this
 binary. Default shape the host should own: READ files allowed; RUN TESTS

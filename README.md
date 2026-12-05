@@ -2,7 +2,8 @@
 
 Turn a git repository into a legible, agent-ready workspace.
 
-`zhrn` installs a small repository protocol and a safe updater. The
+`zhrn` installs a small repository protocol and a safe updater, and
+`zhrn plan` moves a plan through its phases one call per transition. The
 repository remains the system of record: product documents, decisions, plans,
 code, tests, CI, and runtime evidence define the work. It is not a task
 database, story tracker, agent orchestrator, or application runtime. This
@@ -109,8 +110,8 @@ validation.
 
 ## Versions
 
-Current release: v0.42.0. Since v0.15 the binary has three verbs and no
-lifecycle CLI or SQLite; pin `v0.14.x` for the old binary. The CLI contract is
+Current release: v0.42.0. Since v0.15 the binary has no SQLite and no
+task database; `zhrn plan` keeps plan state in the plan's own frontmatter block. Pin `v0.14.x` for the old binary. The CLI contract is
 [`cli/docs/CONTRACT.md`](cli/docs/CONTRACT.md).
 
 ## Development
