@@ -224,8 +224,12 @@ export function serializeRecord(record: BlockRecord): string {
  */
 export function parseBlock(text: string): ParseResult {
   if (!text.startsWith(OPENING)) {
-    // A block written with CRLF is a block, not an old-shape plan: never read it as absent.
-    if (/^---\r?\nzhrn-plan: 1\r?\n/.test(text.slice(0, 20))) {
+    // A marker behind a BOM, blank lines or CRLF is a block, not an old-shape plan:
+    // never read it as absent, or migrate and new would add a second block.
+    const lead = /^(\xEF\xBB\xBF|\u{FEFF})?((?:\r?\n)*)/u.exec(text) as RegExpExecArray
+    if (/^---\r?\nzhrn-plan: 1\r?\n/.test(text.slice(lead[0].length, lead[0].length + 20))) {
+      if (lead[1] !== undefined) return { ok: false, reason: 'malformed', line: 1, field: 'line', rule: 'must not start with a byte-order mark' }
+      if (lead[2] !== '') return { ok: false, reason: 'malformed', line: 1, field: 'line', rule: 'the block must open the file on line 1' }
       return { ok: false, reason: 'malformed', line: text.startsWith('---\r') ? 1 : 2, field: 'line', rule: 'must use LF line endings' }
     }
     const line = text.startsWith(`${DELIMITER}\n`) ? 2 : 1

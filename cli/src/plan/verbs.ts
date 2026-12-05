@@ -14,7 +14,7 @@
 // runVerb through the deps seam (VerbDeps.migrate).
 
 import { accessSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import {
   appendRecord,
   afterCycle,
@@ -229,8 +229,13 @@ function select(args: string[], ctx: PlanContext): Select {
   return { ok: true, sel: { root, slug: sel.slug, path: planPath(root, sel.slug), p }, rest: flag.rest }
 }
 
-function malformed(sel: Selected, parsed: { field: string; line: number; rule: string }): Refusal {
-  return REFUSALS.blockMalformed(parsed.field, parsed.line, parsed.rule, sel.path.slice(sel.root.length + 1))
+/** A path as the shell running the printed next sees it: relative to the verb's cwd (N1). */
+function fromCwd(ctx: PlanContext, path: string): string {
+  return relative(ctx.cwd, path) || '.'
+}
+
+function malformed(sel: Selected, ctx: PlanContext, parsed: { field: string; line: number; rule: string }): Refusal {
+  return REFUSALS.blockMalformed(parsed.field, parsed.line, parsed.rule, fromCwd(ctx, sel.path))
 }
 
 type Read = { ok: true; plan: Loaded } | { ok: false; code: number }
@@ -239,7 +244,7 @@ function read(sel: Selected, ctx: PlanContext): Read {
   const text = readFileSync(sel.path, 'latin1')
   const parsed = parseBlock(text)
   if (!parsed.ok) {
-    const r = parsed.reason === 'absent' ? REFUSALS.blockAbsent(sel.p) : malformed(sel, parsed)
+    const r = parsed.reason === 'absent' ? REFUSALS.blockAbsent(sel.p) : malformed(sel, ctx, parsed)
     return { ok: false, code: refuse(ctx, r) }
   }
   return { ok: true, plan: { ...sel, text, block: parsed.block, end: parsed.end } }
@@ -254,28 +259,31 @@ function read(sel: Selected, ctx: PlanContext): Read {
 // so a lock left by a killed process is taken over.
 
 export const LOCK_WAIT_MS = 2000
-const LOCK_STALE_MS = 10_000
+/**
+ * A lock not rewritten for this long is abandoned whatever its pid says: a writer
+ * holds it only to read, append one line and rename (well under a second), and
+ * a pid can be reused by an unrelated live process, so a live pid alone never
+ * keeps a lock forever (N3).
+ */
+export const LOCK_STALE_MS = 30_000
+/** A takeover guard left by a killed waiter expires after this long. */
+const GUARD_STALE_MS = 10_000
 
 export function lockPath(path: string): string {
   return join(dirname(path), `.${basename(path)}.lock`)
 }
 
-/** The lock's writer is gone: its pid is dead, or it never wrote one and the file is old. */
+/** The lock's writer is gone: the file is older than LOCK_STALE_MS, or its pid is dead. */
 function lockAbandoned(lock: string): boolean {
   let text: string
   try {
     text = readFileSync(lock, 'latin1')
+    if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) return true
   } catch {
     return false // released meanwhile: just try again
   }
   const pid = Number(text.trim())
-  if (!Number.isInteger(pid) || pid <= 0) {
-    try {
-      return Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS
-    } catch {
-      return false
-    }
-  }
+  if (!Number.isInteger(pid) || pid <= 0) return false // still being written, or junk: wait for it to go stale
   try {
     process.kill(pid, 0)
     return false
@@ -287,8 +295,9 @@ function lockAbandoned(lock: string): boolean {
 /**
  * Removes an abandoned lock under a second O_EXCL file, re-checking inside it,
  * so two waiters that both saw the dead pid cannot remove each other's fresh lock.
+ * False when another waiter holds the guard: the caller waits before trying again.
  */
-function takeOver(lock: string): void {
+function takeOver(lock: string): boolean {
   const guard = `${lock}.takeover`
   let fd: number
   try {
@@ -297,9 +306,12 @@ function takeOver(lock: string): void {
     if ((error as { code?: string }).code !== 'EEXIST') throw error
     // Another waiter is taking over; a guard left by a killed one expires.
     try {
-      if (Date.now() - statSync(guard).mtimeMs > LOCK_STALE_MS) unlinkSync(guard)
+      if (Date.now() - statSync(guard).mtimeMs > GUARD_STALE_MS) {
+        unlinkSync(guard)
+        return true
+      }
     } catch {}
-    return
+    return false
   }
   try {
     closeSync(fd)
@@ -310,6 +322,7 @@ function takeOver(lock: string): void {
       unlinkSync(guard)
     } catch {}
   }
+  return true
 }
 
 /** Takes the plan's lock, waiting up to waitMs; resolves its release, or null when another writer kept it. */
@@ -332,10 +345,9 @@ async function acquireLock(path: string, waitMs: number): Promise<(() => void) |
     } catch (error) {
       if ((error as { code?: string }).code !== 'EEXIST') throw error
     }
-    if (lockAbandoned(lock)) {
-      takeOver(lock)
-      continue
-    }
+    // After a takeover try again at once, unless another waiter's guard stopped it:
+    // then wait like any waiter, so the deadline holds (N4).
+    if (lockAbandoned(lock) && takeOver(lock)) continue
     if (Date.now() >= deadline) return null
     await Bun.sleep(2 + Math.random() * 8)
   }
@@ -343,19 +355,42 @@ async function acquireLock(path: string, waitMs: number): Promise<(() => void) |
 
 const UNWRITABLE = ['EACCES', 'EPERM', 'EROFS']
 
-/** A permission error on the plan or its directory as a refusal (PS2, R6); null for any other error. */
-function unwritable(sel: Selected, error: unknown): Refusal | null {
+/** The closest directory on path's way up that exists: the one mkdir needs to write in. */
+function nearestDir(path: string): string {
+  let dir = path
+  while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir)
+  return dir
+}
+
+/**
+ * A permission error on the plan or its directory as a refusal (PS2, R6); null
+ * for any other error. The target is the plan when the plan is read-only, else
+ * the nearest existing directory on its path, so chmod names a file that exists (N2).
+ */
+function unwritable(sel: Selected, ctx: PlanContext, error: unknown): Refusal | null {
   const { code, path } = error as { code?: string; path?: string }
   if (code === undefined || !UNWRITABLE.includes(code)) return null
-  const target = path === sel.path ? sel.path : dirname(sel.path)
-  return REFUSALS.planUnwritable(code, target.slice(sel.root.length + 1))
+  const target = path === sel.path ? sel.path : nearestDir(dirname(sel.path))
+  return REFUSALS.planUnwritable(code, fromCwd(ctx, target))
+}
+
+/** Throws the permission error a write would meet: the plan, or the directory it would be created in. */
+function checkWritable(path: string): void {
+  if (existsSync(path)) accessSync(path, constants.W_OK)
+  const dir = nearestDir(dirname(path))
+  try {
+    accessSync(dir, constants.W_OK)
+  } catch (error) {
+    ;(error as { path?: string }).path = dir
+    throw error
+  }
 }
 
 /** Runs fn holding the plan's lock; refuses when the lock stays taken or the plan cannot be written. */
 async function locked(sel: Selected, ctx: PlanContext, deps: VerbDeps, fn: () => Promise<number> | number): Promise<number> {
   try {
     const release = await acquireLock(sel.path, deps.lockWaitMs ?? LOCK_WAIT_MS)
-    if (release === null) return refuse(ctx, REFUSALS.planLocked(lockPath(sel.path).slice(sel.root.length + 1), sel.p))
+    if (release === null) return refuse(ctx, REFUSALS.planLocked(fromCwd(ctx, lockPath(sel.path)), LOCK_STALE_MS / 1000))
     try {
       // A read-only plan would still be replaced by the rename; honour its mode.
       if (existsSync(sel.path)) accessSync(sel.path, constants.W_OK)
@@ -364,7 +399,7 @@ async function locked(sel: Selected, ctx: PlanContext, deps: VerbDeps, fn: () =>
       release()
     }
   } catch (error) {
-    const r = unwritable(sel, error)
+    const r = unwritable(sel, ctx, error)
     if (r === null) throw error
     return refuse(ctx, r)
   }
@@ -447,6 +482,18 @@ async function verbNew(args: string[], ctx: PlanContext, deps: VerbDeps): Promis
     return existing.ok || existing.reason !== 'absent' ? null : text
   }
   if (bodyOf() === null) return refuse(ctx, REFUSALS.planExists(slug))
+  // Write access is checked before HEAD is resolved or a proof runs (N5).
+  const target = { root, slug, path, p: '' }
+  const denied = (error: unknown): number => {
+    const r = unwritable(target, ctx, error)
+    if (r === null) throw error
+    return refuse(ctx, r)
+  }
+  try {
+    checkWritable(path)
+  } catch (error) {
+    return denied(error)
+  }
   const head = await deps.resolveHead(root)
   if (head === null) return refuse(ctx, REFUSALS.headUnresolved())
   let rc = 0
@@ -455,12 +502,10 @@ async function verbNew(args: string[], ctx: PlanContext, deps: VerbDeps): Promis
   try {
     mkdirSync(dirname(path), { recursive: true })
   } catch (error) {
-    const r = unwritable({ root, slug, path, p: '' }, error)
-    if (r === null) throw error
-    return refuse(ctx, r)
+    return denied(error)
   }
   // The proofs ran unlocked; the body is read again under the lock, right before the write.
-  return locked({ root, slug, path, p: '' }, ctx, deps, () => {
+  return locked(target, ctx, deps, () => {
     const body = bodyOf()
     if (body === null) return refuse(ctx, REFUSALS.planExists(slug))
     atomicWrite(path, text + body)
@@ -625,7 +670,7 @@ function runMigrate(sel: Selected, rest: string[], ctx: PlanContext, migrate: No
   const raw = readFileSync(sel.path)
   const existing = parseBlock(raw.toString('latin1'))
   if (existing.ok) return refuse(ctx, REFUSALS.alreadyMigrated(sel.p))
-  if (existing.reason === 'malformed') return refuse(ctx, malformed(sel, existing))
+  if (existing.reason === 'malformed') return refuse(ctx, malformed(sel, ctx, existing))
   const decoded = raw.toString('utf8')
   let migration: { text: string; issues: string[] }
   try {

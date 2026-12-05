@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseBlock } from '../../../src/plan/block'
@@ -9,7 +9,7 @@ import { EXIT, WRITING_VERBS, type PlanContext, type VerbName, type WritingVerb 
 
 const HEAD = 'c0ffee'.padEnd(40, '0')
 const ACTIVE = '.monows/plans/active'
-const REFUSAL = /^refused: [^:\n]+: [^;\n]+; next: (zhrn|git|chmod) [^\n]+\n$/
+const REFUSAL = /^refused: [^:\n]+: [^;\n]+; next: (zhrn|git|chmod|rm) [^\n]+\n$/
 
 function fakeDeps(rcs: Record<string, number> = {}): VerbDeps & { ran: string[] } {
   const ran: string[] = []
@@ -36,10 +36,10 @@ interface Run {
   err: string
 }
 
-async function run(root: string, verb: VerbName, args: string[], deps: VerbDeps = fakeDeps()): Promise<Run> {
+async function run(root: string, verb: VerbName, args: string[], deps: VerbDeps = fakeDeps(), cwd = root): Promise<Run> {
   let out = ''
   let err = ''
-  const ctx: PlanContext = { cwd: root, env: {}, stdout: (t) => (out += t), stderr: (t) => (err += t) }
+  const ctx: PlanContext = { cwd, env: {}, stdout: (t) => (out += t), stderr: (t) => (err += t) }
   const code = await runVerbWith(verb, args, ctx, deps)
   return { code, out, err }
 }
@@ -696,4 +696,134 @@ describe('blockMalformed next runs on a tracked and an untracked plan', () => {
       else expect(existsSync(plan(root))).toBe(false)
     })
   }
+})
+
+/** The command after "; next: " of a refusal, run by sh in cwd. */
+function runNext(err: string, cwd: string, env: Record<string, string | undefined> = process.env): number {
+  const next = err.slice(err.indexOf('; next: ') + 8).trim()
+  return Bun.spawnSync(['sh', '-c', next], { cwd, env, stdout: 'pipe', stderr: 'pipe' }).exitCode
+}
+
+describe('a printed next runs from a subdirectory (N1)', () => {
+  test('chmod next names the plan relative to the cwd', async () => {
+    const root = await fresh()
+    const sub = join(root, 'cli', 'src')
+    mkdirSync(sub, { recursive: true })
+    const before = bytes(root)
+    chmodSync(plan(root), 0o444)
+    try {
+      const r = await run(root, 'block', ['ship'], fakeDeps(), sub)
+      expect(r.code).toBe(EXIT.REFUSED)
+      expect(r.err).toMatch(REFUSAL)
+      expect(r.err).toEndWith(`; next: chmod u+w ../../${ACTIVE}/alpha.md\n`)
+      expect(bytes(root)).toBe(before)
+      expect(runNext(r.err, sub)).toBe(0)
+      expect((await run(root, 'block', ['ship'], fakeDeps(), sub)).code).toBe(EXIT.OK)
+    } finally {
+      chmodSync(plan(root), 0o644)
+    }
+  })
+  test('the lock next names the lock relative to the cwd', async () => {
+    const root = await fresh()
+    const sub = join(root, 'docs')
+    mkdirSync(sub)
+    writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), `${process.pid}\n`)
+    const r = await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 }, sub)
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toEndWith(`; next: rm ../${ACTIVE}/.alpha.md.lock\n`)
+    expect(runNext(r.err, sub)).toBe(0)
+    expect((await run(root, 'block', ['ship'], fakeDeps(), sub)).code).toBe(EXIT.OK)
+  })
+  for (const tracked of [true, false]) {
+    test(`git stash next restores a malformed ${tracked ? 'tracked' : 'untracked'} plan from a subdirectory`, async () => {
+      const root = mkdtempSync(join(tmpdir(), 'zhrn-verbs-git-'))
+      const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+      const git = (...a: string[]) => Bun.spawnSync(['git', ...a], { cwd: root, env, stdout: 'pipe', stderr: 'pipe' })
+      git('init', '-q')
+      git('commit', '-q', '--allow-empty', '-m', 'init')
+      mkdirSync(join(root, ACTIVE), { recursive: true })
+      const sub = join(root, 'cli')
+      mkdirSync(sub)
+      writeFileSync(join(sub, 'keep'), '')
+      const good = '---\nzhrn-plan: 1\nlane: tiny\nphase: a\n---\n'
+      if (tracked) {
+        writeFileSync(plan(root), good)
+        git('add', '.')
+        git('commit', '-q', '-m', 'plan')
+      }
+      writeFileSync(plan(root), '---\nzhrn-plan: 1\nlane: huge\n---\n')
+      const r = await run(root, 'status', [], fakeDeps(), sub)
+      expect(r.code).toBe(EXIT.REFUSED)
+      expect(r.err).toContain(`; next: git stash push -u -- ../${ACTIVE}/alpha.md\n`)
+      expect(runNext(r.err, sub, env)).toBe(0)
+      if (tracked) expect(bytes(root)).toBe(good)
+      else expect(existsSync(plan(root))).toBe(false)
+    })
+  }
+})
+
+describe('new checks write access before anything runs (N2, N5)', () => {
+  test('an unwritable plans directory is refused before a proof runs', async () => {
+    const root = repo()
+    const dir = join(root, ACTIVE)
+    const deps = fakeDeps()
+    chmodSync(dir, 0o555)
+    try {
+      const r = await run(root, 'new', NEW_ARGS('tiny'), deps)
+      expect(r.code).toBe(EXIT.REFUSED)
+      expect(r.err).toEndWith(`; next: chmod u+w ${ACTIVE}\n`)
+      expect(deps.ran).toEqual([])
+    } finally {
+      chmodSync(dir, 0o755)
+    }
+  })
+  test('a missing plans directory under a read-only parent names that parent, and the next works', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'zhrn-verbs-'))
+    mkdirSync(join(root, '.git'))
+    mkdirSync(join(root, '.monows'))
+    chmodSync(join(root, '.monows'), 0o555)
+    const deps = fakeDeps()
+    try {
+      const r = await run(root, 'new', NEW_ARGS('tiny'), deps)
+      expect(r.code).toBe(EXIT.REFUSED)
+      expect(r.err).toMatch(REFUSAL)
+      expect(r.err).toEndWith('; next: chmod u+w .monows\n')
+      expect(deps.ran).toEqual([])
+      expect(runNext(r.err, root)).toBe(0)
+      expect((await run(root, 'new', NEW_ARGS('tiny'))).code).toBe(EXIT.OK)
+    } finally {
+      chmodSync(join(root, '.monows'), 0o755)
+    }
+  })
+})
+
+describe('lock expiry (N3, N4)', () => {
+  test('a lock older than the stale age is taken over even when its pid is alive', async () => {
+    const root = await fresh()
+    const lock = join(root, ACTIVE, '.alpha.md.lock')
+    writeFileSync(lock, `${process.pid}\n`) // pid reuse: a live, unrelated process
+    const old = new Date(Date.now() - 60_000)
+    utimesSync(lock, old, old)
+    expect((await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 })).code).toBe(EXIT.OK)
+    expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
+  })
+  test('a fresh lock held by a live pid refuses naming the lock file to clear', async () => {
+    const root = await fresh()
+    writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), `${process.pid}\n`)
+    const r = await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 })
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toMatch(REFUSAL)
+    expect(r.err).toEndWith(`; next: rm ${ACTIVE}/.alpha.md.lock\n`)
+  })
+  test('a dead-pid lock behind a fresh takeover guard refuses at the wait deadline, not later', async () => {
+    const root = await fresh()
+    const lock = join(root, ACTIVE, '.alpha.md.lock')
+    writeFileSync(lock, '2147483646\n')
+    writeFileSync(`${lock}.takeover`, '')
+    const start = Date.now()
+    const r = await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 200 })
+    expect(Date.now() - start).toBeLessThan(1500)
+    expect(r.code).toBe(EXIT.REFUSED)
+    expect(r.err).toStartWith('refused: lock: ')
+  })
 })

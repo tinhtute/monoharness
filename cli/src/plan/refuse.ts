@@ -73,6 +73,7 @@ export const REFUSALS = {
     next: `zhrn plan migrate${p}`,
   }),
   // Stashing works whether the plan is tracked or not: back to HEAD, or out of the tree.
+  // path: relative to the cwd, as git reads a pathspec.
   blockMalformed: (field: string, line: number, rule: string, path: string): Refusal =>
     fit({
       field,
@@ -174,18 +175,21 @@ export const REFUSALS = {
       rule: `after: lines form a cycle through ${phase}`,
       next: retry,
     }),
-  // target: the plan when the file is read-only, else its directory (lock or temp file not creatable).
+  // target, relative to the cwd: the plan when the file is read-only, else the nearest
+  // existing directory on its path (lock, temp file or plans directory not creatable).
   planUnwritable: (code: string, target: string): Refusal =>
     fit({
       field: 'plan',
       rule: `${code}: cannot write ${target}`,
       next: `chmod u+w ${target}`,
     }),
-  planLocked: (lock: string, p: string): Refusal =>
+  // lock: relative to the cwd. A live writer releases it within seconds; it expires
+  // on its own after LOCK_STALE_MS, so removing it by hand is for a wedged writer.
+  planLocked: (lock: string, staleSeconds: number): Refusal =>
     fit({
       field: 'lock',
-      rule: `another zhrn plan verb holds ${lock}`,
-      next: `zhrn plan next${p}`,
+      rule: `another zhrn plan verb holds it (stale ${staleSeconds}s after its last write)`,
+      next: `rm ${lock}`,
     }),
 } as const
 
