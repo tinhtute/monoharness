@@ -383,7 +383,7 @@ for (const { slug, o } of [...snapshots]) {
 
 const failures: string[] = []
 const combos = new Map<string, number>()
-let two = 0, twoCorpus = 0, conflicts = 0, same = 0, sameCorpus = 0, seqChecked = 0, seqRefused = 0, idx = 0
+let two = 0, twoCorpus = 0, conflicts = 0, conflictsCorpus = 0, same = 0, sameCorpus = 0, seqChecked = 0, seqRefused = 0, idx = 0
 const conflictLines: string[] = []
 for (const { slug, o, derived } of snapshots) {
   idx++
@@ -436,6 +436,7 @@ for (const { slug, o, derived } of snapshots) {
       const where = slug + ' ' + X + ':' + a.name + ' | ' + Y + ':' + b.name
       if (ab.code === 1 || ba.code === 1) {
         conflicts++
+        if (!derived) conflictsCorpus++
         conflictLines.push(where + ': ' + (ab.err || ba.err).trim())
         continue
       }
@@ -475,10 +476,10 @@ for (const [k, v] of [...combos].sort()) console.log('  ' + v + '\t' + k)
 for (const c of conflictLines) console.log('M-e block conflict: ' + c)
 console.log('M-e sequential replays matching the merge: ' + seqChecked + '; replays the first verb made the second refuse (informational): ' + seqRefused)
 console.log('M-e same-phase concurrent gates: ' + same + ', ' + sameCorpus + ' on migrated blocks (M-c refusal expected; not in the rate)')
-console.log('M-e two-writer trials: ' + two + ' (' + twoCorpus + ' on migrated blocks, ' + (two - twoCorpus) + ' on derived ones); block conflicts: ' + conflicts + '; rate ' + conflicts + '/' + two + (two ? ' (' + ((100 * conflicts) / two).toFixed(2) + '%)' : '') + '; gate: >= 50 trials on migrated blocks and conflicts <= 1 in 50')
+console.log('M-e two-writer trials: ' + two + ' (' + twoCorpus + ' on migrated blocks, ' + (two - twoCorpus) + ' on derived ones); block conflicts: ' + conflicts + '; rate ' + conflicts + '/' + two + (two ? ' (' + ((100 * conflicts) / two).toFixed(2) + '%)' : '') + '; on migrated blocks ' + conflictsCorpus + '/' + twoCorpus + (twoCorpus ? ' (' + ((100 * conflictsCorpus) / twoCorpus).toFixed(2) + '%)' : '') + '; gate: >= 50 trials on migrated blocks and their conflicts <= 1 in 50')
 if (same === 0) failures.push('no same-phase gate trial ran; the M-c refusal is not exercised')
 if (twoCorpus < 50) failures.push(twoCorpus + ' two-writer trials on migrated blocks, fewer than 50; the rate is not measured')
-else if (conflicts * 50 > two) failures.push('kill condition crossed: ' + conflicts + ' block conflicts in ' + two + ' two-writer trials')
+else if (conflictsCorpus * 50 > twoCorpus) failures.push('kill condition crossed: ' + conflictsCorpus + ' block conflicts in ' + twoCorpus + ' two-writer trials on migrated blocks')
 for (const f of failures) console.log('FAIL: ' + f)
 if (failures.length > 0) process.exit(1)
 console.log('PASS M-e block-conflict rate within 1 in 50')
