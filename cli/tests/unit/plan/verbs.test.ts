@@ -9,7 +9,7 @@ import { EXIT, WRITING_VERBS, type PlanContext, type VerbName, type WritingVerb 
 
 const HEAD = 'c0ffee'.padEnd(40, '0')
 const ACTIVE = '.monows/plans/active'
-const REFUSAL = /^refused: [^:\n]+: [^;\n]+; next: (zhrn|git|chmod|rm) [^\n]+\n$/
+const REFUSAL = /^refused: [^:\n]+: [^;\n]+; next: (zhrn|git|chmod) [^\n]+\n$/
 
 function fakeDeps(rcs: Record<string, number> = {}): VerbDeps & { ran: string[] } {
   const ran: string[] = []
@@ -723,16 +723,15 @@ describe('a printed next runs from a subdirectory (N1)', () => {
       chmodSync(plan(root), 0o644)
     }
   })
-  test('the lock next names the lock relative to the cwd', async () => {
+  test('the lock rule names the lock relative to the cwd', async () => {
     const root = await fresh()
     const sub = join(root, 'docs')
     mkdirSync(sub)
     writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), `${process.pid}\n`)
     const r = await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 }, sub)
     expect(r.code).toBe(EXIT.REFUSED)
-    expect(r.err).toEndWith(`; next: rm ../${ACTIVE}/.alpha.md.lock\n`)
-    expect(runNext(r.err, sub)).toBe(0)
-    expect((await run(root, 'block', ['ship'], fakeDeps(), sub)).code).toBe(EXIT.OK)
+    expect(r.err).toMatch(REFUSAL)
+    expect(r.err).toContain(` ../${ACTIVE}/.alpha.md.lock; next: `)
   })
   for (const tracked of [true, false]) {
     test(`git stash next restores a malformed ${tracked ? 'tracked' : 'untracked'} plan from a subdirectory`, async () => {
@@ -807,13 +806,26 @@ describe('lock expiry (N3, N4)', () => {
     expect((await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 })).code).toBe(EXIT.OK)
     expect(readdirSync(join(root, ACTIVE))).toEqual(['alpha.md'])
   })
-  test('a fresh lock held by a live pid refuses naming the lock file to clear', async () => {
+  test('a fresh lock held by a live pid refuses: the next re-runs the command, never removes the lock', async () => {
     const root = await fresh()
-    writeFileSync(join(root, ACTIVE, '.alpha.md.lock'), `${process.pid}\n`)
-    const r = await run(root, 'block', ['ship'], { ...fakeDeps(), lockWaitMs: 50 })
+    const lock = join(root, ACTIVE, '.alpha.md.lock')
+    writeFileSync(lock, `${process.pid}\n`)
+    const deps = { ...fakeDeps(), lockWaitMs: 50 }
+    const r = await run(root, 'block', ['ship'], deps)
     expect(r.code).toBe(EXIT.REFUSED)
     expect(r.err).toMatch(REFUSAL)
-    expect(r.err).toEndWith(`; next: rm ${ACTIVE}/.alpha.md.lock\n`)
+    expect(r.err).toContain('expires 30s after its mtime')
+    expect(r.err).toEndWith('; next: zhrn plan block ship\n')
+    // Arguments are quoted for the shell; --plan is kept as given.
+    const a = await run(root, 'amend', ['build', '--classes', 'unit', '--proof', "it's ok", '--plan', 'alpha'], deps)
+    expect(a.err).toMatch(REFUSAL)
+    expect(a.err).toEndWith(`; next: zhrn plan amend build --classes unit --proof 'it'\\''s ok' --plan alpha\n`)
+    // A command too long for the 40-token line keeps the verb and asks for the same arguments.
+    const long = await run(root, 'amend', ['build', '--classes', 'unit', '--proof', `echo ${'x'.repeat(150)}`], deps)
+    expect(long.err).toMatch(REFUSAL)
+    expect(long.err).toEndWith('; next: zhrn plan amend <same arguments>\n')
+    expect(Math.ceil(Buffer.byteLength(long.err) / 4)).toBeLessThanOrEqual(40)
+    expect(readFileSync(lock, 'latin1')).toBe(`${process.pid}\n`)
   })
   test('a dead-pid lock behind a fresh takeover guard refuses at the wait deadline, not later', async () => {
     const root = await fresh()

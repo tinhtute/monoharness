@@ -32,6 +32,11 @@ function fit(r: Refusal): Refusal {
   return { ...r, rule: `${rule.trimEnd()}...` }
 }
 
+/** One shell word: bare when it is plainly safe, else single-quoted. */
+function shellQuote(s: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`
+}
+
 /** The first n items joined by sep, then "+k more" for the rest. */
 function some(items: string[], n: number, sep: string): string {
   const shown = items.slice(0, n)
@@ -183,14 +188,15 @@ export const REFUSALS = {
       rule: `${code}: cannot write ${target}`,
       next: `chmod u+w ${target}`,
     }),
-  // lock: relative to the cwd. A live writer releases it within seconds; it expires
-  // on its own after LOCK_STALE_MS, so removing it by hand is for a wedged writer.
-  planLocked: (lock: string, staleSeconds: number): Refusal =>
-    fit({
-      field: 'lock',
-      rule: `another zhrn plan verb holds it (stale ${staleSeconds}s after its last write)`,
-      next: `rm ${lock}`,
-    }),
+  // lock: relative to the cwd. A live writer releases it within a second and a lock
+  // older than staleSeconds is taken over, so the next is the same command again;
+  // never a removal, which would let two writers rename over each other.
+  planLocked: (lock: string, staleSeconds: number, verb: string, args: string[]): Refusal => {
+    const head = `held by another writer, expires ${staleSeconds}s after its mtime:`
+    const same = `zhrn plan ${verb}${args.map((a) => ` ${shellQuote(a)}`).join('')}`
+    const fits = Buffer.byteLength(formatRefusal({ field: 'lock', rule: head, next: same })) <= MAX_LINE_BYTES
+    return fit({ field: 'lock', rule: `${head} ${lock}`, next: fits ? same : `zhrn plan ${verb} <same arguments>` })
+  },
 } as const
 
 export type RefusalName = keyof typeof REFUSALS

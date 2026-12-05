@@ -389,10 +389,11 @@ function checkWritable(path: string): void {
 }
 
 /** Runs fn holding the plan's lock; refuses when the lock stays taken or the plan cannot be written. */
-async function locked(sel: Selected, ctx: PlanContext, deps: VerbDeps, fn: () => Promise<number> | number): Promise<number> {
+/** argv: the verb and its arguments as invoked, for the planLocked retry next. */
+async function locked(sel: Selected, ctx: PlanContext, deps: VerbDeps, argv: [string, string[]], fn: () => Promise<number> | number): Promise<number> {
   try {
     const release = await acquireLock(sel.path, deps.lockWaitMs ?? LOCK_WAIT_MS)
-    if (release === null) return refuse(ctx, REFUSALS.planLocked(fromCwd(ctx, lockPath(sel.path)), LOCK_STALE_MS / 1000))
+    if (release === null) return refuse(ctx, REFUSALS.planLocked(fromCwd(ctx, lockPath(sel.path)), LOCK_STALE_MS / 1000, ...argv))
     try {
       // A read-only plan would still be replaced by the rename; honour its mode.
       if (existsSync(sel.path)) accessSync(sel.path, constants.W_OK)
@@ -507,7 +508,7 @@ async function verbNew(args: string[], ctx: PlanContext, deps: VerbDeps): Promis
     return denied(error)
   }
   // The proofs ran unlocked; the body is read again under the lock, right before the write.
-  return locked(target, ctx, deps, () => {
+  return locked(target, ctx, deps, ['new', args], () => {
     const body = bodyOf()
     if (body === null) return refuse(ctx, REFUSALS.planExists(slug))
     atomicWrite(path, text + body)
@@ -622,7 +623,7 @@ export async function runVerbWith(verb: VerbName, args: string[], ctx: PlanConte
     const { sel, rest } = selected
     if (verb === 'migrate') {
       const migrate = deps.migrate as NonNullable<VerbDeps['migrate']>
-      return await locked(sel, ctx, deps, () => runMigrate(sel, rest, ctx, migrate))
+      return await locked(sel, ctx, deps, [verb, args], () => runMigrate(sel, rest, ctx, migrate))
     }
     const run = async (): Promise<number> => {
       const loaded = read(sel, ctx)
@@ -651,7 +652,7 @@ export async function runVerbWith(verb: VerbName, args: string[], ctx: PlanConte
       return usage(ctx, `unknown plan verb ${verb}`)
     }
     // Readers need no lock: every write is one rename, so a read sees a whole file.
-    return (WRITING_VERBS as readonly string[]).includes(verb) ? await locked(sel, ctx, deps, run) : await run()
+    return (WRITING_VERBS as readonly string[]).includes(verb) ? await locked(sel, ctx, deps, [verb, args], run) : await run()
   } catch (error) {
     if (error instanceof Usage) return usage(ctx, error.message)
     // A value the block grammar cannot hold (phase name, judge model, proof command).
