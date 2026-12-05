@@ -51,8 +51,9 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 zhrn() { bun "$WORK/zhrn.js" "$@"; }
 guard() { zhrn plan guard "$@"; }
 # Never a skip: a build without the guard fails this script.
+git init -q "$WORK/probe"
 RC=0
-OUT=$(guard --staged 2>&1) || RC=$?
+OUT=$(cd "$WORK/probe" && guard --staged 2>&1) || RC=$?
 if [ "$RC" -ne 0 ]; then
   echo "FAIL: the zhrn built from cli/ has no working plan guard (exit $RC): $OUT" >&2
   exit 1
