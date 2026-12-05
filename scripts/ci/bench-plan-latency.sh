@@ -387,7 +387,7 @@ if [ "$MODE" = before ]; then
   host=$(uname -sm); bunv=$(bun --version); bashv=$(bash -c 'echo "$BASH_VERSION"'); day=$(date -u +%Y-%m-%d)
   echo "# latency-before.tsv: p95 of one call of the work stage's write script (removed at cutover), the before row for the zhrn plan verbs; hello is the Bun floor timed in the same loop."
   echo "# write script: git blob $ws_blob (find it: git log --all --find-object=$ws_blob; it lives under skills/stages/work/scripts/ until cutover)."
-  echo "# regenerate: git cat-file -p $ws_blob >ws.sh && bash scripts/ci/bench-plan-latency.sh --before ws.sh >cli/tests/fixtures/plan-corpus/latency-before.tsv"
+  echo "# regenerate: git cat-file -p $ws_blob >ws.sh && bash scripts/ci/bench-plan-latency.sh --before ws.sh >lb.tmp && mv lb.tmp cli/tests/fixtures/plan-corpus/latency-before.tsv"
   echo "# method: one sample = one fork/exec of 'bash SCRIPT start <last phase> <plan>' timed by one perl process (Time::HiRes), stdio on /dev/null, a fresh copy of the plan (last phase reopened as planned) written before each sample outside the timed window; slots round-robin with the 17KB/100KB order swapped every round; $WARMUP warm-up rounds dropped; p50/p95 by nearest rank; build: bun build $BUILD_MODE for hello."
   echo "# plans: 17KB = split-monoclaudian last snapshot reopened, 100KB = post-cutover-hardening last snapshot reopened (cli/tests/fixtures/plan-corpus/)."
   if [ -n "${BENCH_NOTE:-}" ]; then echo "# note: $BENCH_NOTE"; fi
