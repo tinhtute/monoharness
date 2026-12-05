@@ -251,7 +251,7 @@ export function assertNoForeignHooks(root: string, wiring: GitWiring): HookHashe
     throw new ConsumerWiringError(
       `refused: git hooks: ${foreign.join(', ')} exist${one ? 's' : ''} and ${one ? 'was' : 'were'} not written by ${TOOL_NAME}; ` +
       `${TOOL_NAME} never overwrites or chains a foreign hook, and nothing after \`exec zhrn plan guard\` runs; ` +
-      `next: ${move}, rerun ${TOOL_NAME} install, then copy ${one ? 'its' : 'their'} checks by hand into the new hook${one ? '' : 's'} above the zhrn plan guard call`,
+      `next: ${move}, then rerun ${TOOL_NAME} install (the moved hook${one ? '' : 's'} no longer run${one ? 's' : ''})`,
     )
   }
   const edited = states.find((hook) => hook.state === 'edited')

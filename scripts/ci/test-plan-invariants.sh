@@ -97,8 +97,9 @@ run_proof() {
       echo "missing $missing (unit not landed)" > "$cache/$key.why"
     else
       echo "== running: $1" >&2
-      (cd "$ROOT" && bash -c "$1") > "$cache/$key.out" 2>&1 < /dev/null
+      (cd "$ROOT" && bash -c "$1") > "$cache/$key.raw" 2>&1 < /dev/null
       echo "$?" > "$cache/$key.rc"
+      sed 's/^[[:space:]]*//' "$cache/$key.raw" > "$cache/$key.out"
       echo "rc=$(cat "$cache/$key.rc"): $(grep -v '^[[:space:]]*$' "$cache/$key.out" | tail -n 1)" > "$cache/$key.why"
     fi
   fi
@@ -150,7 +151,7 @@ while IFS="$TAB" read -r id group _statement proof after; do
     why=$(cat "$cache/$key.why")
   else
     for want in "${expects[@]+"${expects[@]}"}"; do
-      sed 's/^[[:space:]]*//' "$cache/$key.out" | grep -qxF -- "$want" || { why="output lacks the line '$want'"; break; }
+      grep -qxF -- "$want" "$cache/$key.out" || { why="output lacks the line '$want'"; break; }
     done
   fi
   if [ -z "$why" ]; then

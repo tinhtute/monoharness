@@ -159,7 +159,7 @@ describe('consumer wiring: install and uninstall', () => {
     chmodSync(join(hooksDir(f), 'commit-msg'), 0o755)
     const result = zhrn(f, 'install')
     expect(result.status).toBe(1)
-    expect(result.stderr).toBe('error: refused: git hooks: .git/hooks/commit-msg exists and was not written by zhrn; zhrn never overwrites or chains a foreign hook, and nothing after `exec zhrn plan guard` runs; next: mv .git/hooks/commit-msg .git/hooks/commit-msg.pre-zhrn, rerun zhrn install, then copy its checks by hand into the new hook above the zhrn plan guard call\n')
+    expect(result.stderr).toBe('error: refused: git hooks: .git/hooks/commit-msg exists and was not written by zhrn; zhrn never overwrites or chains a foreign hook, and nothing after `exec zhrn plan guard` runs; next: mv .git/hooks/commit-msg .git/hooks/commit-msg.pre-zhrn, then rerun zhrn install (the moved hook no longer runs)\n')
     expect(readFileSync(join(hooksDir(f), 'commit-msg'), 'utf8')).toBe(foreign)
     for (const name of PLAN_HOOKS.filter((name) => name !== 'commit-msg')) expect(existsSync(join(hooksDir(f), name)), name).toBe(false)
     for (const path of ['AGENTS.md', '.gitattributes', '.zhrn']) expect(existsSync(join(f.root, path)), path).toBe(false)
