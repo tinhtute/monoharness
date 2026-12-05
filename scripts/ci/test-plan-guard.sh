@@ -348,6 +348,7 @@ judge_findings() {
   commit new
   block normal "$(vline build 1 APPROVED gate same-session)" | stage
   expect "finding 2: no origin, same-session gate on a normal plan refused (high-risk)" 1 "^refused: demo v build 1: R3" guard
+  expect "add-on: the no-origin R3 refusal names the cause and the fix" 1 "^refused: demo v build 1: R3: no default branch resolves.*; next: git push -u origin HEAD, or set ZHRN_DEFAULT_BRANCH=" guard
   block normal "$(vline build 1 APPROVED full independent)" | stage
   expect "finding 2: no origin, mode full gate refused (no judge range)" 1 "^refused: demo v build 1: R8: no default branch resolves" guard
   block normal "$(vline build 1 APPROVED gate same-session)" | stage

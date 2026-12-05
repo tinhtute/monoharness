@@ -91,6 +91,8 @@ export interface RuleEnv {
   /** completed/<slug>.md while active/<slug>.md still exists: a copy, not a move. */
   activeCopy: boolean
   say(text: string): void
+  /** True when no default branch resolved, so a lane below high-risk was judged high-risk (fail closed). */
+  noDefaultBranch?: boolean
 }
 
 // ── Shared rules ────────────────────────────────────────────────────────────
@@ -206,9 +208,15 @@ function recordLabel(record: BlockRecord): string {
 }
 
 /** R3, H3, R8 on one new gate line; the first problem only, as the hook did. */
-function judgeRefusal(line: VLine, lane: Lane, env: RuleEnv): Refusal | null {
+/** The R3 refusal when the lane is high-risk only because no default branch resolves: name that cause and its fix. */
+const noDefaultR3 = { rule: 'R3: no default branch resolves, so the lane is judged high-risk', next: 'git push -u origin HEAD, or set ZHRN_DEFAULT_BRANCH=<branch>' }
+
+function judgeRefusal(line: VLine, lane: Lane, env: RuleEnv, declared: Lane = lane): Refusal | null {
   const field = recordLabel(line)
   const next = gateCommand(line.phase, 'high-risk')
+  if (lane === 'high-risk' && line.judge === 'same-session' && declared !== 'high-risk' && env.noDefaultBranch === true) {
+    return { field, ...noDefaultR3 }
+  }
   if (lane === 'high-risk' && line.judge === 'same-session') {
     return { field, rule: 'R3: the lane is high-risk (declared, or raised for an always-review path) and the judge is same-session', next }
   }
@@ -218,7 +226,7 @@ function judgeRefusal(line: VLine, lane: Lane, env: RuleEnv): Refusal | null {
   if (lane !== 'high-risk' && line.mode !== 'full') return null
   if (line.judge !== 'independent') return { field, rule: 'R8: a high-risk or mode-full line needs judge independent', next }
   const range = env.judgeRange()
-  if (typeof range === 'string') return { field, rule: 'R8: ' + range + ' (failed closed)', next: 'git fetch origin' }
+  if (typeof range === 'string') return { field, rule: 'R8: ' + range + ' (failed closed)', next: range.startsWith('no default branch') ? noDefaultR3.next : 'git fetch origin' }
   if (range.allow.length === 0) {
     return { field, rule: 'R8: models.json at ' + (range.lower ?? range.upper).slice(0, 12) + ' lists no judges (failed closed)', next: 'git fetch origin' }
   }
@@ -326,7 +334,7 @@ export function checkBlock(old: Block | null, next: Block, env: RuleEnv): Refusa
       continue
     }
     const lane = env.effectiveLane(next.lane)
-    const judged = judgeRefusal(record, lane, env)
+    const judged = judgeRefusal(record, lane, env, next.lane)
     if (judged !== null) {
       refusals.push(judged)
       continue
@@ -464,6 +472,10 @@ export function checkOldShape(oldText: string, newText: string, env: RuleEnv): R
     const lane = declared === null ? null : env.effectiveLane(declared)
     const sameSession = /judge:[ \t]*same-session/.test(plain)
     const full = /mode:[ \t]*full|\smode[ \t]+full/.test(firstLine(plain))
+    if (lane === 'high-risk' && sameSession && declared !== 'high-risk' && env.noDefaultBranch === true) {
+      refusals.push({ field, ...noDefaultR3 })
+      continue
+    }
     if (lane === 'high-risk' && sameSession) {
       refusals.push({ field, rule: 'R3: the lane is high-risk and the entry declares a same-session judge', next: migrate })
       continue
@@ -673,6 +685,8 @@ function printRefusals(ctx: PlanContext, refusals: Refusal[]): void {
 interface Gate {
   /** Null: no range resolves, which judges at high-risk (R6, fail closed). */
   lanePaths(): string[] | null
+  /** No default branch resolved (staged only): the lane is raised for that, not for a path. */
+  noDefault: boolean
   globs: string[]
   prepare(): Promise<void>
   judgeRange(): JudgeRange | string
@@ -697,7 +711,7 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
         if (lower === null && resolves(deps, base + '^{tree}') === null) return none
         return { lower, upper, allow: judgesOf(models), inRange: (sha) => judgedShaInRange(deps, sha, lower, upper, false) }
       })
-      return { lanePaths: () => changed.paths, globs, prepare: async () => {}, judgeRange }
+      return { lanePaths: () => changed.paths, noDefault: false, globs, prepare: async () => {}, judgeRange }
     }
     // As in the hook (merge-base || return 1): no default branch or no fork point means
     // no range, so the lane is high-risk and the judge range is unresolved.
@@ -706,7 +720,7 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
       // R6: staged paths plus every path since the fork; A...HEAD diffs from merge-base(A, HEAD).
       const since = from === null ? null : deps.git(['diff', '--name-only', from + '...HEAD'])
       if (since !== null && since.code === 0) return [...changed.paths, ...since.stdout.split('\n').filter((p) => p !== '')]
-      ctx.stderr('warning: R6: no changed-path range since the default branch; judging at high-risk (fail closed)\n')
+      ctx.stderr(from === null ? 'warning: R6: no default branch resolves (push to origin, or set ZHRN_DEFAULT_BRANCH); judging at high-risk (fail closed)\n' : 'warning: R6: no changed-path range since the default branch; judging at high-risk (fail closed)\n')
       return null
     })
     let range: JudgeRange | string = from === null ? noFork : none
@@ -728,7 +742,7 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
       const allow = judgesOf(await readBlob(deps, lower, 'models.json'))
       range = { lower, upper, allow, inRange: (sha) => judgedShaInRange(deps, sha, lower, upper, true) }
     })
-    return { lanePaths, globs, prepare, judgeRange: () => range }
+    return { lanePaths, noDefault: from === null, globs, prepare, judgeRange: () => range }
   }
   let gate: Gate | null = null
 
@@ -820,6 +834,7 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
       path: plan.path,
       // Not built means no judged line was seen; both fail closed should a rule ask anyway.
       effectiveLane: laneOf,
+      noDefaultBranch: built !== null && built.noDefault,
       judgeRange: () => (built === null ? none : built.judgeRange()),
       runProof: deps.runProof,
       known,

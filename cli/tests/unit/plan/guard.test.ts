@@ -672,7 +672,10 @@ describe('runGuard', () => {
     r.plan(planText(...HEAD, ...OKP, 'v: build 1 APPROVED gate same-session m ' + r.git('rev-parse', 'HEAD') + ' ' + HOK))
     const out = await r.guard('--staged')
     expect(out.code).toBe(1)
-    expect(out.err).toContain('refused: demo v build 1: R3: the lane is high-risk')
+    // The refusal names the cause (no default branch) and its fix, within the 40-token line cap.
+    const r3 = out.err.split('\n').find(l => l.startsWith('refused: '))
+    expect(r3).toBe('refused: demo v build 1: R3: no default branch resolves, so the lane is judged high-risk; next: git push -u origin HEAD, or set ZHRN_DEFAULT_BRANCH=<branch>')
+    expect(Buffer.byteLength(r3 ?? '')).toBeLessThanOrEqual(160)
     r.plan(planText(...HEAD, ...OKP, 'v: build 1 APPROVED full independent opus ' + r.git('rev-parse', 'HEAD') + ' ' + HOK))
     expect((await r.guard('--staged')).err).toContain('no default branch resolves')
     r.plan(planText(...HEAD, ...OKP, 'v: build 1 APPROVED gate same-session m ' + r.git('rev-parse', 'HEAD') + ' ' + HOK))
