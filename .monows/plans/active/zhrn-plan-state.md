@@ -1,4 +1,19 @@
 ---
+zhrn-plan: 1
+lane: high-risk
+base: 7c05f75d402beef17a3338c47322a82e31d63c10 rc=127
+phase: measure
+phase: build
+after: build measure
+phase: ship
+after: ship build
+p: measure 1 output,unit,integration	bash scripts/ci/bench-plan.sh --check	bash scripts/ci/bench-plan-latency.sh --selftest	bash -c 'd=$(mktemp -d) && bash cli/tests/fixtures/plan-corpus/reconstruct.sh "$d"'	bash scripts/ci/bench-plan-latency.sh --report
+p: build 1 output,unit,integration	cd cli && bun test tests/unit/plan	bash scripts/ci/test-zhrn-ts.sh	bash scripts/ci/test-plan-guard.sh	bash scripts/ci/test-plan-guard.sh --trailer	bash scripts/ci/test-plan-guard.sh --range	bash scripts/ci/test-plan-merge.sh	bash scripts/ci/test-plan-consumer.sh	bash scripts/ci/test-install-zhrn.sh
+p: ship 1 output,unit,integration	cd cli && bun test && cd .. && ! git grep -n -e 'plan-step.sh' -e 'No lifecycle CLI' -- ':!.monows/plans' && bash scripts/ci/test-guards.sh && bash scripts/ci/test-plan-guard.sh --range && bash scripts/ci/validate-skills.sh && bash scripts/ci/bench-plan.sh --check && bash scripts/ci/bench-plan.sh --check effort && bash scripts/ci/bench-plan.sh --check tokens && bash scripts/ci/test-plan-invariants.sh
+v: measure 1 APPROVE_WITH_REQUESTS full independent claude-fable-5-2 d0a5287b830db2c5ca2e02521ed45c696343d3a4 6b2c4952367e
+v: build 1 APPROVE_WITH_REQUESTS full independent claude-fable-5-2 924bd18bf6d16b4d69db82cebaa72fa237adb0ae ceaa56d82d23
+---
+---
 status: active
 lane: high-risk
 ---
