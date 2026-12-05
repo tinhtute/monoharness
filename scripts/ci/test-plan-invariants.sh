@@ -12,15 +12,21 @@
 # Each distinct proof command runs once, from the repository root, and its result
 # is shared by every row that cites it. A row passes when its command exits 0 and
 # the output holds every " # expect: <line>" the row appends. A proof that could
-# pass whether its rule is tested fails as "unselective": a bun test without -t,
-# or a scripts/ci/*.sh run without an expect. A row whose proof is "-" and whose
+# pass whether its rule is tested fails as "unselective": each "&&" segment must be
+# "cd cli", a bun test naming its test with -t, a scripts/ci/*.sh run with an
+# expect, or a grep -q; anything else (true, echo, ...) is a hollow segment. A
+# bun test proof whose output lacks a non-zero "N pass" per bun test ran no test.
+# A row whose proof is "-" and whose
 # enforced_after starts "proof gap:" is GAP: listed and counted, never PASS.
 # A proof that names a scripts/ci/*.sh or cli/tests/unit/*/*.test.ts file that
 # does not exist fails with "missing".
 # Proofs build zhrn from cli/ themselves; nothing here reads zhrn from PATH.
+# cli/node_modules must be installed: without TypeScript the R7 bun fixtures in
+# test-guards.sh skip, so the runner refuses before any row instead.
 #
 # Exit codes: 0 every row passed (or --list printed a complete table);
-# 1 a row failed or a group count is wrong; 2 usage error or unreadable table.
+# 1 a row failed or a group count is wrong; 2 usage error, unreadable table or
+# cli/node_modules not installed.
 
 set -uo pipefail
 LC_ALL=C
@@ -70,6 +76,10 @@ if [ "$mode" = list ]; then
   exit 0
 fi
 
+if [ ! -f "$ROOT/cli/node_modules/typescript/package.json" ]; then
+  echo "refused: cli/node_modules: not installed, so bun tests cannot run and the R7 bun fixtures in test-guards.sh skip; next: cd cli && bun install --frozen-lockfile" >&2
+  exit 2
+fi
 check_counts || counts_failed=1
 cache=$(mktemp -d "${TMPDIR:-/tmp}/plan-invariants.XXXXXX") || exit 2
 trap 'rm -rf "$cache"' EXIT
@@ -110,10 +120,32 @@ EXPECT=' # expect: '
 
 # unselective <command> <expect count>: why the proof could pass without its rule, or nothing.
 unselective() {
-  case "$1" in
-    *"bun test"*) case "$1" in *" -t "*) ;; *) echo "bun test without a -t filter naming the test" ;; esac ;;
-    *scripts/ci/*.sh*) [ "$2" -gt 0 ] || echo "a scripts/ci run without an expect line naming the case" ;;
-  esac
+  local rest=$1 seg
+  while :; do
+    seg=${rest%%" && "*}
+    case "$seg" in
+      "cd cli") ;;
+      "bun test "*" -t '"*"'") ;;
+      "bun test"*) echo "bun test without a -t filter naming the test: '$seg'"; return ;;
+      "bash scripts/ci/"*.sh|"bash scripts/ci/"*".sh --range")
+        [ "$2" -gt 0 ] || { echo "a scripts/ci run without an expect line naming the case"; return; } ;;
+      "grep -q '"*"' "*) ;;
+      *) echo "hollow segment '$seg': not a named bun test, an expected scripts/ci line or a grep -q"; return ;;
+    esac
+    [ "$seg" != "$rest" ] || return 0
+    rest=${rest#*" && "}
+  done
+}
+
+# ran_tests <command> <output>: nothing when every bun test in the command passed at least one test.
+ran_tests() {
+  local want have
+  want=$(printf '%s\n' "$1" | grep -o 'bun test ' | grep -c .)
+  [ "$want" -gt 0 ] || return 0
+  have=$(grep -cE '^[1-9][0-9]* pass$' "$2")
+  if grep -qxF '0 pass' "$2" || [ "$have" -lt "$want" ]; then
+    echo "ran no test: $have of $want bun test run(s) report a non-zero pass count"
+  fi
 }
 
 pass=0; fail=0; gap=0; failed_ids=""; gap_ids=""
@@ -150,7 +182,9 @@ while IFS="$TAB" read -r id group _statement proof after; do
   if [ "$(cat "$cache/$key.rc")" != 0 ]; then
     why=$(cat "$cache/$key.why")
   else
+    why=$(ran_tests "$command" "$cache/$key.out")
     for want in "${expects[@]+"${expects[@]}"}"; do
+      [ -z "$why" ] || break
       grep -qxF -- "$want" "$cache/$key.out" || { why="output lacks the line '$want'"; break; }
     done
   fi
