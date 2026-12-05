@@ -44,22 +44,37 @@ set -euo pipefail
 export LC_ALL=C
 
 # ---- zhrn plan verbs timed by --gate (and by --report once 'plan' exists) ----
-# One entry per verb: "label|mode|args". mode is ro (reads the plan) or rw
-# (writes it: the plan is restored before every sample). {plan} in args is the
-# plan path; the working directory is a scratch git repository holding the plan
-# at .monows/plans/active/bench.md. Phase block-verbs sets the exact arguments
-# once the block format exists. migrate is excluded (outside the budget, Q15).
+# One entry per verb: "label|source|args", args split on spaces. Each call runs
+# in a scratch git repository (one per plan size) holding the plan at
+# .monows/plans/active/bench.md; every verb shares that file, so the source is
+# copied over it before every sample, outside the timed window. Sources, built
+# once per size by block_setup before timing:
+#   old      the corpus plan as is (no block)
+#   block    the setup snapshot, committed as HEAD: the corpus body under a
+#            high-risk block whose one phase (bench) is approved (mode full,
+#            judge independent) on the proof set BENCH_PROOF
+#   blocked  block plus "plan block bench"
+#   merge    %A of the merge (block plus one gate line); the work file is
+#            {merge}/A.md, not bench.md
+# guard reads the index, which holds block plus one gate line, so it re-runs
+# BENCH_PROOF. {merge} is the size's merge directory. Every call is meant to
+# exit 0. migrate is excluded (outside the budget, Q15).
+BENCH_PHASE=bench
+BENCH_JUDGE=opus
+# The cheapest proof the guard runs: it refuses true, :, exit 0, echo and printf
+# as proofs that cannot fail (R7), so true would time a refusal.
+BENCH_PROOF='test -d .git'
 PLAN_VERBS=(
-  "new|rw|plan new {plan}"
-  "next|ro|plan next {plan}"
-  "gate|rw|plan gate {plan}"
-  "amend|rw|plan amend {plan}"
-  "close|rw|plan close {plan}"
-  "block|rw|plan block {plan}"
-  "unblock|rw|plan unblock {plan}"
-  "status|ro|plan status {plan}"
-  "guard|ro|plan guard {plan}"
-  "merge|rw|plan merge {plan}"
+  "new|old|plan new bench --lane tiny --phase $BENCH_PHASE --classes output --proof true"
+  "next|block|plan next"
+  "gate|block|plan gate $BENCH_PHASE --verdict APPROVED --mode full --judge independent --judge-model $BENCH_JUDGE"
+  "amend|block|plan amend $BENCH_PHASE --classes output,unit,integration --proof true"
+  "close|block|plan close"
+  "block|block|plan block $BENCH_PHASE"
+  "unblock|blocked|plan unblock $BENCH_PHASE"
+  "status|block|plan status"
+  "guard|block|plan guard --staged"
+  "merge|merge|plan merge {merge}/O.md {merge}/A.md {merge}/B.md .monows/plans/active/bench.md"
 )
 REL_LIMIT_MS=15   # p95 - hello p95, per verb, per plan size (R4, Q28)
 SIZE_LIMIT_MS=3   # p95 at 100 KB - p95 at 17 KB, per verb (R4, Q28)
@@ -251,6 +266,8 @@ ROOT=$PWD
 # steer the fixture's git commands into the calling repository.
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
+# A branch name here would make guard --staged fail closed in the scratch repos.
+unset ZHRN_DEFAULT_BRANCH
 command -v bun >/dev/null || { echo "bun not found on PATH" >&2; exit 2; }
 command -v perl >/dev/null || { echo "perl not found on PATH" >&2; exit 2; }
 
@@ -309,18 +326,58 @@ done
 bytes() { wc -c <"$1" | tr -d ' '; }
 phase_of() { last_phase "$T/src-$1.md"; }
 
+# block_setup SIZE: the sources the plan verbs restore (see PLAN_VERBS), built
+# with the verbs themselves; any failing step exits 2 with its output.
+SG=(git -c core.hooksPath=/dev/null -c user.name=bench -c user.email=bench@localhost -c commit.gpgsign=false)
+block_setup() {
+  local size=$1 repo=$T/repo-$1 plan=.monows/plans/active/bench.md m=$T/merge-$1
+  local gate=(--verdict APPROVED --mode full --judge independent --judge-model "$BENCH_JUDGE")
+  step() { "$@" >"$T/setup.log" 2>&1 || { echo "setup at $size failed: $*" >&2; cat "$T/setup.log" >&2; exit 2; }; }
+  (
+    cd "$repo"
+    cp "$T/src-$size.md" "$plan"
+    printf '{"judges":["%s"]}\n' "$BENCH_JUDGE" >models.json
+    step "${SG[@]}" add -A
+    step "${SG[@]}" commit -qm "bench: corpus plan"
+    step "$ZHRN" plan new bench --lane high-risk --phase "$BENCH_PHASE" --classes output,unit,integration --proof "$BENCH_PROOF"
+    step "$ZHRN" plan gate "$BENCH_PHASE" "${gate[@]}"
+    step "${SG[@]}" add -A
+    step "${SG[@]}" commit -qm "bench: setup snapshot"
+    cp "$plan" "$T/src-block-$size.md"
+    step "$ZHRN" plan block "$BENCH_PHASE"
+    cp "$plan" "$T/src-blocked-$size.md"
+    cp "$T/src-block-$size.md" "$plan"
+    step "$ZHRN" plan amend "$BENCH_PHASE" --classes output,unit,integration --proof true
+    mkdir -p "$m"
+    cp "$plan" "$m/B.md"
+    cp "$T/src-block-$size.md" "$plan"
+    step "$ZHRN" plan gate "$BENCH_PHASE" "${gate[@]}"
+    cp "$plan" "$T/src-merge-$size.md"
+    cp "$T/src-block-$size.md" "$m/O.md"
+    # guard: the index holds one appended gate line, the work tree the snapshot.
+    step "${SG[@]}" add "$plan"
+    cp "$T/src-block-$size.md" "$plan"
+    step "$ZHRN" plan guard --staged
+  )
+}
+if [ "$PLAN_OK" = 1 ]; then
+  for size in 17KB 100KB; do block_setup "$size"; done
+fi
+
 # Slot spec, one line per (command, size), fields separated by TAB:
 # label, size, rw (0|1), source plan, work plan, cwd, argv joined by \x1f.
-# In argv, {plan} becomes the work plan and {phase} the plan's last phase.
+# In argv, {plan} becomes the work plan, {phase} the plan's last phase (old
+# shape) and {merge} the size's merge directory.
 US=$(printf '\037')
 add_slot() { # label rw source-tag argv...  (source plan: $T/src<tag>-<size>.md)
   local label=$1 rw=$2 tag=$3 size work argv a ph
   shift 3
   for size in 17KB 100KB; do
     work=$T/repo-$size/.monows/plans/active/bench.md
+    if [ "$tag" = -merge ]; then work=$T/merge-$size/A.md; fi
     ph=$(phase_of "$size")
     argv=
-    for a in "$@"; do a=${a//\{plan\}/$work}; a=${a//\{phase\}/$ph}; argv=$argv${argv:+$US}$a; done
+    for a in "$@"; do a=${a//\{plan\}/$work}; a=${a//\{phase\}/$ph}; a=${a//\{merge\}/$T/merge-$size}; argv=$argv${argv:+$US}$a; done
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$size" "$rw" "$T/src$tag-$size.md" "$work" "$T/repo-$size" "$argv" >>"$T/slots.tsv"
   done
 }
@@ -334,11 +391,11 @@ else
 fi
 if [ "$PLAN_OK" = 1 ]; then
   for entry in "${PLAN_VERBS[@]}"; do
-    label=${entry%%|*}; rest=${entry#*|}; mode=${rest%%|*}; args=${rest#*|}
-    rw=0; if [ "$mode" = rw ]; then rw=1; fi
+    label=${entry%%|*}; rest=${entry#*|}; source=${rest%%|*}; args=${rest#*|}
+    tag=-$source; if [ "$source" = old ]; then tag=; fi
     set -f   # split args on spaces without globbing
     # shellcheck disable=SC2086
-    add_slot "plan $label" "$rw" "" "$ZHRN" $args
+    add_slot "plan $label" 1 "$tag" "$ZHRN" $args
     set +f
   done
 fi
@@ -354,6 +411,9 @@ run_timer "$T/slots.tsv" "$WARMUP" "$SAMPLES" >"$T/results.tsv"
   echo
   echo "Host: $(uname -srm); Bun $(bun --version); builds: bun build $BUILD_MODE; $SAMPLES samples per row after $WARMUP warm-up rounds, round-robin with the 17KB/100KB order swapped every round, p95 by nearest rank."
   echo "Plans: 17KB = split-monoclaudian last snapshot ($(bytes "$PLAN_17") B), 100KB = post-cutover-hardening last snapshot ($(bytes "$PLAN_100") B)."
+  if [ "$MODE" != before ] && [ "$PLAN_OK" = 1 ]; then
+    echo "plan verbs: each sample restores its source plan first (see PLAN_VERBS); setup per size: corpus plan committed with models.json, then plan new --lane high-risk (one phase, proof '$BENCH_PROOF') and one APPROVED gate (mode full, judge independent) committed as HEAD; guard --staged re-runs that proof over one staged gate line; merge unions a gate line (%A) with an amend line (%B)."
+  fi
   if [ "$MODE" = before ]; then
     echo "$WS_LABEL: bash SCRIPT start <last phase> <plan> on the plan with its last phase reopened as planned (17KB: $(phase_of 17KB), $(bytes "$T/src-reopened-17KB.md") B; 100KB: $(phase_of 100KB), $(bytes "$T/src-reopened-100KB.md") B), fresh copy before each sample."
   fi
