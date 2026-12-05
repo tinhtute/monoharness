@@ -10,8 +10,13 @@
 # A commit-time guards 18, B hook integrity 5, C write-script preconditions 17,
 # D prose-only rules 15. Both modes fail when a group count drifts from Q1.
 # Each distinct proof command runs once, from the repository root, and its result
-# is shared by every row that cites it. A proof that names a scripts/ci/*.sh or
-# cli/tests/unit/plan/*.test.ts file that does not exist fails with "missing".
+# is shared by every row that cites it. A row passes when its command exits 0 and
+# the output holds every " # expect: <line>" the row appends. A proof that could
+# pass whether its rule is tested fails as "unselective": a bun test without -t,
+# or a scripts/ci/*.sh run without an expect. A row whose proof is "-" and whose
+# enforced_after starts "proof gap:" is GAP: listed and counted, never PASS.
+# A proof that names a scripts/ci/*.sh or cli/tests/unit/*/*.test.ts file that
+# does not exist fails with "missing".
 # Proofs build zhrn from cli/ themselves; nothing here reads zhrn from PATH.
 #
 # Exit codes: 0 every row passed (or --list printed a complete table);
@@ -75,7 +80,7 @@ missing_paths() {
   for p in $(printf '%s\n' "$1" | grep -oE 'scripts/ci/[A-Za-z0-9._-]+\.sh'); do
     [ -f "$ROOT/$p" ] || out="$out $p"
   done
-  for p in $(printf '%s\n' "$1" | grep -oE 'tests/unit/plan/[A-Za-z0-9._-]+\.test\.ts'); do
+  for p in $(printf '%s\n' "$1" | grep -oE 'tests/unit/[a-z]+/[A-Za-z0-9._-]+\.test\.ts'); do
     [ -f "$ROOT/cli/$p" ] || out="$out cli/$p"
   done
   printf '%s' "${out# }"
@@ -92,27 +97,74 @@ run_proof() {
       echo "missing $missing (unit not landed)" > "$cache/$key.why"
     else
       echo "== running: $1" >&2
-      (cd "$ROOT" && bash -c "$1") > "$cache/$key.out" 2>&1 < /dev/null
+      (cd "$ROOT" && bash -c "$1") > "$cache/$key.raw" 2>&1 < /dev/null
       echo "$?" > "$cache/$key.rc"
+      sed 's/^[[:space:]]*//' "$cache/$key.raw" > "$cache/$key.out"
       echo "rc=$(cat "$cache/$key.rc"): $(grep -v '^[[:space:]]*$' "$cache/$key.out" | tail -n 1)" > "$cache/$key.why"
     fi
   fi
   printf '%s' "$key"
 }
 
-pass=0; fail=0; failed_ids=""
-while IFS="$TAB" read -r id group _statement proof _after; do
-  key=$(run_proof "$proof")
-  if [ "$(cat "$cache/$key.rc")" = 0 ]; then
+EXPECT=' # expect: '
+
+# unselective <command> <expect count>: why the proof could pass without its rule, or nothing.
+unselective() {
+  case "$1" in
+    *"bun test"*) case "$1" in *" -t "*) ;; *) echo "bun test without a -t filter naming the test" ;; esac ;;
+    *scripts/ci/*.sh*) [ "$2" -gt 0 ] || echo "a scripts/ci run without an expect line naming the case" ;;
+  esac
+}
+
+pass=0; fail=0; gap=0; failed_ids=""; gap_ids=""
+while IFS="$TAB" read -r id group _statement proof after; do
+  if [ "$proof" = - ]; then
+    case "$after" in
+      "proof gap:"*)
+        echo "GAP  $id [$group]: ${after#proof gap: }"
+        gap=$((gap + 1)); gap_ids="$gap_ids $id"
+        ;;
+      *)
+        echo "FAIL $id [$group]: proof \"-\" without a \"proof gap:\" note"
+        fail=$((fail + 1)); failed_ids="$failed_ids $id"
+        ;;
+    esac
+    continue
+  fi
+  command=${proof%%"$EXPECT"*}
+  expects=()
+  rest=${proof#"$command"}
+  while [ -n "$rest" ]; do
+    rest=${rest#"$EXPECT"}
+    expects+=("${rest%%"$EXPECT"*}")
+    case "$rest" in *"$EXPECT"*) rest=$EXPECT${rest#*"$EXPECT"} ;; *) rest="" ;; esac
+  done
+  why=$(unselective "$command" "${#expects[@]}")
+  if [ -n "$why" ]; then
+    echo "FAIL $id [$group]: $proof — unselective: $why"
+    fail=$((fail + 1)); failed_ids="$failed_ids $id"
+    continue
+  fi
+  key=$(run_proof "$command")
+  why=""
+  if [ "$(cat "$cache/$key.rc")" != 0 ]; then
+    why=$(cat "$cache/$key.why")
+  else
+    for want in "${expects[@]+"${expects[@]}"}"; do
+      grep -qxF -- "$want" "$cache/$key.out" || { why="output lacks the line '$want'"; break; }
+    done
+  fi
+  if [ -z "$why" ]; then
     echo "PASS $id [$group]: $proof"
     pass=$((pass + 1))
   else
-    echo "FAIL $id [$group]: $proof — $(cat "$cache/$key.why")"
+    echo "FAIL $id [$group]: $proof — $why"
     fail=$((fail + 1)); failed_ids="$failed_ids $id"
   fi
 done < <(rows)
 
-echo "rows: $total, pass: $pass, fail: $fail"
+echo "rows: $total, pass: $pass, fail: $fail, gap: $gap"
 [ -z "$failed_ids" ] || echo "failed:$failed_ids"
+[ -z "$gap_ids" ] || echo "proof gaps (no test yet):$gap_ids"
 [ "$fail" = 0 ] && [ -z "${counts_failed:-}" ] || exit 1
 exit 0

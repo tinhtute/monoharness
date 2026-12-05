@@ -55,9 +55,6 @@ section() { printf '\n## %s\n' "$*"; }
 # ── Build zhrn from cli/ ─────────────────────────────────────────────────────
 section "build zhrn from cli/"
 command -v bun >/dev/null || die "bun not on PATH"
-if [ ! -d "$REPO/cli/node_modules" ]; then
-	(cd "$REPO/cli" && bun install --frozen-lockfile >/dev/null) || die "bun install failed"
-fi
 mkdir -p "$T/bin"
 (cd "$REPO/cli" && bun build src/cli.ts --compile --outfile "$T/bin/zhrn" >/dev/null) ||
 	die "bun build of cli/src/cli.ts failed"
