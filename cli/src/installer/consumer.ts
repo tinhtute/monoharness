@@ -25,7 +25,7 @@ export const MERGE_DRIVER_COMMAND = 'zhrn plan merge %O %A %B %P'
 export const PLAN_HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'pre-merge-commit', 'pre-push'] as const
 export type PlanHook = (typeof PLAN_HOOKS)[number]
 
-export const INSTALL_COMMAND = "gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/monoharness/contents/scripts/install-zhrn.sh | bash"
+export const INSTALL_COMMAND = "gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/zhrn/contents/scripts/install-zhrn.sh | bash"
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
 export class ConsumerWiringError extends Error {

@@ -38,7 +38,7 @@ case "${1:-}/${2:-}" in
       echo "stub gh: expected: gh release verify-asset <tag> <existing file> ..." >&2
       exit 2
     fi
-    STUB_REQUIRED="--repo tinhtute/monoharness" require_args "$@"
+    STUB_REQUIRED="--repo tinhtute/zhrn" require_args "$@"
     printf 'verify-asset: %s %s\n' "$3" "$(basename "$4")" >>"$STUB_CALLS_LOG"
     if [ "${STUB_VERIFY_MODE:-pass}" != "pass" ]; then
       echo "stub gh: asset does not match any attestation" >&2
@@ -46,7 +46,7 @@ case "${1:-}/${2:-}" in
     fi
     ;;
   release/view)
-    STUB_REQUIRED="--repo tinhtute/monoharness" require_args "$@"
+    STUB_REQUIRED="--repo tinhtute/zhrn" require_args "$@"
     case " $* " in
       *" --json name "*)
         # The release title a pinned tag resolves to; STUB_RELEASE_NAME overrides.

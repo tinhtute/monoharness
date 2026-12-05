@@ -129,7 +129,7 @@ dg_head() { git -C "$dg" rev-parse HEAD; }
 dg_plan() { mkdir -p "$dg/.monows/plans/active" && printf '%s\n' "$1" >> "$dg/.monows/plans/active/p.md"; }
 dg_refused() { # <label>: rc != 0, one refusal line naming the install command, HEAD unchanged since $dg_before
 	[ "$1" != 0 ] && [ "$(grep -c '^refused: zhrn: ' "$tmp/dg.out")" = 1 ] &&
-		grep -qF "next: gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/monoharness/contents/scripts/install-zhrn.sh | bash" "$tmp/dg.out" && [ "$(dg_head)" = "$dg_before" ]
+		grep -qF "next: gh api -H 'Accept: application/vnd.github.raw' repos/tinhtute/zhrn/contents/scripts/install-zhrn.sh | bash" "$tmp/dg.out" && [ "$(dg_head)" = "$dg_before" ]
 }
 
 if ( PATH="$NOZ" command -v zhrn ) >/dev/null 2>&1 || ! ( PATH="$NOZ" command -v git ) >/dev/null 2>&1; then
