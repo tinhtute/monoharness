@@ -290,6 +290,7 @@ mode_default() {
   git checkout -q HEAD -- "$PLAN"
 
   judge_findings
+  round3_findings
 
   # Verb-made diffs: what the verbs write, the guard accepts.
   PLAN=.monows/plans/active/demo.md
@@ -382,6 +383,58 @@ judge_findings() {
   mkdir -p docs
   git mv "$PLAN" docs/demo.md
   expect "finding 4: plan renamed out of the plans refused" 1 "^refused: demo block: the plan was deleted" guard
+  git reset -q --hard
+  PLAN=.monows/plans/active/demo.md
+}
+round3_findings() {
+  # 1: a typechange (plan -> symlink -> forged regular file) is judged, never read through the link.
+  new_repo "$WORK/r3-1"
+  PLAN=.monows/plans/active/demo.md
+  block normal | stage
+  commit new
+  rm "$PLAN" && ln -s ../../../README.md "$PLAN" && git add "$PLAN"
+  expect "round 3, 1: plan replaced by a symlink refused" 1 "^refused: demo block: a plan is a regular file" guard
+  commit symlink
+  expect "round 3, 1: --range over the symlink commit refused" 1 "^refused: demo block: a plan is a regular file" guard --range HEAD~1..HEAD
+  rm "$PLAN"
+  block tiny "close: $SHA_D" | stage
+  expect "round 3, 1: symlink replaced by a forged closed block refused" 1 "^refused: demo block: a plan is a regular file" guard
+  commit forged
+  expect "round 3, 1: --range over the forged commit refused" 1 "^refused: demo block: a plan is a regular file" guard --range HEAD~1..HEAD
+  git reset -q --hard HEAD~2
+
+  # 3: the printed next for a deleted or renamed-out plan runs, and the guard then passes.
+  local next
+  git rm -q "$PLAN"
+  run guard
+  next=$(sed -n 's/^refused: demo block: the plan was deleted.*; next: //p' <<< "$OUT")
+  expect "round 3, 3: deletion next runs" 0 "" sh -c "$next"
+  expect "round 3, 3: guard passes after the deletion next" 0 "" guard
+  mkdir -p docs
+  git mv "$PLAN" docs/demo.md
+  run guard
+  next=$(sed -n 's/^refused: demo block: the plan was deleted.*; next: //p' <<< "$OUT")
+  expect "round 3, 3: rename-out next runs" 0 "" sh -c "$next"
+  expect "round 3, 3: guard passes after the rename-out next" 0 "" guard
+  git reset -q --hard
+
+  # 4: the close move is exempt only when completed/<slug>.md arrives in the same diff.
+  mkdir -p .monows/plans/completed
+  git mv "$PLAN" .monows/plans/completed/demo.md
+  git commit -q --no-verify -m "docs(plan): moved"
+  block normal | stage
+  commit again
+  git rm -q "$PLAN"
+  expect "round 3, 4: deleting a re-created active plan refused though completed/ holds the slug" 1 "^refused: demo block: the plan was deleted" guard
+  git reset -q --hard
+
+  # 2: a block over a byte-identical old body that migrate refuses fails closed.
+  PLAN=.monows/plans/active/old.md
+  old_plan REQUEST_CHANGES "$PROOF" > "$WORK/r3-old.md"
+  stage < "$WORK/r3-old.md"
+  commit "old shape"
+  { printf -- '---\nzhrn-plan: 1\nlane: tiny\nbase: %s rc=0\nphase: build\np: build 1 output\t%s\nclose: %s\n---\n' "$BASE" "$PROOF" "$SHA_D"; cat "$WORK/r3-old.md"; } | stage
+  expect "round 3, 2: block over an old body migrate refuses fails closed" 1 "^refused: old block: a block was added over an old-shape plan that zhrn plan migrate refuses" guard
   git reset -q --hard
   PLAN=.monows/plans/active/demo.md
 }

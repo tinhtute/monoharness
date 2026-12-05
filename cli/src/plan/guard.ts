@@ -514,6 +514,10 @@ interface ChangedPlan {
   path: string
   /** Rename source, when git detected one. */
   from: string | null
+  /** git's status letter: A, C, M, R or T. */
+  status: string
+  /** Not a regular file on one side (a symlink or a gitlink): never followed. */
+  special: boolean
 }
 
 class GitFailure extends Error {}
@@ -541,20 +545,24 @@ interface Changes {
 /** One git diff between base and head (":" is the index): the changed plans and all touched paths. */
 function changes(deps: GuardDeps, base: string, head: string): Changes {
   const range = head === INDEX ? ['--cached'] : [base, head]
-  const out = gitOut(deps, ['diff', ...range, '--name-status', '-z', '-M'])
+  // --raw: the modes as well, so a typechange (T) or a symlink plan is never read through.
+  const out = gitOut(deps, ['diff', ...range, '--raw', '-z', '-M'])
   const fields = out.split('\0')
   const plans: ChangedPlan[] = []
   const deleted: string[] = []
   const paths: string[] = []
   for (let i = 0; i + 1 < fields.length; ) {
-    const status = fields[i] ?? ''
+    // ":<old mode> <new mode> <old sha> <new sha> <status>"
+    const head = (fields[i] ?? '').replace(/^:/, '').split(' ')
+    const status = head[4] ?? ''
+    const regular = (mode: string | undefined): boolean => mode === '000000' || mode === '100644' || mode === '100755'
     const renamed = status.startsWith('R') || status.startsWith('C')
     const source = fields[i + 1] ?? ''
     const path = fields[i + (renamed ? 2 : 1)] ?? ''
     paths.push(source)
     if (renamed) paths.push(path)
-    if (/^[ACMR]/.test(status) && PLAN_PATH.test(path)) {
-      plans.push({ path, from: status.startsWith('R') && source.startsWith(PLANS_DIR + '/') ? source : null })
+    if (/^[ACMRT]/.test(status) && PLAN_PATH.test(path)) {
+      plans.push({ path, from: status.startsWith('R') && source.startsWith(PLANS_DIR + '/') ? source : null, status: status.slice(0, 1), special: !regular(head[0]) || !regular(head[1]) })
     } else if (status.startsWith('D') && PLAN_PATH.test(path)) {
       deleted.push(path)
     } else if (status.startsWith('R') && PLAN_PATH.test(source)) {
@@ -744,15 +752,23 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
   // A deleted plan with history is a removed block; the close move (completed/<slug>.md on the new side) is not.
   for (const path of changed.deleted) {
     const slug = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
-    if (path.startsWith(ACTIVE_PLANS_DIR + '/') && (await readBlob(deps, head, COMPLETED_PLANS_DIR + '/' + slug + '.md')) !== null) continue
+    // The close move only: completed/<slug>.md arrives in this same diff (added, or renamed to).
+    const completed = COMPLETED_PLANS_DIR + '/' + slug + '.md'
+    if (path.startsWith(ACTIVE_PLANS_DIR + '/') && plans.some((p) => p.path === completed && (p.status === 'A' || p.status === 'R'))) continue
     const oldText = await readBlob(deps, base, path)
     if (oldText === null) continue
     const oldParsed = parseBlock(oldText)
     if (oldParsed.ok || (oldParsed.reason === 'absent' && oldShapeEntries(oldText, '## Validation').length > 0)) {
-      refusals.push({ field: slug + ' block', rule: 'the plan was deleted; its committed lines are append-only', next: restore(path) })
+      // git stash refuses a path git rm or git mv already took out of the index; checkout puts it back.
+      refusals.push({ field: slug + ' block', rule: 'the plan was deleted; its committed lines are append-only', next: 'git checkout HEAD -- ' + path })
     }
   }
   for (const plan of plans) {
+    if (plan.special) {
+      const slug = plan.path.slice(plan.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+      refusals.push({ field: slug + ' block', rule: 'a plan is a regular file; this diff makes it, or changes it from, a symlink or gitlink (status ' + plan.status + ')', next: restore(plan.path) })
+      continue
+    }
     // An emptied plan is judged, not skipped: against a block or Validation entries it is a removal.
     const text = await readBlob(deps, head, plan.path)
     if (text === null) continue
@@ -772,8 +788,14 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
       const { planMigration } = await import('./migrate')
       try {
         oldParsed = { ok: true, block: planMigration(oldText).block, end: 0 }
-      } catch {
-        // Not migratable: no old block, so every line is new.
+      } catch (e) {
+        // Fail closed: a block migrate would not write is not judged as a new plan over old history.
+        refusals.push({
+          field: slug + ' block',
+          rule: 'a block was added over an old-shape plan that zhrn plan migrate refuses (' + (e instanceof Error ? e.message : String(e)) + ')',
+          next: restore(plan.path) + ', fix the old plan by hand, then zhrn plan migrate --plan ' + slug,
+        })
+        continue
       }
     }
     const known = new Set<string>()

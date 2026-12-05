@@ -711,6 +711,72 @@ describe('runGuard', () => {
     expect(hidden.err).toContain('refused: old block: a block was added over a changed plan body')
   })
 
+  test('round 3: typechange, unmigratable old body, runnable deletion next, close-move exemption', async () => {
+    const r = repo()
+    const sh = (cmd: string): void => {
+      const res = Bun.spawnSync(['sh', '-c', cmd], { cwd: r.dir, env: r.env, stdout: 'pipe', stderr: 'pipe' })
+      if (res.exitCode !== 0) throw new Error(cmd + ': ' + res.stderr.toString())
+    }
+    const nextOf = (err: string): string => /; next: (.*)$/m.exec(err)?.[1] ?? ''
+    r.plan(planText(...HEAD, ...OKP))
+    r.git('commit', '-q', '-m', 'docs(plan): new')
+
+    // 1: plan -> symlink (T) is refused, staged and in --range, and so is symlink -> a forged closed block.
+    sh('rm ' + PATH + ' && ln -s ../../../README.md ' + PATH + ' && git add ' + PATH)
+    const link = await r.guard()
+    expect(link.code).toBe(1)
+    expect(link.err).toContain('refused: demo block: a plan is a regular file')
+    r.git('commit', '-q', '-m', 'docs(plan): symlink')
+    expect((await r.guard('--range', 'HEAD~1..HEAD')).err).toContain('refused: demo block: a plan is a regular file')
+    sh('rm ' + PATH)
+    r.plan(planText('lane: tiny', 'base: ' + SHA + ' rc=0', 'phase: build', 'p: build 1 output\ttest -f README.md', 'v: build 1 APPROVED gate same-session m ' + SHA2 + ' ' + hash('output', 'test -f README.md'), 'close: ' + SHA2))
+    const forged = await r.guard()
+    expect(forged.code).toBe(1)
+    expect(forged.err).toContain('refused: demo block: a plan is a regular file')
+    r.git('commit', '-q', '-m', 'docs(plan): forged')
+    expect((await r.guard('--range', 'HEAD~1..HEAD')).err).toContain('refused: demo block: a plan is a regular file')
+    r.git('reset', '-q', '--hard', 'HEAD~2')
+
+    // 3: the deletion next runs after git rm and after git mv, and the guard then passes.
+    r.git('rm', '-q', PATH)
+    const gone = await r.guard()
+    expect(gone.code).toBe(1)
+    sh(nextOf(gone.err))
+    expect((await r.guard()).code).toBe(0)
+    mkdirSync(join(r.dir, 'docs'), { recursive: true })
+    r.git('mv', PATH, 'docs/demo.md')
+    const moved = await r.guard()
+    expect(moved.code).toBe(1)
+    sh(nextOf(moved.err))
+    expect((await r.guard()).code).toBe(0)
+    r.git('reset', '-q', '--hard')
+
+    // 4: the close move is exempt only when completed/<slug>.md arrives in the same diff.
+    const COMPLETED = '.monows/plans/completed/demo.md'
+    mkdirSync(join(r.dir, '.monows/plans/completed'), { recursive: true })
+    r.git('mv', PATH, COMPLETED)
+    expect((await r.guard()).err).not.toContain('the plan was deleted')
+    r.git('commit', '-q', '-m', 'docs(plan): moved', '--no-verify')
+    r.plan(planText(...HEAD, ...OKP))
+    r.git('commit', '-q', '-m', 'docs(plan): again')
+    r.git('rm', '-q', PATH)
+    const again = await r.guard()
+    expect(again.code).toBe(1)
+    expect(again.err).toContain('refused: demo block: the plan was deleted')
+    r.git('reset', '-q', '--hard')
+
+    // 2: a block over a byte-identical old body that migrate refuses fails closed.
+    const OLD = '.monows/plans/active/old.md'
+    const body = oldPlan('normal', [ENTRY.replace('bun test', 'test -f README.md')])
+    r.plan(body, OLD)
+    r.git('commit', '-q', '-m', 'docs(plan): old shape')
+    r.plan(planText('lane: tiny', 'base: ' + SHA + ' rc=0', 'phase: build', 'p: build 1 output\ttest -f README.md', 'close: ' + SHA2).replace(/# demo\n$/, '') + body, OLD)
+    const unmig = await r.guard()
+    expect(unmig.code).toBe(1)
+    expect(unmig.err).toContain('refused: old block: a block was added over an old-shape plan that zhrn plan migrate refuses')
+    expect(unmig.err).toContain('then zhrn plan migrate --plan old')
+  })
+
   test('usage errors exit 2 and a git failure exits 3', async () => {
     const r = repo()
     expect((await r.guard('--range', 'nodots')).code).toBe(2)
