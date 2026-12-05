@@ -261,6 +261,6 @@ lane: high-risk
 ## Current State and Next Action
 - active_phase: ship
 - lifecycle_status: in-progress
-- blockers: none
-- open_items: build requests 1-5 (Validation); guard/merge round 3 not run (owner ruling)
-- exact_next_action: cutover/T1 migrate this plan with the branch zhrn, then land the hook rewrite, swarm/ci and swarm/docs
+- blockers: the high-risk ship gate and close need an independent judge (R8/H3); the owner stopped further judging on 2026-12-05, so ship is not gated
+- open_items: build requests 1-5 (Validation); ship phase check green at 4921f10 (bun test 483, sweep clean, test-guards 88/0, range 8/0, validate-skills 22, bench-plan --check/effort/tokens ok, invariants 55/55); Linux latency from the PR's plan-latency-gate job
+- exact_next_action: when the owner asks, run one independent judge on the ship diff, then `zhrn plan gate ship --verdict … --mode full --judge independent --judge-model claude-fable-5-2` and `zhrn plan close`
