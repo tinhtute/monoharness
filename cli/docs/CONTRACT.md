@@ -44,17 +44,15 @@ Shared flags: `--root <dir>` overrides the target repository (default: git tople
 Fail-closed guarantees live in the repository's **pre-commit hook**, which
 reads staged bytes and trusts no marker an agent writes:
 
-1. **Proof re-execution** — a newly added `## Validation` entry whose verdict
-   is `APPROVED` or `APPROVE_WITH_REQUESTS` must have every nested proof
-   command re-executed by the hook (`sh -c`, 5-minute timeout each, exit 0);
-   any failure rejects the commit naming the command and its output tail.
-   Proof of a `REQUEST_CHANGES` entry is never re-executed.
-2. **Independent judge (high-risk)** — a newly added entry carrying a
-   same-session judge declaration into a plan whose frontmatter sets
-   `lane: high-risk` is rejected; lane is read from plan frontmatter directly.
-3. **Independent judge (full)** — a newly added Validation entry whose first
-   line declares `mode: full` and which also carries a same-session judge is
-   rejected, on every lane.
+1. **Proof re-execution** — a new block line `v: <phase> <seq> APPROVED|APPROVE_WITH_REQUESTS …`
+   re-runs every `p:` proof of that phase (`sh -c`, 300 s timeout each, exit 0);
+   any failure rejects the commit naming the command and its output tail. A
+   `REQUEST_CHANGES` line re-runs nothing.
+2. **Independent judge (high-risk)** — on a plan whose block says
+   `lane: high-risk`, a new `v` line must name `independent`, a judge model
+   listed in `judges` of `models.json`, and a judged SHA inside the range.
+3. **Independent judge (full)** — a new `v` line with mode `full` and a
+   `same-session` judge is rejected, on every lane.
 4. **Several active plans are allowed** — zero is a valid idle state, and a
    `zhrn plan` verb needs `--plan <slug>` only when more than one plan is active.
 

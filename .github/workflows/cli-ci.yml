@@ -171,7 +171,8 @@ jobs:
           PUSH_SHA: ${{ github.sha }}
         run: |
           if [ "$EVENT_NAME" = pull_request ]; then
-            base=$PR_BASE head=$PR_HEAD
+            # The fork point, as the pre-push hook uses: master's tip would count its later plans as deleted.
+            base=$(git merge-base "$PR_BASE" "$PR_HEAD") head=$PR_HEAD
           else
             base=$PUSH_BEFORE head=$PUSH_SHA
           fi

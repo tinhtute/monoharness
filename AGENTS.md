@@ -41,7 +41,7 @@ bash scripts/ci/validate-skills.sh
 # [CI] Skill script and check-panel tests — .github/workflows/skills-ci.yml, jobs `skill-scripts`, `risk-facts`, `panel-merge`
 bash scripts/ci/test-skill-scripts.sh && bash scripts/ci/test-risk-facts.sh && python3 -I scripts/ci/test-panel-merge.py
 
-# [local] zhrn plan state machine (no workflow runs these yet; promote to [CI] when cli-ci.yml invokes them)
+# zhrn plan state machine: the unit tests run in [CI] through `build-test` (test-zhrn-ts.sh runs `bun test`); the scripts below are [local] (no workflow runs them yet; promote to [CI] when cli-ci.yml invokes them)
 (cd cli && bun test tests/unit/plan)
 bash scripts/ci/test-plan-guard.sh && bash scripts/ci/test-plan-guard.sh --trailer && bash scripts/ci/test-plan-guard.sh --range
 bash scripts/ci/test-plan-consumer.sh && bash scripts/ci/test-plan-merge.sh && bash scripts/ci/test-plan-invariants.sh
