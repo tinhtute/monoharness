@@ -6,6 +6,7 @@ import { parseBlock, proofSetHash } from '../../../src/plan/block'
 import {
   checkBlock,
   checkOldShape,
+  defaultGuardDeps,
   judgeModelAllowed,
   proofIsTrivial,
   raiseLane,
@@ -407,6 +408,8 @@ interface Repo {
   dir: string
   git(...args: string[]): string
   guard(...args: string[]): Promise<{ code: number; err: string; out: string }>
+  /** The git commands one guard run spawns. */
+  spawns(...args: string[]): Promise<string[]>
   plan(text: string, path?: string): void
 }
 
@@ -435,6 +438,14 @@ function repo(): Repo {
       let out = ''
       const ctx: PlanContext = { cwd: dir, env, stdout: (t) => { out += t }, stderr: (t) => { err += t } }
       return { code: await runGuard(args, ctx), err, out }
+    },
+    async spawns(...args) {
+      const ctx: PlanContext = { cwd: dir, env, stdout: () => {}, stderr: () => {} }
+      const deps = defaultGuardDeps(ctx)
+      const seen: string[] = []
+      const code = await runGuard(args, ctx, { ...deps, git: (a, input) => (seen.push(a.slice(0, 2).join(' ')), deps.git(a, input)) })
+      if (code !== 0) throw new Error('guard exited ' + code)
+      return seen
     },
   }
 }
@@ -469,6 +480,22 @@ describe('runGuard', () => {
     const gated = await r.guard('--staged')
     expect(gated.code).toBe(0)
     expect(gated.out).toContain('re-executing proof [v build 2]: test -f README.md')
+  })
+
+  test('R4 latency: one git spawn when no v line is added, at most two on the gate path', async () => {
+    const r = repo()
+    expect(await r.spawns('--staged')).toEqual(['diff --cached'])
+    r.plan(planText(...HEAD, ...OKP))
+    expect(await r.spawns('--staged')).toEqual(['diff --cached'])
+    r.git('commit', '-q', '-m', 'docs(plan): new')
+    const judged = r.git('rev-parse', 'HEAD')
+    r.plan(planText(...HEAD, ...OKP, 'p: ship 2 output,unit\ttest -f README.md'))
+    expect(await r.spawns('--staged')).toEqual(['diff --cached'])
+    r.git('commit', '-q', '-m', 'docs(plan): amend')
+    r.plan(planText(...HEAD, ...OKP, 'p: ship 2 output,unit\ttest -f README.md', 'v: build 1 APPROVED gate same-session m ' + judged + ' ' + HOK))
+    const gate = await r.spawns('--staged')
+    expect(gate[0]).toBe('diff --cached')
+    expect(gate.length).toBeLessThanOrEqual(2)
   })
 
   test('--staged refuses a new APPROVED line whose proof fails at the repository root', async () => {
