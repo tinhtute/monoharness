@@ -1,15 +1,15 @@
-// In-process git reader for \`zhrn plan\` (R10, Q22).
+// In-process git reader for `zhrn plan` (R10, Q22).
 //
 // The fast path reads the index, refs and objects straight from disk, and only on a
 // positively verified layout: index chosen from GIT_INDEX_FILE (else <git-dir>/index),
-// resolved git dir (linked worktrees through \`commondir\`), SHA-1, the files ref backend
+// resolved git dir (linked worktrees through `commondir`), SHA-1, the files ref backend
 // (loose refs plus packed-refs), index v2/v3 without a split or sparse index, loose and
 // packed objects. Anything else, and any read error, goes through the git CLI. Every
 // object the fast path returns is hash-checked against its id, so a wrong read becomes a
 // fallback instead of wrong bytes.
 //
-// Semantics (git is the oracle): \`null\` means git says there is no such blob or revision;
-// a failing git CLI throws. Paths are repository-root-relative, as in \`git show :path\`.
+// Semantics (git is the oracle): `null` means git says there is no such blob or revision;
+// a failing git CLI throws. Paths are repository-root-relative, as in `git show :path`.
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -17,25 +17,19 @@ import { closeSync, fstatSync, openSync, readFileSync, readSync, readdirSync, st
 import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { inflateSync } from 'node:zlib'
 
-// Same shape as the frozen surface (cli/src/plan/types.ts once the freeze lands).
-export interface GitReader {
-  /** Stage-0 blob of \`path\` in the index git is using (GIT_INDEX_FILE), as \`git show :path\`. */
-  readIndexFile(path: string): Promise<Uint8Array | null>
-  /** Blob at \`rev:path\`, as \`git show rev:path\`. */
-  readAt(rev: string, path: string): Promise<Uint8Array | null>
-  /** Object id \`rev\` names, as \`git rev-parse --verify rev\`; null when it names nothing. */
-  resolve(rev: string): Promise<string | null>
-}
+import type { GitReader } from './types'
+
+export type { GitReader }
 
 export interface GitReadTrace {
   op: 'readIndexFile' | 'readAt' | 'resolve'
   via: 'fast' | 'cli'
-  /** Why the fast path was not taken: \`unsupported: …\` (allowlist) or \`read error: …\`. */
+  /** Why the fast path was not taken: `unsupported: …` (allowlist) or `read error: …`. */
   reason?: string
 }
 
 export interface GitReaderOptions {
-  /** Environment the reader honours and hands to the git CLI; default \`process.env\`. */
+  /** Environment the reader honours and hands to the git CLI; default `process.env`. */
   env?: Record<string, string | undefined>
   /** Called once per read with the path taken. */
   trace?: (event: GitReadTrace) => void
@@ -183,7 +177,7 @@ function indexPath(cwd: string, env: Record<string, string | undefined>, layout:
   return resolvePath(cwd, fromEnv)
 }
 
-/** Stage-0 entry for \`path\`, or null when the (fully walked, well-formed) index has none. */
+/** Stage-0 entry for `path`, or null when the (fully walked, well-formed) index has none. */
 function indexLookup(buf: Buffer, path: Buffer): { oid: string; mode: number } | null {
   if (buf.length < 32 || buf.toString('latin1', 0, 4) !== 'DIRC') throw new Error('not an index file')
   const version = buf.readUInt32BE(4)
@@ -237,7 +231,7 @@ function pread(fd: number, pos: number, len: number): Buffer {
   return buf.subarray(0, got)
 }
 
-/** Offset of \`oid\` in the pack an idx (v2) describes, or null. */
+/** Offset of `oid` in the pack an idx (v2) describes, or null. */
 function idxFind(idxFile: string, oid: Buffer): number | null {
   const fd = openSync(idxFile, 'r')
   try {
