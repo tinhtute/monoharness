@@ -27,6 +27,7 @@ import {
   serializeBlock,
 } from './block'
 import { createGitReader } from './gitread'
+import { migrate, MigrateError } from './migrate'
 import { planFlag, REFUSALS, refuse } from './refuse'
 import { findRoot, listActive, planPath, selectPlan, SLUG_RE, takePlanFlag } from './select'
 import {
@@ -56,7 +57,7 @@ export interface VerbDeps {
   resolveHead(root: string): Promise<string | null>
   /** Runs one proof command in root; resolves its exit code. */
   runProof(cmd: string, root: string, env: Record<string, string | undefined>): Promise<number>
-  /** Seam for migrate.ts (migrate(text): string); unset until that module is wired in. */
+  /** Seam for migrate.ts (migrate(text): string); a test may leave it unset. */
   migrate?: (text: string) => string
 }
 
@@ -70,6 +71,7 @@ export const defaultDeps: VerbDeps = {
     const p = Bun.spawn(['sh', '-c', cmd], { cwd: root, env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
     return Math.min(await p.exited, 255)
   },
+  migrate,
 }
 
 const GATE_VERDICTS = ['APPROVED', 'APPROVE_WITH_REQUESTS', 'REQUEST_CHANGES'] as const satisfies readonly Verdict[]
@@ -435,6 +437,9 @@ export async function runVerbWith(verb: VerbName, args: string[], ctx: PlanConte
     }
   } catch (error) {
     if (error instanceof Usage) return usage(ctx, error.message)
+    if (error instanceof MigrateError) {
+      return refuse(ctx, { field: error.field, rule: error.rule, next: 'edit the plan by hand, then zhrn plan migrate' })
+    }
     // A value the block grammar cannot hold (phase name, judge model, proof command).
     if (error instanceof BlockFormatError) return usage(ctx, `${error.field}: ${error.rule}`)
     ctx.stderr(`error: ${error instanceof Error ? error.message : String(error)}\n`)
