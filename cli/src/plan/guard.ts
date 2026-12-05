@@ -16,9 +16,11 @@
 // Nothing read from the environment relaxes a rule. ZHRN_DEFAULT_BRANCH only
 // names the branch a range forks from, as it did in the hook.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { closeLine, currentProofSet, lastVLine, parseBlock, proofSetHash, serializeRecord } from './block'
+import { createGitReader } from './gitread'
+import { findRoot } from './select'
 import { checkMessage, phaseDone, prepareMessage, trailerPhase, type PlanTrailer } from './trailer'
 import {
   ACTIVE_PLANS_DIR,
@@ -57,6 +59,10 @@ export interface GuardDeps {
   git(args: string[], input?: string): GitResult
   /** In-process reads (gitread.ts); without one, blobs come from git show. */
   reader?: GitReader
+  /** The git dir of this worktree, found without a spawn; null when it cannot be. */
+  gitDir?(): string | null
+  /** Whether a full ref name exists, read from disk; null when only git can tell. */
+  hasRef?(ref: string): boolean | null
   /** Runs one proof command through sh -c at the repository root. */
   runProof(command: string): ProofResult
   readFile(path: string): string | null
@@ -518,26 +524,39 @@ function resolves(deps: GuardDeps, rev: string): string | null {
   return result.code === 0 ? result.stdout.trim() : null
 }
 
-/** Plans added, copied, modified or renamed between base and head (":" is the index). */
-function changedPlans(deps: GuardDeps, base: string, head: string): ChangedPlan[] {
+interface Changes {
+  /** Plans added, copied, modified or renamed. */
+  plans: ChangedPlan[]
+  /** Every path the diff touches, both sides of a rename. */
+  paths: string[]
+}
+
+/** One git diff between base and head (":" is the index): the changed plans and all touched paths. */
+function changes(deps: GuardDeps, base: string, head: string): Changes {
   const range = head === INDEX ? ['--cached'] : [base, head]
-  const out = gitOut(deps, ['diff', ...range, '--name-status', '-z', '-M', '--diff-filter=ACMR', '--', PLANS_DIR])
+  const out = gitOut(deps, ['diff', ...range, '--name-status', '-z', '-M'])
   const fields = out.split('\0')
   const plans: ChangedPlan[] = []
+  const paths: string[] = []
   for (let i = 0; i + 1 < fields.length; ) {
     const status = fields[i] ?? ''
     const renamed = status.startsWith('R') || status.startsWith('C')
+    const source = fields[i + 1] ?? ''
     const path = fields[i + (renamed ? 2 : 1)] ?? ''
-    if (PLAN_PATH.test(path)) plans.push({ path, from: status.startsWith('R') ? (fields[i + 1] ?? null) : null })
+    paths.push(source)
+    if (renamed) paths.push(path)
+    if (/^[ACMR]/.test(status) && PLAN_PATH.test(path)) {
+      plans.push({ path, from: status.startsWith('R') && source.startsWith(PLANS_DIR + '/') ? source : null })
+    }
     i += renamed ? 3 : 2
   }
-  return plans
+  return { plans, paths }
 }
 
 async function readBlob(deps: GuardDeps, rev: string, path: string): Promise<string | null> {
   if (deps.reader !== undefined) {
     const bytes = rev === INDEX ? await deps.reader.readIndexFile(path) : await deps.reader.readAt(rev, path)
-    return bytes === null ? null : new TextDecoder().decode(bytes)
+    return bytes === null ? null : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
   }
   const result = deps.git(['show', (rev === INDEX ? '' : rev) + ':' + path])
   return result.code === 0 ? result.stdout : null
@@ -558,19 +577,29 @@ async function readOld(deps: GuardDeps, base: string, plan: ChangedPlan): Promis
 }
 
 /** The branch a range forks from; undefined when the repository has none (no remote). */
-function defaultBranch(deps: GuardDeps, ctx: PlanContext): string | null | undefined {
+async function defaultBranch(deps: GuardDeps, ctx: PlanContext): Promise<string | null | undefined> {
   const named = ctx.env['ZHRN_DEFAULT_BRANCH']
   if (named !== undefined && named !== '') return resolves(deps, named + '^{commit}') === null ? null : named
-  for (const ref of ['origin/HEAD', 'origin/master', 'origin/main']) {
-    if (resolves(deps, ref + '^{commit}') !== null) return ref
+  for (const name of ['HEAD', 'master', 'main']) {
+    if (deps.reader === undefined) {
+      if (resolves(deps, 'origin/' + name + '^{commit}') !== null) return 'origin/' + name
+      continue
+    }
+    const ref = 'refs/remotes/origin/' + name
+    // A ref the disk shows absent is not asked for: the reader would spawn git to confirm it.
+    if (deps.hasRef?.(ref) === false) continue
+    if ((await deps.reader.resolve(ref)) !== null) return ref
   }
   return undefined
 }
 
+const FULL_SHA = /^[0-9a-f]{40}$/
+
 function judgedShaInRange(deps: GuardDeps, given: string, lower: string | null, upper: string): boolean {
-  const sha = resolves(deps, given + '^{commit}')
+  // A full sha goes straight to merge-base, which fails on anything that is not a commit.
+  const sha = FULL_SHA.test(given) ? given : resolves(deps, given + '^{commit}')
   if (sha === null) return false
-  const ancestor = (a: string, b: string): boolean => deps.git(['merge-base', '--is-ancestor', a, b]).code === 0
+  const ancestor = (a: string, b: string): boolean => a === b || deps.git(['merge-base', '--is-ancestor', a, b]).code === 0
   if (ancestor(sha, upper)) {
     if (lower === null || sha === lower || !ancestor(sha, lower)) return true
   }
@@ -609,63 +638,67 @@ function printRefusals(ctx: PlanContext, refusals: Refusal[]): void {
   for (const r of refusals) ctx.stderr('refused: ' + r.field + ': ' + r.rule + '; next: ' + r.next + '\n')
 }
 
+/** What the lane and judge rules read from git; built once, and only when a plan adds a judged line. */
+interface Gate {
+  lanePaths: string[] | null
+  globs: string[]
+  judgeRange(): JudgeRange | string
+}
+
 async function guardDiff(base: string, head: string, parents: string[], ctx: PlanContext, deps: GuardDeps): Promise<number> {
-  const plans = changedPlans(deps, base, head)
+  const changed = changes(deps, base, head)
+  const plans = changed.plans
   if (plans.length === 0) return EXIT.OK
   const staged = head === INDEX
-  const branch = lazy(() => (staged ? defaultBranch(deps, ctx) : undefined))
+  const none = 'no judge range resolves for ' + base + '..' + (staged ? 'index' : head)
 
-  // R6: the paths the revision under test touches; null fails closed to high-risk.
-  const lanePaths = lazy((): string[] | null => {
-    const list = (args: string[]): string[] | null => {
-      const result = deps.git(args)
-      return result.code === 0 ? result.stdout.split('\n').filter((p) => p !== '') : null
+  const buildGate = async (): Promise<Gate> => {
+    const globs = reviewGlobs([(await readBlob(deps, base, 'AGENTS.md')) ?? '', (await readBlob(deps, head, 'AGENTS.md')) ?? ''])
+    if (!staged) {
+      const models = await readBlob(deps, base, 'models.json')
+      const judgeRange = lazy((): JudgeRange | string => {
+        const upper = resolves(deps, head + '^{commit}')
+        if (upper === null) return none
+        const lower = resolves(deps, base + '^{commit}')
+        if (lower === null && resolves(deps, base + '^{tree}') === null) return none
+        return { lower, upper, allow: judgesOf(models), inRange: (sha) => judgedShaInRange(deps, sha, lower, upper) }
+      })
+      return { lanePaths: changed.paths, globs, judgeRange }
     }
-    if (!staged) return list(['diff', '--name-only', base, head])
-    const index = list(['diff', '--cached', '--name-only'])
-    const from = branch()
-    if (index === null || from === null) return null
-    if (from === undefined) return index
-    const fork = deps.git(['merge-base', from, 'HEAD'])
-    const since = fork.code === 0 ? list(['diff', '--name-only', fork.stdout.trim(), 'HEAD']) : null
-    return since === null ? null : [...index, ...since]
-  })
-  const globs = lazy(() => {
-    const show = (spec: string): string => {
-      const result = deps.git(['show', spec])
-      return result.code === 0 ? result.stdout : ''
+    // R6: the paths the revision under test touches; null fails closed to high-risk.
+    const from = await defaultBranch(deps, ctx)
+    let fork: string | null = null
+    if (typeof from === 'string') {
+      const result = deps.git(['merge-base', from, 'HEAD'])
+      fork = result.code === 0 ? result.stdout.trim() : null
     }
-    return reviewGlobs([show(base + ':AGENTS.md'), show((staged ? '' : head) + ':AGENTS.md')])
-  })
-  const judgeRange = lazy((): JudgeRange | string => {
-    const none = 'no judge range resolves for ' + base + '..' + (staged ? 'index' : head)
-    const upper = resolves(deps, (staged ? 'HEAD' : head) + '^{commit}')
-    if (upper === null) return none
-    let lower: string | null
-    if (staged) {
-      const from = branch()
-      if (from === null) return none
-      if (from === undefined) lower = null
-      else {
-        const fork = deps.git(['merge-base', from, 'HEAD'])
-        if (fork.code !== 0) return none
-        lower = fork.stdout.trim()
-      }
-    } else {
-      lower = resolves(deps, base + '^{commit}')
-      if (lower === null && resolves(deps, base + '^{tree}') === null) return none
+    let lanePaths: string[] | null = from === undefined ? changed.paths : null
+    if (fork !== null) {
+      const since = deps.git(['diff', '--name-only', fork, 'HEAD'])
+      if (since.code === 0) lanePaths = [...changed.paths, ...since.stdout.split('\n').filter((p) => p !== '')]
     }
-    const models = deps.git(['show', (lower ?? (staged ? upper : base)) + ':models.json'])
-    return { lower, upper, allow: judgesOf(models.code === 0 ? models.stdout : null), inRange: (sha) => judgedShaInRange(deps, sha, lower, upper) }
-  })
+    const upper = deps.reader === undefined ? resolves(deps, 'HEAD^{commit}') : await deps.reader.resolve('HEAD')
+    if (upper === null || from === null || (typeof from === 'string' && fork === null)) return { lanePaths, globs, judgeRange: () => none }
+    const lower = fork
+    const allow = judgesOf(await readBlob(deps, lower ?? upper, 'models.json'))
+    const range: JudgeRange = { lower, upper, allow, inRange: (sha) => judgedShaInRange(deps, sha, lower, upper) }
+    return { lanePaths, globs, judgeRange: () => range }
+  }
+  let gate: Gate | null = null
+
   // MERGE: lines a merge parent already holds were guarded on that side.
   const mergeParents = lazy((): string[] => {
     if (!staged) return []
     if (parents.length > 0) return parents
-    const path = deps.git(['rev-parse', '--git-path', 'MERGE_HEAD'])
-    if (path.code !== 0) return []
-    const file = path.stdout.trim()
-    const text = deps.readFile(isAbsolute(file) ? file : join(ctx.cwd, file))
+    let file: string
+    const dir = deps.gitDir?.() ?? null
+    if (dir !== null) file = join(dir, 'MERGE_HEAD')
+    else {
+      const path = deps.git(['rev-parse', '--git-path', 'MERGE_HEAD'])
+      if (path.code !== 0) return []
+      file = isAbsolute(path.stdout.trim()) ? path.stdout.trim() : join(ctx.cwd, path.stdout.trim())
+    }
+    const text = deps.readFile(file)
     return text === null ? [] : text.split('\n').filter((l) => l.trim() !== '')
   })
 
@@ -685,10 +718,16 @@ async function guardDiff(base: string, head: string, parents: string[], ctx: Pla
       if (block.ok) for (const record of block.block.records) known.add(serializeRecord(record))
       else for (const entry of oldShapeEntries(theirs, '## Validation')) known.add(entry)
     }
+    // The lane and judge rules apply to judged lines only: a plan that adds none costs no further git read.
+    const oldRecords = new Set(oldParsed !== null && oldParsed.ok ? oldParsed.block.records.map((r) => serializeRecord(r)) : [])
+    const judged = !parsed.ok || parsed.block.records.some((r) => r.kind === 'v' && r.verdict !== 'BLOCKED' && r.verdict !== 'UNBLOCKED' && !oldRecords.has(serializeRecord(r)) && !known.has(serializeRecord(r)))
+    if (judged && gate === null) gate = await buildGate()
+    const built = gate
     const env: RuleEnv = {
       path: plan.path,
-      effectiveLane: (declared) => raiseLane(declared, lanePaths(), globs()),
-      judgeRange,
+      // Not built means no judged line was seen; both fail closed should a rule ask anyway.
+      effectiveLane: (declared) => (built === null ? 'high-risk' : raiseLane(declared, built.lanePaths, built.globs)),
+      judgeRange: () => (built === null ? none : built.judgeRange()),
       runProof: deps.runProof,
       known,
       activeCopy: false,
@@ -725,7 +764,7 @@ async function guardTrailer(mode: string, file: string, ctx: PlanContext, deps: 
     return EXIT.INTERNAL
   }
   const trailers: PlanTrailer[] = []
-  for (const plan of changedPlans(deps, 'HEAD', INDEX)) {
+  for (const plan of changes(deps, 'HEAD', INDEX).plans) {
     const text = await readBlob(deps, INDEX, plan.path)
     const parsed = text === null ? null : parseBlock(text)
     if (parsed === null || !parsed.ok) continue
@@ -752,21 +791,51 @@ export function defaultGuardDeps(ctx: PlanContext): GuardDeps {
     const result = Bun.spawnSync(['git', ...args], { cwd: ctx.cwd, env, stdin: input === undefined ? 'ignore' : Buffer.from(input), stdout: 'pipe', stderr: 'ignore' })
     return { code: result.exitCode, stdout: result.stdout.toString() }
   }
+  const readFile = (path: string): string | null => {
+    try {
+      return readFileSync(path, 'utf8')
+    } catch {
+      return null
+    }
+  }
+  // The worktree root and git dir come from the file system; git is asked only when they do not.
+  const root = lazy((): string => {
+    const found = env['GIT_DIR'] || env['GIT_WORK_TREE'] ? null : findRoot(ctx.cwd)
+    if (found !== null) return found
+    const top = git(['rev-parse', '--show-toplevel'])
+    return top.code === 0 ? top.stdout.trim() : ctx.cwd
+  })
+  const gitDir = lazy((): string | null => {
+    if (env['GIT_DIR']) return resolvePath(ctx.cwd, env['GIT_DIR'])
+    const dotGit = join(root(), '.git')
+    try {
+      if (statSync(dotGit).isDirectory()) return dotGit
+    } catch {
+      return null
+    }
+    const link = /^gitdir: (.+)\n?$/.exec(readFile(dotGit) ?? '')
+    return link?.[1] === undefined ? null : resolvePath(root(), link[1])
+  })
   return {
     git,
+    reader: createGitReader(root(), { env: ctx.env }),
+    gitDir,
+    hasRef(ref) {
+      const dir = gitDir()
+      if (dir === null || env['GIT_COMMON_DIR'] || env['GIT_NAMESPACE']) return null
+      const shared = readFile(join(dir, 'commondir'))
+      const common = shared === null ? dir : resolvePath(dir, shared.trim())
+      // Loose and packed refs are the files backend; any other backend is git's to answer.
+      if (existsSync(join(common, 'reftable'))) return null
+      if (existsSync(join(common, ref))) return true
+      return (readFile(join(common, 'packed-refs')) ?? '').split('\n').some((line) => line.endsWith(' ' + ref))
+    },
     runProof(command) {
-      const top = git(['rev-parse', '--show-toplevel'])
       // The 300 s bound is defensive: a hung proof must not hold the commit forever.
-      const result = Bun.spawnSync(['sh', '-c', command], { cwd: top.code === 0 ? top.stdout.trim() : ctx.cwd, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: 300_000 })
+      const result = Bun.spawnSync(['sh', '-c', command], { cwd: root(), env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: 300_000 })
       return { code: result.exitCode ?? 124, output: result.stdout.toString() + result.stderr.toString() }
     },
-    readFile(path) {
-      try {
-        return readFileSync(path, 'utf8')
-      } catch {
-        return null
-      }
-    },
+    readFile,
     writeFile(path, text) {
       writeFileSync(path, text)
     },
