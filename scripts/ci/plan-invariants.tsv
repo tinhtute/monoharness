@@ -1,0 +1,60 @@
+# Invariant table for zhrn plan state (R14). Rows come from Q1 (q1-invariants research 2026-12-04):
+# group A commit-time guards (18), B hook integrity (5), C write-script preconditions (17), D prose-only rules (15).
+# Columns, tab-separated: id, group, statement, proof (run with bash -c from the repository root), where enforced after.
+# Run: bash scripts/ci/test-plan-invariants.sh [--list]
+id	group	statement	proof	enforced_after
+R2-PROOF	A	a new approvable verdict re-runs every proof of its phase and any non-zero exit refuses; an approvable verdict citing zero proofs refuses	bash scripts/ci/test-plan-guard.sh	guard.ts: a new APPROVED v line re-runs the proofs its phase declared at new/amend (Q7)
+R3-JUDGE	A	effective lane high-risk => no new verdict is judged same-session	bash scripts/ci/test-plan-guard.sh	guard.ts: lane read from the block, judge from the v line (Q7, R7)
+R6-LANE-RAISE	A	a change to an always-review path (AGENTS.md at base and head) raises the lane to high-risk; no resolvable range => high-risk	bash scripts/ci/test-plan-guard.sh	guard.ts lane rules (R7)
+R4-PROOF-CLASS	A	an approvable verdict on a laned plan covers every proof class the lane requires	bash scripts/ci/test-plan-guard.sh	guard.ts: proof_classes declared per phase at new (Q7)
+R7a-HOLLOW-ENTRY	A	no proof of an approvable verdict is trivially true; a cargo test proof passes more than 0 tests; the range adds no empty Rust #[test]	bash scripts/ci/test-plan-guard.sh	guard.ts: hollow-proof checks ported over the block-declared proofs (Q7, decisions G8); the Bun range check stays shell (R7b, NG4)
+R7b-HOLLOW-BUN	A	the range adds no assertion-free Bun test; a missing checker fails closed	bash scripts/ci/test-guards.sh	scripts/install-git-hooks.sh shell step, unchanged (NG4)
+R8-JUDGE-ID	A	a high-risk or mode-full verdict carries judge independent, a judge model allowlisted in models.json and a judged SHA in range; unresolved bounds or an empty allowlist refuse	bash scripts/ci/test-plan-guard.sh	guard.ts over the v line fields judge, judge model, judged SHA (Q7)
+H3-FULL-JUDGE	A	mode full => the judge is not same-session	bash scripts/ci/test-plan-guard.sh	guard.ts over the v line mode and judge (Q7)
+R5-ACTIVE-PLAN	A	at most one non-empty plan under .monows/plans/active/ in the index	cd cli && bun test tests/unit/plan/select.test.ts	dropped per Q11: several plans may be active; a verb needs --plan <slug> only when more than one is (R15)
+PHASE-DONE	A	a completed plan shows every phase done	bash scripts/ci/test-plan-guard.sh	guard.ts: a done phase needs a current APPROVED v line (R7); counterexamples C1 and C8
+PLAN-SHAPE	A	the Goal has non-empty outcome, success_signal and authority; every R<n> carries a backticked acceptance	cd cli && bun test tests/unit/plan/verbs.test.ts	Goal fields dropped per Q20 (the Goal is unguarded prose); the acceptance half becomes a new precondition: every phase declares at least one proof (Q20)
+APPEND-ONLY	A	old Validation entries and old Log blocked/decision entries survive byte-identical, except the handoff compaction	bash scripts/ci/test-plan-guard.sh	Validation half: guard.ts, old v lines byte-equal by (phase, seq) (Q19); Log half dropped per Q8 (decisions are unguarded body prose)
+BASELINE	A	the first done sits below a baseline entry with sha, command and rc	cd cli && bun test tests/unit/plan/verbs.test.ts	new writes base: <sha> rc=<max rc> from the proofs on HEAD (Q20, decisions verb argv); guard.ts keeps base owner-verb-only (R7)
+FLOOR	A	entries already present at the historical floor commit count as old	bash scripts/ci/test-plan-guard.sh --range	subsumed: old v lines are those at the range base, compared by (phase, seq) (Q19); unmigrated plans go through the old-shape reader for one release (Q12)
+MERGE	A	entries matching a merge parent count as old; parents come from MERGE_HEAD or pre-merge-commit arguments, never the environment	bash scripts/ci/test-plan-merge.sh	pre-merge-commit runs zhrn plan guard on lines from the second parent (Q26); the merge driver unions the block by (phase, seq) (Q27)
+REVSPEC	A	a range base resolves, otherwise the guard fails closed	bash scripts/ci/test-plan-guard.sh --range	zhrn plan guard --range <base>..<head> (Q18); an unresolved revision exits 3
+RENAME	A	the old side comes from base:path, a -M rename, a legacy directory or the active/ twin	bash scripts/ci/test-plan-guard.sh	guard.ts old-side lookup through gitread; counterexample C3 (copy instead of git mv)
+SECRETS	A	no value-shaped secret or secret-bearing filename is staged	bash scripts/ci/test-guards.sh	scripts/install-git-hooks.sh shell step, unchanged (NG4)
+STALE	B	the installed pre-commit body equals the installer template	bash scripts/ci/test-plan-consumer.sh	thin hooks written by zhrn install; a zhrn too old for plan refuses plan commits with the upgrade command (Q10, surface)
+CORE-SRC	B	the guard core is extracted from the staged installer; a missing installer blocks every commit	bash scripts/ci/test-plan-consumer.sh	dropped per Q14: hooks call zhrn on PATH; without it only plan-touching commits are refused, naming the install command (Q9)
+PP-HEAD	B	a pushed ref that touches plans must be the checked-out HEAD	bash scripts/ci/test-plan-guard.sh --range	pre-push runs zhrn plan guard --range once per pushed ref (Q26, surface)
+COMMIT-MSG	B	the conventional-commit check reads the subject line only (today any line passes)	bash scripts/ci/test-plan-guard.sh --trailer	commit-msg hook: trailer check plus subject-only conventional check (Q8, Q13)
+SKILLS	B	each changed SKILL.md passes validate-skill.sh	bash scripts/ci/test-guards.sh	scripts/install-git-hooks.sh shell step, unchanged (NG4)
+PS1	C	with no plan argument exactly one non-empty active plan exists	cd cli && bun test tests/unit/plan/select.test.ts	select.ts: --plan <slug> needed only when more than one plan is active (Q11)
+PS2	C	the plan file is writable	cd cli && bun test tests/unit/plan/verbs.test.ts	verbs.ts: a writing verb refuses a plan it cannot write, naming field, rule and next action (R6)
+PS3	C	the named phase exists	cd cli && bun test tests/unit/plan/refusals.test.ts	refuse.ts and verbs.ts: an unknown phase is refused naming field, rule and next action (R6)
+PS4	C	start: the phase is planned or in-progress	cd cli && bun test tests/unit/plan/verbs.test.ts	dropped per Q6: no start transition; writes are one gate per phase plus close
+PS5	C	start: no other phase is in-progress	cd cli && bun test tests/unit/plan/verbs.test.ts	dropped per Q6: phase order comes from after: (Q17)
+PS6	C	start: every depends_on phase is done	cd cli && bun test tests/unit/plan/verbs.test.ts	gate refuses while an after: phase has no APPROVED v line, naming that phase (Q17)
+PS7	C	start/done: the plan has a ## Log section	cd cli && bun test tests/unit/plan/block.test.ts	dropped per Q8: the Log is not machine state; the block is the only state (R5)
+PS8	C	done/gate: phase, lifecycle_status and active_phase are in-progress for this phase	cd cli && bun test tests/unit/plan/verbs.test.ts	dropped per Q6: no Current State; phase status derives from v lines
+PS9	C	the first done needs a baseline line above it	cd cli && bun test tests/unit/plan/verbs.test.ts	new writes base: <sha> rc=<max rc> before any gate can exist (Q20)
+PS10	C	a gate entry names the phase and a verdict; REQUEST_CHANGES needs blockers	cd cli && bun test tests/unit/plan/refusals.test.ts	verbs.ts gate argument refusals (R6)
+PS11	C	gate: the plan has a ## Validation section	cd cli && bun test tests/unit/plan/block.test.ts	dropped per Q7: validation is v lines in the block
+PS12	C	close: the phase is checked	cd cli && bun test tests/unit/plan/verbs.test.ts	close needs a last APPROVED v line for the phase (Q16)
+PS13	C	close of a parked phase: lifecycle_status equals the active phase status	cd cli && bun test tests/unit/plan/verbs.test.ts	dropped per Q6: no Current State to skew; status derives from v lines
+PS14	C	close: every earlier phase is done	cd cli && bun test tests/unit/plan/verbs.test.ts	close refuses while any phase lacks a current APPROVED v line (R7, Q16)
+PS15	C	close: the latest verdict for the phase approves	bash scripts/ci/test-plan-guard.sh	guard.ts and close: a done phase needs a current APPROVED v line; counterexample C8 (R7)
+PS16	C	close: Current State blockers is none	cd cli && bun test tests/unit/plan/verbs.test.ts	close (decisions V-b): every phase effective v line must be approvable, so a phase whose last line is a block verdict cannot close (Q6)
+PS17	C	a write touches only owned lines, keeps the line count and reads back	bash scripts/ci/test-plan-guard.sh	each writing verb appends one line through one atomic rename (R5); guard.ts accepts only block diffs a verb could produce (R7)
+P1	D	the final close needs mode full and an independent judge (handoff.md:23), against check.md: normal lane allows a same-session gate	bash scripts/ci/test-plan-guard.sh	by lane per Q16: high-risk close needs mode full and an independent judge, normal and tiny a last APPROVED v line; counterexample C2
+P2	D	phase definitions are immutable (brainstorm-lock.md:50, to-plan.md:23)	bash scripts/ci/test-plan-guard.sh	guard.ts: phases, proofs, after: and base: change only through their owning verb (R7); phase goal text is body prose, unguarded (R5)
+P3	D	the whole Log is append-only (work-full.md:5)	cd cli && bun test tests/unit/plan/block.test.ts	dropped per Q8: decisions are body prose; the block parser never reads the body (R5)
+P4	D	a lane change needs approval (brainstorm-lock.md:55)	bash scripts/ci/test-plan-guard.sh	guard.ts: lane changes only through its owning verb (R7)
+P5	D	no <...> placeholders remain (brainstorm-lock.md:56)	cd cli && bun test tests/unit/plan/block.test.ts	dropped per Q20: the Goal is unguarded prose (counterexample C4 stays accepted)
+P6	D	a plan moves with git mv, never a copy (handoff.md:27)	bash scripts/ci/test-plan-guard.sh	guard.ts: close in place or git mv to completed/ accepted, a copy refused (decisions G3, counterexample C3)
+P7	D	absorb: names a real artifact (handoff.md:25)	cd cli && bun test tests/unit/plan/verbs.test.ts	dropped per Q8: close is a block field, there is no absorb entry
+P8	D	unique slugs, acyclic dependencies, every requirement covered (to-plan.md:32)	grep -q 'unique slugs, acyclic dependencies' skills/stages/to-plan/references/to-plan.md	prose in to-plan, unchanged; not decided by Q1-Q30 (open)
+P9	D	done/blocked entries carry check, result, source and failure_class (work-full.md:5, :26)	cd cli && bun test tests/unit/plan/verbs.test.ts	dropped per Q6: no done transition; block/unblock lines carry the blocker
+P10	D	gate preflight (check-durable.md:4)	cd cli && bun test tests/unit/plan/refusals.test.ts	gate verb preconditions with refusals (R6)
+P11	D	Validation carries requirements, rollback_point and not_independently_verified lines (check.md:30, check-validation.md:5-15)	cd cli && bun test tests/unit/plan/block.test.ts	dropped per Q7: v line fields are fixed (phase, seq, verdict, mode, judge, judge model, judged SHA, proof-set hash)
+P12	D	bounded and explore modes write nothing (work-bounded.md:4, check.md:22, brainstorm.md:16)	grep -q 'Zero-write rule' skills/stages/work/references/work-bounded.md	prose, unchanged (outside plan state)
+P13	D	stop_if and escalate_when are evaluated by the agent (work-full.md:23)	grep -q 'ADR 0017' skills/stages/work/references/work-full.md	prose by design (ADR 0017), unchanged
+P14	D	close needs no open proof gap (handoff.md:19)	grep -q 'proof gap' skills/stages/handoff/references/handoff.md	prose, unchanged; proof_gaps is not a block field (open)
+P15	D	Current State agrees with phases and Validation (check-durable.md:24, handoff.md:28)	bash scripts/ci/test-plan-guard.sh	structural: the block is the only state and status derives from v lines (R5); counterexample C8 refused by guard.ts
