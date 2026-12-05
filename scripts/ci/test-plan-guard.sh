@@ -49,6 +49,8 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 (cd "$ROOT/cli" && bun build src/cli.ts --target bun --outfile "$WORK/zhrn.js" >/dev/null) ||
   { echo "FAIL: cannot build zhrn from cli/" >&2; exit 1; }
 zhrn() { bun "$WORK/zhrn.js" "$@"; }
+printf '#!/bin/sh\nexec bun "%s/zhrn.js" plan guard "$@"\n' "$WORK" > "$WORK/zhrn-guard"
+chmod +x "$WORK/zhrn-guard"
 guard() { zhrn plan guard "$@"; }
 # Never a skip: a build without the guard fails this script.
 git init -q "$WORK/probe"
@@ -285,6 +287,8 @@ mode_default() {
   expect "old shape: Log decision entry removed refused" 1 "^refused: old Log: " guard
   git checkout -q HEAD -- "$PLAN"
 
+  judge_findings
+
   # Verb-made diffs: what the verbs write, the guard accepts.
   PLAN=.monows/plans/active/demo.md
   new_repo "$WORK/verbs"
@@ -305,6 +309,76 @@ mode_default() {
   expect "verb-made close accepted" 0 "" guard
 }
 add_plans() { git add .monows/plans 2>/dev/null || true; }
+
+# The GUARD judge's findings 1-5 (REQUEST_CHANGES on the build gate): one negative case each.
+judge_findings() {
+  local bad="test -f never.txt" badh tick='`'
+  badh=$(proof_hash "$bad")
+
+  # 1: the migrate exemption covers exactly what migrate writes, never a hand-written block.
+  new_repo "$WORK/f1"
+  PLAN=.monows/plans/active/mig.md
+  {
+    printf -- '---\nstatus: active\nlane: high-risk\n---\n# mig\n\n## Phases\n- phase_slug: %sbuild%s\n  - phase check: %s%s%s\n\n' "$tick" "$tick" "$tick" "$PROOF" "$tick"
+    printf -- '## Log\n- 2026-01-01T00:00:00Z — build — baseline: %s rc=0\n\n## Validation\n\n' "$BASE"
+    printf -- '- 2026-01-01T00:00:00Z — phase %sbuild%s — verdict: APPROVED — mode: gate\n  - %s%s%s — rc=0\n' "$tick" "$tick" "$tick" "$PROOF" "$tick"
+    printf -- '  - proof_classes: output, unit, integration\n  - judge: independent\n  - judge_model: opus\n  - judged_sha: %s\n' "$BASE"
+    printf -- '- 2026-01-02T00:00:00Z — phase %sbuild%s — verdict: REQUEST_CHANGES — mode: full\n  - judge: independent\n  - judge_model: opus\n  - judged_sha: %s\n' "$tick" "$tick" "$BASE"
+  } > "$WORK/f1-old.md"
+  stage < "$WORK/f1-old.md"
+  commit "old shape"
+  expect "finding 1: verb migrate" 0 "" zhrn plan migrate --plan mig
+  add_plans
+  expect "finding 1: verb-made migrate accepted" 0 "" guard
+  {
+    printf -- '---\nzhrn-plan: 1\nlane: high-risk\nphase: build\np: build 1 %s\t%s\n' "$CLASSES" "$bad"
+    printf 'v: build 1 APPROVED full independent bogus-model %s %s\nclose: %s\n---\n' "$SHA_D" "$badh" "$SHA_D"
+    cat "$WORK/f1-old.md"
+  } | stage
+  expect "finding 1: hand-written block over the byte-identical old body refused" 1 "^refused: mig (base|p build 1|close)" guard
+
+  # 2: no default branch fails closed (the hook's merge-base || return 1), unless ZHRN_DEFAULT_BRANCH names one.
+  new_repo "$WORK/f2"
+  git update-ref -d refs/remotes/origin/master
+  PLAN=.monows/plans/active/demo.md
+  block normal | stage
+  commit new
+  block normal "$(vline build 1 APPROVED gate same-session)" | stage
+  expect "finding 2: no origin, same-session gate on a normal plan refused (high-risk)" 1 "^refused: demo v build 1: R3" guard
+  block normal "$(vline build 1 APPROVED full independent)" | stage
+  expect "finding 2: no origin, mode full gate refused (no judge range)" 1 "^refused: demo v build 1: R8: no default branch resolves" guard
+  block normal "$(vline build 1 APPROVED gate same-session)" | stage
+  expect "finding 2: ZHRN_DEFAULT_BRANCH=master names the fork" 0 "$PROOF" env ZHRN_DEFAULT_BRANCH=master "$WORK/zhrn-guard"
+
+  # 3 and 5: after: needs the phase done; an approvable line cites the current proof set.
+  new_repo "$WORK/f3"
+  block normal | stage
+  commit new
+  local ok1 rc2 b2
+  ok1=$(vline build 1 APPROVED gate same-session)
+  rc2=$(vline build 2 REQUEST_CHANGES gate same-session)
+  block normal "$ok1" "$rc2" | stage
+  commit gates
+  block normal "$ok1" "$rc2" "$(vline ship 1 APPROVED gate same-session)" | stage
+  expect "finding 3: ship APPROVED while build ends on REQUEST_CHANGES refused" 1 "^refused: demo v ship 1: after: phase build is not done" guard
+  b2="p: build 2 $CLASSES$TAB$bad"
+  block normal "$ok1" "$rc2" "$b2" | stage
+  commit amend
+  block normal "$ok1" "$rc2" "$b2" "$(vline build 3 APPROVED gate same-session "$H")" | stage
+  expect "finding 5: APPROVED citing the superseded proof set refused" 1 "^refused: demo v build 3: proof hash $H names proof set build 1, superseded by build 2" guard
+
+  # 4: an emptied or deleted plan is a removed block, not a skip.
+  new_repo "$WORK/f4"
+  block high-risk "$(vline build 1 REQUEST_CHANGES full independent)" | stage
+  commit new
+  : > "$PLAN"
+  git add "$PLAN"
+  expect "finding 4: plan truncated to 0 bytes refused" 1 "^refused: demo block: the zhrn-plan block was removed" guard
+  git rm -q -f "$PLAN"
+  expect "finding 4: plan deleted refused" 1 "^refused: demo block: the plan was deleted" guard
+  git reset -q --hard
+  PLAN=.monows/plans/active/demo.md
+}
 old_plan() { # <verdict> <command>: the five-section shape, one Validation entry
   local tick='`'
   printf -- '---\nstatus: active\nlane: normal\n---\n# old\n\n## Log\n- 2026-01-01T00:00:00Z — build — decision — keep\n\n## Validation\n\n'
