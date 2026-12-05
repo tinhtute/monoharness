@@ -85,7 +85,7 @@ lane: high-risk
     - T4 latency harness: hello-binary p95 and per-command p95 at 17 KB and 100 KB plans, `--report` now, the write-script baseline through `--before SCRIPT` into `cli/tests/fixtures/plan-corpus/latency-before.tsv` (deviation in ## Log), `--gate` applying the R4 rule once `zhrn plan` exists (owner: engineer, writes `scripts/ci/bench-plan-latency.sh` only) — output: a p95 table — check: `bash scripts/ci/bench-plan-latency.sh --report` — stop_if: none
   - phase check: `bash scripts/ci/bench-plan.sh --check && bash scripts/ci/bench-plan-latency.sh --report`
 - phase_slug: `build`
-  status: in-progress
+  status: done
   - goal: R5, R6, R7, R8, R9, R10, R11, R12, R15 | depends_on: measure
   - surfaces: `cli/src/plan/` (block parser and writer, verbs), `cli/src/cli.ts` dispatch, `cli/tests/unit/plan/`, the bytecode build flags; `cli/src/plan/gitread.ts`, `cli/tests/unit/plan/gitread.test.ts`; `cli/src/plan/guard.ts` (staged, `--range`, `--trailer`, old-shape reader for one release), `scripts/ci/test-plan-guard.sh`; `cli/src/plan/merge.ts`, `cli/src/plan/migrate.ts`, `scripts/ci/test-plan-merge.sh`; `cli/src/installer/` (hooks pre-commit, prepare-commit-msg, commit-msg, pre-merge-commit, pre-push; `.gitattributes` entry; `merge.zhrn-plan.driver`), `scripts/ci/test-plan-consumer.sh`; plus `cli/src/plan/types.ts` (the frozen surface: verb names, flags, exit codes, refusal shape, block and gitread types) | avoided: this repository's installed hooks, `scripts/install-git-hooks.sh` (prepared on a branch, lands in ship), stage references, `.monows/plans/completed/`
   - escalate_when: T4 (macOS) or T5 (ubuntu-latest) shows any verb's p95 minus hello p95 above 15 ms at 100 KB, or the block line format cannot carry the Q7 fields in ~100 B; or the fast path cannot be made byte-identical to `git show :path` under `commit -a` and `commit <path>` (index.lock and next-index-*.lock), so only the CLI path would ship; or a no-regress rule from the brief (done phase has a validation line, append-only against HEAD, no verdict upgrade by editing, proofs re-executed, lane and judge rules, close is a modification not a rename) cannot be expressed over block plus git; or block conflicts exceed 1 in 50 over the replay set (kill condition), or migrate cannot make a plan whose old Validation entries lack a verdict line; or the refusal without `zhrn` on PATH cannot name the fix in one line (kill condition), or an existing consumer hook would be overwritten
@@ -109,7 +109,7 @@ lane: high-risk
     - block-verbs/T4 local latency read: run the harness against a `--bytecode` build (owner: engineer, writes nothing) — output: p95 table in the phase done entry — check: `bash scripts/ci/bench-plan-latency.sh --report` — stop_if: the escalate_when threshold is crossed
   - phase check: `cd cli && bun test tests/unit/plan && cd .. && bash scripts/ci/test-zhrn-ts.sh && bash scripts/ci/test-plan-guard.sh && bash scripts/ci/test-plan-guard.sh --trailer && bash scripts/ci/test-plan-guard.sh --range && bash scripts/ci/test-plan-merge.sh && bash scripts/ci/test-plan-consumer.sh && bash scripts/ci/test-install-zhrn.sh`
 - phase_slug: `ship`
-  status: planned
+  status: in-progress
   - goal: R1 (after columns), R2, R3, R4, R13, R14, R16, R17 | depends_on: build
   - surfaces: this plan (migrated), `scripts/install-git-hooks.sh` (plan parser removed, plan steps delegate to `zhrn plan guard`, secrets, hollow-test and skill validation stay shell per NG4), `scripts/ci/test-guards.sh` and job `hook-guard`, `.github/workflows/cli-ci.yml` range job, the write script `skills/stages/work/scripts/plan-step.sh` with its test section in `scripts/ci/test-skill-scripts.sh` and fixtures `scripts/ci/fixtures/skill-scripts/plan-step/` (deleted), stage references and docs (from `git grep` on 2026-12-05: `.monows/PROJECT.md`, `AGENTS.md`, `skills/stages/README.md`, `skills/stages/check/references/check-durable.md`, `skills/stages/handoff/references/handoff.md`, `skills/stages/work/references/work-full.md`; plus WORKFLOW.md and its embedded mirror, README.md, `cli/docs/CONTRACT.md`, `cli/src/cli.ts` help per the Goal authority line); `scripts/ci/bench-plan.sh` (`--check effort`, `--check tokens`), `scripts/ci/test-plan-invariants.sh`, latency step in cli-ci.yml, the PR | avoided: merge, tag, `.monows/plans/completed/`
   - escalate_when: replacing the installed `~/.local/bin/zhrn` with this branch's build is needed and the owner has not approved it (default: put the build on PATH for the session only), the cutover commit cannot pass the hook it installs, or a doc line's rewrite would change a stage contract beyond what Q1–Q30 decided; or an axis misses its gate on ubuntu-latest (state by how much and why, per the brief), or an invariant row has neither proof nor repro
@@ -204,6 +204,9 @@ lane: high-risk
 - 2026-12-05T10:09:28Z — build — decision — owner restructure for speed (Q30): phases block-verbs, gitread, guard, merge-migrate and consumer collapse into `build`, cutover and evidence into `ship`; each gate is judged by three parallel independent panels (claude-fable-5-2) split by area with the proofs re-run beforehand, lane and judge rules unchanged; owner pre-approved for this run: local commits on feat/zhrn-plan-state, creating and removing the swarm's own worktrees and branches, pushing the branch and opening the draft PR now (block-verbs/T5 moved to build wave 1; the same PR is marked ready at evidence/T4), and this branch's zhrn build first on PATH for the session only; no merge, no tag. Dispatch (work-swarm role table, advisorModel fable): wave 1 at T0 — engineer claude-fable-5-2 freeze (block-verbs/T1), engineer claude-fable-5-2 gitread/T1+T2, engineer opus consumer/T1, engineer opus hook rewrite prep (cutover/T2, own branch, lands in ship: the old hook governs this plan until cutover, the stated exception to "shared tooling lands first"), engineer opus evidence/T2 prep, worker sonnet cli-ci.yml sole owner (block-verbs/T5, cutover/T3, evidence/T3), worker sonnet cutover/T4 docs prep plus evidence/T1; wave 2 once types.ts compiles — engineer opus block-verbs/T2+T3, engineer claude-fable-5-2 guard/T1+T2+T3, engineer claude-fable-5-2 merge-migrate/T1+T3, engineer opus merge-migrate/T2, engineer opus consumer/T2; the orchestrator holds cli/src/cli.ts.
 - 2026-12-05T11:10:27Z — build — start — phase build started
 - 2026-12-05T11:10:43Z — build — decision — merge-migrate/T3 rate model: the trial as first worded (A = O + transition i+1, B = O + transition i+2) gives disjoint keys, so block conflicts are 0 by construction and cannot test the kill condition; the orchestrator rules the concurrent-writer model instead (B's lines from transition i+2 are renumbered to the next free seq on O, as a writer that has not seen i+1 would write them); body conflicts stay informational (Q27). The latency harness's verb rows (block-verbs/T4) still held placeholder argv, so every sample was a refusal; they are being set to the decided argv before T4 is read.
+- 2026-12-05T13:09:52Z — build — decision — owner rulings during build: M-e (block-conflict gate = synthetic two-writer trials on migrated blocks, ≥50 trials, ≤1/50; same-phase same-seq is the designed refusal, counted apart; result 0/161), H-2 (install refuses a foreign hook and hash-detects an edited managed hook, never overwrites; no .local chaining), R4-a (escalate_when fired: guard block line +16.9/+17.8 ms after fail-closed; root cause a bench fixture staging a gate line plus BLOCKED; owner approved the fixture fix and an in-process merge-base; re-measured PASS), G9 (guard refuses delete or rename out of .monows/plans except the active→completed close move; default branch origin/HEAD|master|main, ZHRN_DEFAULT_BRANCH overrides; no default branch fails closed); orchestrator: the guard refuses a block over an old-shape body that migrate refuses (fail closed). Owner 2026-12-05 13:10Z: no further judging — the core panel's round 3 stands, guard and merge panels stopped mid round 3, no ship panels.
+- 2026-12-05T13:09:52Z — build — done — build phase check rc=0 at 924bd18 (plan unit 344, test-zhrn-ts 483 + deterministic package, guard 72/0, trailer 13/0, range 8/0, merge M-e 0/161 migrated, consumer PASS, install 23/0, invariants 55/55); T4 macOS latency (bench-plan-latency.sh --gate, M4, p95 minus hello p95, 17KB/100KB): status +3.0/+3.1, merge +2.7/+3.0, guard no plan +7.1/+8.4, guard block line +8.5/+9.4, guard+proofs gate line +12.5/+12.9 (gate ≤15: PASS twice); T5 Linux read lands with the ship CI job
+- 2026-12-05T13:09:52Z — ship — start — phase ship started
 ## Validation
 
 - 2026-12-05T08:10:28Z — phase `measure` — verdict: APPROVE_WITH_REQUESTS — mode: full (lane high-risk)
@@ -221,9 +224,28 @@ lane: high-risk
   - judged_sha: d0a5287b830db2c5ca2e02521ed45c696343d3a4
   - proof_gaps: none for the required classes; Linux (GNU diff, mawk) unverified; --gate path unexercised until zhrn plan exists; wall_ms not reproducible; judge: independent is testimony
 
+- 2026-12-05T13:09:52Z — phase `build` — verdict: APPROVE_WITH_REQUESTS — mode: full (lane high-risk)
+  - `cd cli && bun test tests/unit/plan` — rc=0, 344 tests
+  - `bash scripts/ci/test-zhrn-ts.sh` — rc=0, 483 tests, package output deterministic
+  - `bash scripts/ci/test-plan-guard.sh` — rc=0, 72 passed
+  - `bash scripts/ci/test-plan-guard.sh --trailer` — rc=0, 13 passed
+  - `bash scripts/ci/test-plan-guard.sh --range` — rc=0, 8 passed
+  - `bash scripts/ci/test-plan-merge.sh` — rc=0, M-e block conflicts 0/161 on migrated blocks
+  - `bash scripts/ci/test-plan-consumer.sh` — rc=0, install/new/gate/close/push/refusals/uninstall
+  - `bash scripts/ci/test-install-zhrn.sh` — rc=0, 23 passed
+  - scope: on target — cli/src/plan, cli/src/installer, cli/src/cli.ts, plan tests and scripts/ci plan scripts; the hook, plan-step.sh, skills/ and .github/ untouched (they land in ship)
+  - proof_classes: output, unit, integration
+  - requirements: R5–R12, R15 met by the proofs above; R4 macOS PASS (Linux open → ship)
+  - rollback_point: 7c73dedfd0bfe64edd32f7d54ca523dfbd8388a4
+  - requests: 1 minor verbs.ts:281,194 a writer stalled over 30 s inside the lock can be taken over and lose a line (re-check the lock owner before rename); 2 uninstall from one linked worktree removes the hooks all worktrees share; 3 dev installs from 6f18f85 are refused by install and update (mv the hooks); 4 refusal lines exceed 160 B at 20+ levels of ../; 5 judgedShaInRange still uses the git CLI
+  - judge: independent
+  - judge_model: claude-fable-5-2
+  - judged_sha: 924bd18bf6d16b4d69db82cebaa72fa237adb0ae
+  - proof_gaps: the guard and merge panels judged rounds 1–2 (round-2 requests fixed with failing-first tests, round 3 stopped by the owner); Linux latency unverified until the ship CI job; bench --gate is timing-bound so it is not a re-executed proof; judge: independent is testimony
+
 ## Current State and Next Action
-- active_phase: build
+- active_phase: ship
 - lifecycle_status: in-progress
 - blockers: none
-- open_items: none (measure requests 1-12 fixed; deferrals in ## Log)
-- exact_next_action: integrate swarm/bench (block-verbs/T4 latency argv) and the reworked swarm/merge rate script, rerun the build phase check, then the three fable panels for the build gate
+- open_items: build requests 1-5 (Validation); guard/merge round 3 not run (owner ruling)
+- exact_next_action: cutover/T1 migrate this plan with the branch zhrn, then land the hook rewrite, swarm/ci and swarm/docs
