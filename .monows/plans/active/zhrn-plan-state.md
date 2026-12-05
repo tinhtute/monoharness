@@ -12,6 +12,7 @@ p: build 1 output,unit,integration	cd cli && bun test tests/unit/plan	bash scrip
 p: ship 1 output,unit,integration	cd cli && bun test && cd .. && ! git grep -n -e 'plan-step.sh' -e 'No lifecycle CLI' -- ':!.monows/plans' && bash scripts/ci/test-guards.sh && bash scripts/ci/test-plan-guard.sh --range && bash scripts/ci/validate-skills.sh && bash scripts/ci/bench-plan.sh --check && bash scripts/ci/bench-plan.sh --check effort && bash scripts/ci/bench-plan.sh --check tokens && bash scripts/ci/test-plan-invariants.sh
 v: measure 1 APPROVE_WITH_REQUESTS full independent claude-fable-5-2 d0a5287b830db2c5ca2e02521ed45c696343d3a4 6b2c4952367e
 v: build 1 APPROVE_WITH_REQUESTS full independent claude-fable-5-2 924bd18bf6d16b4d69db82cebaa72fa237adb0ae ceaa56d82d23
+v: ship 1 REQUEST_CHANGES full independent claude-opus-5-5 11dedde20e33e45c54c387075f1d764ac0bca94f b4e695e2f653
 ---
 ---
 status: active
