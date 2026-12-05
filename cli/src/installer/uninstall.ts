@@ -29,6 +29,7 @@ import {
 import { planRetirement, retiredLegacyPaths } from './retirement'
 import { unregister } from './registry'
 import { assertMigratable, LEGACY_GITIGNORE_WANTS, legacyAgentsSpan, pruneLegacyState, relocateOperations, statePath } from './legacy'
+import { attributeUninstallOperations, probeGit, removeHooks, unsetMergeDriver } from './consumer'
 
 const AGENTS_CREATED_HEADER = '# Agents'
 
@@ -303,6 +304,10 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
     for (const line of [...gitignoreWants, ...LEGACY_GITIGNORE_WANTS]) nextLedger.remove(KIND_GITIGNORE, line)
   }
 
+  const attribute = attributeUninstallOperations(root, nextLedger)
+  operations.push(...attribute.operations)
+  bodyOutput += attribute.output
+
   const manifestOperation = files.size === 0
     ? removeFileOperation(MANIFEST_FILE, manifestBytes)
     : stateWrite(MANIFEST_FILE, serializeBaseManifest(version, new Date().toISOString(), files), manifestBytes)
@@ -316,6 +321,8 @@ export function uninstallProject(inputRoot: string, version = '0.0.0-dev'): Unin
   pruneEmptyStateDirectories(root)
   pruneLegacyState(root)
   let output = retirement.output + bodyOutput
+  const wiring = probeGit(root)
+  if (wiring !== undefined) output += removeHooks(root, wiring) + unsetMergeDriver(root)
   const registryWarning = unregister(root)
   if (registryWarning !== undefined) output += `warning    repo registry not updated: ${registryWarning}\n`
   if (kept.length === 0) {

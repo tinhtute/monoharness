@@ -1,0 +1,285 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { HOOK_MARKER, INSTALL_COMMAND, MERGE_DRIVER_COMMAND, PLAN_ATTRIBUTE_LINE, PLAN_HOOKS } from '../../../src/installer/consumer'
+import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { testEnv } from '../../helpers/env'
+
+afterAll(removeTempDirs)
+
+const repoRoot = resolve(import.meta.dir, '..', '..', '..')
+const cli = join(repoRoot, 'src', 'cli.ts')
+const realGit = Bun.which('git') as string
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+
+interface Fixture {
+  root: string
+  home: string
+  bin: string
+  config: string
+}
+
+// Every spawn gets an explicit PATH (a temp bin holding git, then /usr/bin:/bin) and no
+// global or system git config: the session's own zhrn and hooksPath must never leak in.
+function env(fixture: Fixture, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return testEnv({
+    PATH: `${fixture.bin}:/usr/bin:/bin`,
+    HOME: fixture.home,
+    XDG_CONFIG_HOME: fixture.config,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    ...extra,
+  })
+}
+
+function git(fixture: Fixture, args: string[], cwd = fixture.root) {
+  return spawnSync('git', args, { cwd, encoding: 'utf8', env: env(fixture) })
+}
+
+function ok(result: { status: number | null; stdout: string; stderr: string }): string {
+  if (result.status !== 0) throw new Error(`exit ${result.status}: ${result.stderr}${result.stdout}`)
+  return result.stdout
+}
+
+function zhrn(fixture: Fixture, command: 'install' | 'uninstall') {
+  return spawnSync(process.execPath, [cli, command, '--root', fixture.root], { cwd: repoRoot, encoding: 'utf8', env: env(fixture) })
+}
+
+function fixture(): Fixture {
+  const f: Fixture = {
+    root: tempDir('zhrn-consumer-repo-'),
+    home: tempDir('zhrn-consumer-home-'),
+    bin: tempDir('zhrn-consumer-bin-'),
+    config: tempDir('zhrn-consumer-config-'),
+  }
+  symlinkSync(realGit, join(f.bin, 'git'))
+  ok(git(f, ['init', '-q', '-b', 'main']))
+  for (const [key, value] of [['user.name', 't'], ['user.email', 't@t'], ['commit.gpgsign', 'false']]) ok(git(f, ['config', key as string, value as string]))
+  writeFileSync(join(f.root, 'README.md'), 'consumer\n')
+  ok(git(f, ['add', 'README.md']))
+  ok(git(f, ['commit', '-q', '-m', 'init']))
+  return f
+}
+
+function hooksDir(f: Fixture): string {
+  return join(f.root, '.git', 'hooks')
+}
+
+function driverConfig(f: Fixture): string {
+  return git(f, ['config', '--local', '--get-regexp', '^merge\\.zhrn-plan']).stdout
+}
+
+function stub(path: string, body: string): void {
+  mkdirSync(resolve(path, '..'), { recursive: true })
+  writeFileSync(path, `#!/bin/sh\n${body}\n`)
+  chmodSync(path, 0o755)
+}
+
+// A zhrn new enough to have `plan`: logs every call, guard always passes.
+function recordingZhrn(path: string, log: string): void {
+  stub(path, `printf '%s\\n' "$*" >> '${log}'\nexit 0`)
+}
+
+function commit(f: Fixture, path: string, content: string) {
+  mkdirSync(resolve(f.root, path, '..'), { recursive: true })
+  writeFileSync(join(f.root, path), content)
+  ok(git(f, ['add', path]))
+  return git(f, ['commit', '-q', '-m', `chore: ${path}`])
+}
+
+describe('consumer wiring: install and uninstall', () => {
+  test('no zhrn on the fixture PATH', () => {
+    expect(Bun.which('zhrn', { PATH: '/usr/bin:/bin' })).toBeNull()
+  })
+
+  test('install writes five hooks, the attribute and the driver; uninstall removes them and leaves git status clean', () => {
+    const f = fixture()
+    const installed = zhrn(f, 'install')
+    expect(installed.stderr).toBe('')
+    expect(installed.status).toBe(0)
+    for (const name of PLAN_HOOKS) {
+      const path = join(hooksDir(f), name)
+      expect(existsSync(path), name).toBe(true)
+      expect(statSync(path).mode & 0o111, name).not.toBe(0)
+      const body = readFileSync(path, 'utf8')
+      expect(body.startsWith('#!/bin/sh\n')).toBe(true)
+      expect(body).toContain(HOOK_MARKER)
+      expect(body).toContain('zhrn plan guard')
+      expect(installed.stdout).toContain(`installed  .git/hooks/${name} (plan hook)`)
+    }
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe(`${PLAN_ATTRIBUTE_LINE}\n`)
+    expect(driverConfig(f)).toBe(`merge.zhrn-plan.name zhrn plan merge driver\nmerge.zhrn-plan.driver ${MERGE_DRIVER_COMMAND}\n`)
+    expect(git(f, ['check-attr', 'merge', '--', '.monows/plans/active/x.md']).stdout).toBe('.monows/plans/active/x.md: merge: zhrn-plan\n')
+
+    const again = zhrn(f, 'install')
+    expect(again.status).toBe(0)
+    expect(again.stdout).toContain('current    .git/hooks/pre-commit (plan hook)')
+    expect(again.stdout).toContain('current    .gitattributes (plan merge attribute present)')
+
+    const removed = zhrn(f, 'uninstall')
+    expect(removed.stderr).toBe('')
+    expect(removed.status).toBe(0)
+    for (const name of PLAN_HOOKS) expect(existsSync(join(hooksDir(f), name)), name).toBe(false)
+    expect(existsSync(join(f.root, '.gitattributes'))).toBe(false)
+    expect(driverConfig(f)).toBe('')
+    expect(readFileSync(join(f.root, '.git', 'config'), 'utf8')).not.toContain('zhrn-plan')
+    expect(git(f, ['status', '--porcelain']).stdout).toBe('')
+  })
+
+  test('a consumer .gitattributes keeps its own lines and comes back byte-identical', () => {
+    const f = fixture()
+    writeFileSync(join(f.root, '.gitattributes'), '*.png binary')
+    ok(git(f, ['add', '.gitattributes']))
+    ok(git(f, ['commit', '-q', '-m', 'attrs']))
+    expect(zhrn(f, 'install').status).toBe(0)
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe(`*.png binary\n${PLAN_ATTRIBUTE_LINE}\n`)
+    expect(zhrn(f, 'uninstall').status).toBe(0)
+    expect(readFileSync(join(f.root, '.gitattributes'), 'utf8')).toBe('*.png binary\n')
+    // Only the missing final newline differs from the committed bytes.
+    expect(git(f, ['diff', '--stat']).stdout).toBe(' .gitattributes | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n')
+  })
+
+  test('an existing foreign hook is never clobbered: install refuses before any mutation', () => {
+    const f = fixture()
+    const foreign = '#!/bin/sh\necho consumer hook\n'
+    writeFileSync(join(hooksDir(f), 'commit-msg'), foreign)
+    chmodSync(join(hooksDir(f), 'commit-msg'), 0o755)
+    const result = zhrn(f, 'install')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toBe('error: refused: git hooks: .git/hooks/commit-msg exists and was not written by zhrn; zhrn never overwrites or chains a foreign hook; next: move it aside (fold its checks back in after `zhrn plan guard`), then rerun zhrn install\n')
+    expect(readFileSync(join(hooksDir(f), 'commit-msg'), 'utf8')).toBe(foreign)
+    for (const name of PLAN_HOOKS.filter((name) => name !== 'commit-msg')) expect(existsSync(join(hooksDir(f), name)), name).toBe(false)
+    for (const path of ['AGENTS.md', '.gitattributes', '.zhrn']) expect(existsSync(join(f.root, path)), path).toBe(false)
+    expect(driverConfig(f)).toBe('')
+  })
+
+  test('uninstall removes only zhrn hooks and reports a foreign one as kept', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    writeFileSync(join(hooksDir(f), 'pre-push'), '#!/bin/sh\nexit 0\n')
+    const result = zhrn(f, 'uninstall')
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('KEPT      .git/hooks/pre-push (not written by zhrn)')
+    expect(readFileSync(join(hooksDir(f), 'pre-push'), 'utf8')).toBe('#!/bin/sh\nexit 0\n')
+    expect(existsSync(join(hooksDir(f), 'pre-commit'))).toBe(false)
+  })
+
+  test('the hooks land where git looks for them (core.hooksPath)', () => {
+    const f = fixture()
+    ok(git(f, ['config', 'core.hooksPath', '.githooks']))
+    expect(zhrn(f, 'install').status).toBe(0)
+    for (const name of PLAN_HOOKS) expect(existsSync(join(f.root, '.githooks', name)), name).toBe(true)
+    expect(existsSync(join(hooksDir(f), 'pre-commit'))).toBe(false)
+    expect(zhrn(f, 'uninstall').status).toBe(0)
+    for (const name of PLAN_HOOKS) expect(existsSync(join(f.root, '.githooks', name)), name).toBe(false)
+  })
+
+  test('a root that is not a git work tree gets no wiring', () => {
+    const f = fixture()
+    const plain = tempDir('zhrn-consumer-plain-')
+    const result = spawnSync(process.execPath, [cli, 'install', '--root', plain], { cwd: repoRoot, encoding: 'utf8', env: env(f) })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('skipped    plan hooks, .gitattributes and merge driver (not the top level of a git work tree)')
+    expect(existsSync(join(plain, '.gitattributes'))).toBe(false)
+  })
+})
+
+describe('consumer wiring: hooks at commit and push time', () => {
+  test('without zhrn on PATH only commits touching .monows/plans/ are refused, with the install command', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    expect(commit(f, 'src/a.txt', 'a\n').status).toBe(0)
+    const refused = commit(f, '.monows/plans/active/p.md', '# p\n')
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toBe(`refused: .monows/plans/: zhrn is not on PATH, so plan changes cannot be guarded; next: ${INSTALL_COMMAND}\n`)
+    expect(git(f, ['log', '--format=%s']).stdout).toBe('chore: src/a.txt\ninit\n')
+  })
+
+  test('zhrn installed but off PATH: the refusal names the PATH fix', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    recordingZhrn(join(f.home, '.local', 'bin', 'zhrn'), join(f.home, 'calls.log'))
+    const refused = commit(f, '.monows/plans/active/p.md', '# p\n')
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toBe('refused: .monows/plans/: zhrn is not on PATH, so plan changes cannot be guarded; next: export PATH="$HOME/.local/bin:$PATH"\n')
+  })
+
+  test('a zhrn too old to have plan refuses only plan commits, with the upgrade command', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    stub(join(f.bin, 'zhrn'), "echo \"error: unknown command '$1'\" >&2\nexit 2")
+    expect(commit(f, 'src/a.txt', 'a\n').status).toBe(0)
+    const refused = commit(f, '.monows/plans/active/p.md', '# p\n')
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toBe(`refused: .monows/plans/: the zhrn on PATH is too old to have the plan command, so plan changes cannot be guarded; next: ${INSTALL_COMMAND}\n`)
+  })
+
+  test('with zhrn on PATH each hook calls zhrn plan guard with its arguments', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    const log = join(f.home, 'calls.log')
+    recordingZhrn(join(f.bin, 'zhrn'), log)
+    expect(commit(f, '.monows/plans/active/p.md', '# p\n').status).toBe(0)
+    expect(readFileSync(log, 'utf8')).toBe([
+      'plan --help', 'plan guard --staged',
+      'plan --help', 'plan guard --trailer prepare .git/COMMIT_EDITMSG',
+      'plan --help', 'plan guard --trailer check .git/COMMIT_EDITMSG',
+      '',
+    ].join('\n'))
+  })
+
+  test('pre-merge-commit guards a merge commit', () => {
+    const f = fixture()
+    expect(zhrn(f, 'install').status).toBe(0)
+    const log = join(f.home, 'calls.log')
+    ok(git(f, ['checkout', '-q', '-b', 'side']))
+    expect(commit(f, 'side.txt', 's\n').status).toBe(0)
+    ok(git(f, ['checkout', '-q', 'main']))
+    expect(commit(f, 'main.txt', 'm\n').status).toBe(0)
+    recordingZhrn(join(f.bin, 'zhrn'), log)
+    ok(git(f, ['merge', '-q', '--no-edit', 'side']))
+    expect(readFileSync(log, 'utf8').split('\n').filter((line) => line === 'plan guard --staged')).toHaveLength(1)
+  })
+
+  test('pre-push passes the pushed range: empty-tree base for a new root branch, the remote sha after', () => {
+    const f = fixture()
+    const remote = tempDir('zhrn-consumer-remote-')
+    ok(git(f, ['init', '-q', '--bare', remote], remote))
+    ok(git(f, ['remote', 'add', 'origin', remote]))
+    expect(zhrn(f, 'install').status).toBe(0)
+    const log = join(f.home, 'calls.log')
+    recordingZhrn(join(f.bin, 'zhrn'), log)
+    const first = ok(git(f, ['rev-parse', 'HEAD'])).trim()
+    ok(git(f, ['push', '-q', 'origin', 'main']))
+    expect(readFileSync(log, 'utf8')).toContain(`plan guard --range ${EMPTY_TREE}..${first}\n`)
+    expect(commit(f, 'b.txt', 'b\n').status).toBe(0)
+    const second = ok(git(f, ['rev-parse', 'HEAD'])).trim()
+    ok(git(f, ['push', '-q', 'origin', 'main']))
+    expect(readFileSync(log, 'utf8')).toContain(`plan guard --range ${first}..${second}\n`)
+    ok(git(f, ['checkout', '-q', '-b', 'topic']))
+    expect(commit(f, 'c.txt', 'c\n').status).toBe(0)
+    const third = ok(git(f, ['rev-parse', 'HEAD'])).trim()
+    ok(git(f, ['push', '-q', 'origin', 'topic']))
+    expect(readFileSync(log, 'utf8')).toContain(`plan guard --range ${second}..${third}\n`)
+  })
+
+  test('pre-push without zhrn refuses only a push carrying plan changes', () => {
+    const f = fixture()
+    const remote = tempDir('zhrn-consumer-remote-')
+    ok(git(f, ['init', '-q', '--bare', remote], remote))
+    ok(git(f, ['remote', 'add', 'origin', remote]))
+    ok(git(f, ['push', '-q', 'origin', 'main']))
+    expect(zhrn(f, 'install').status).toBe(0)
+    expect(commit(f, 'src/a.txt', 'a\n').status).toBe(0)
+    expect(git(f, ['push', '-q', 'origin', 'main']).status).toBe(0)
+    mkdirSync(join(f.root, '.monows/plans/active'), { recursive: true })
+    writeFileSync(join(f.root, '.monows/plans/active/p.md'), '# p\n')
+    ok(git(f, ['add', '.monows/plans/active/p.md']))
+    // --no-verify skips pre-commit and commit-msg, not prepare-commit-msg; bypass it with an empty hooks path.
+    expect(git(f, ['-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'plan']).status).toBe(0)
+    const refused = git(f, ['push', '-q', 'origin', 'main'])
+    expect(refused.status).not.toBe(0)
+    expect(refused.stderr).toContain(`refused: .monows/plans/: zhrn is not on PATH, so plan changes cannot be guarded; next: ${INSTALL_COMMAND}\n`)
+  })
+})
