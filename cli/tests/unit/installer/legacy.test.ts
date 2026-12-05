@@ -27,8 +27,7 @@ import {
   LEGACY_STATE_IGNORE_LINE,
   relocateOperations,
 } from '../../../src/installer/legacy'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
-import { testEnv } from '../../helpers/env'
+import { removeTempDirs, tempDir, testEnv } from '../../helpers'
 
 afterAll(removeTempDirs)
 

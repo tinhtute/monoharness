@@ -2,8 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
-import { testEnv } from '../../helpers/env'
+import { removeTempDirs, tempDir, testEnv } from '../../helpers'
 
 afterAll(removeTempDirs)
 

@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { agentsBlockOf, canonicalAgentsBlock, normalizeBlockTail } from '../projection/documents'
-import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
+import { agentsBlockOf, canonicalAgentsBlock, embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow, normalizeBlockTail } from '../projection/documents'
 import { AGENTS_TARGET, PROJECT_TARGET, STATE_DIR, TOOL_NAME, WORKFLOW_TARGET } from './paths'
 import { bothStateDirs, LEGACY_STATE_DIR, legacyStateOnly } from './legacy'
 import { registered } from './registry'

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { removeTempDirs, tempDir } from '../../helpers'
 
 afterAll(removeTempDirs)
 

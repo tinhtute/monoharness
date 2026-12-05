@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Operation } from '../transaction/plan'
-import { sha256 } from '../projection/merge-policies'
+import { sha256 } from '../projection/documents'
 import { KIND_FILE, ORIGIN_CREATED, ORIGIN_PREEXISTING, OwnershipLedger } from './ownership'
 import { originalFileNames, ORIGINAL_DIR, PLAYBOOK_DIR_TGT } from './paths'
 import { statePath } from './legacy'

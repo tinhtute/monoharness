@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadOwnershipWithLegacySeed, ORIGIN_CREATED, ORIGIN_PREEXISTING, ORIGIN_UNKNOWN, OwnershipLedger, KIND_FILE, KIND_GITIGNORE } from '../../../src/installer/ownership'
 import { OWNERSHIP_FILE, originalFileNames, ORIGINAL_DIR, safePath } from '../../../src/installer/paths'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { removeTempDirs, tempDir } from '../../helpers'
 
 afterAll(removeTempDirs)
 

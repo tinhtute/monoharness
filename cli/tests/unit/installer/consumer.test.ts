@@ -3,8 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { HOOK_MARKER, INSTALL_COMMAND, MERGE_DRIVER_COMMAND, PLAN_ATTRIBUTE_LINE, PLAN_HOOKS } from '../../../src/installer/consumer'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
-import { testEnv } from '../../helpers/env'
+import { removeTempDirs, tempDir, testEnv } from '../../helpers'
 
 afterAll(removeTempDirs)
 

@@ -4,8 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BLOCK_BEGIN, BLOCK_END, ORIGINAL_DIR, originalFileNames } from '../../../src/installer/paths'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
-import { testEnv } from '../../helpers/env'
+import { removeTempDirs, tempDir, testEnv } from '../../helpers'
 
 afterAll(removeTempDirs)
 

@@ -2,8 +2,8 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
-import { testEnv } from '../../helpers/env'
+import { removeTempDirs, tempDir, testEnv } from '../../helpers'
+import { parseBaseManifest, serializeBaseManifest } from '../../../src/installer/manifest'
 
 afterAll(removeTempDirs)
 
@@ -146,5 +146,27 @@ describe('check drift summary', () => {
     expect(check.status).toBe(1)
     expect(check.stdout).toContain(`current  ${roots[2]}\n`)
     expect(check.stdout.endsWith('2 repository(ies) drifted — run `zhrn update` in each.\n')).toBe(true)
+  })
+})
+
+describe('base manifest', () => {
+  test('parses the Rust manifest shape', () => {
+    const parsed = parseBaseManifest(new TextEncoder().encode(JSON.stringify({
+      zhrn_version: '0.24.0',
+      installed_at: '2026-01-01T00:00:00Z',
+      files: [{ path: '.monows/WORKFLOW.md', sha256: 'abc' }],
+    })))
+    expect(parsed.zhrnVersion).toBe('0.24.0')
+    expect(parsed.files.get('.monows/WORKFLOW.md')).toBe('abc')
+  })
+
+  test('serializes files in sorted order', () => {
+    const output = serializeBaseManifest('1', 'now', new Map([['z', '1'], ['a', '2']]))
+    expect(output.indexOf('"path":"a"')).toBeLessThan(output.indexOf('"path":"z"'))
+    expect(output.endsWith('\n')).toBe(true)
+  })
+
+  test('fails closed on malformed manifests', () => {
+    expect(() => parseBaseManifest(new TextEncoder().encode('{"files":{}}'))).toThrow(/expected/)
   })
 })

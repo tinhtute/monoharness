@@ -1,8 +1,7 @@
 import { lstatSync, readFileSync, rmdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
-import { agentsSpan, gitignoreWants } from '../projection/documents'
-import { sha256 } from '../projection/merge-policies'
+import { agentsSpan, gitignoreWants, sha256 } from '../projection/documents'
 import { parseBaseManifest, serializeBaseManifest } from './manifest'
 import {
   AGENTS_TARGET,

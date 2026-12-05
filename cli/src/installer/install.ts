@@ -1,9 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { executeTransaction, type Operation } from '../transaction/plan'
-import { canonicalAgentsBlock, applyAgentsBlock, containsLine, ensureLines, gitignoreWants } from '../projection/documents'
-import { embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow } from '../projection/embedded'
-import { sha256 } from '../projection/merge-policies'
+import { applyAgentsBlock, canonicalAgentsBlock, containsLine, embeddedAgentsBody, embeddedProjectTemplate, embeddedWorkflow, ensureLines, gitignoreWants, sha256 } from '../projection/documents'
 import { planRetirement } from './retirement'
 import { loadBaseManifest, serializeBaseManifest } from './manifest'
 import {

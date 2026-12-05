@@ -22,7 +22,7 @@
 ## What are the gate commands?
 - run from: the repository root
 - tests/types/package: `bash scripts/ci/test-zhrn-ts.sh`
-- release smoke: `bash scripts/ci/test-zhrn-ts-release.sh`
+- release smoke: `bash scripts/ci/test-zhrn-ts.sh --release`
 - hooks/guards: `bash scripts/ci/test-guards.sh`
 - agents: `bash scripts/ci/test-agent-models.sh`
 - lint/format: no separate repository-wide command; TypeScript typecheck runs in

@@ -6,7 +6,6 @@ on:
     paths:
       - "cli/**"
       - "scripts/ci/test-zhrn-ts.sh"
-      - "scripts/ci/test-zhrn-ts-release.sh"
       - ".monows/plans/**"
       - "skills/stages/**"
       - ".monows/WORKFLOW.md"
@@ -54,7 +53,7 @@ jobs:
           bun-version: 1.4.5
 
       - name: Build and smoke release binaries
-        run: bash scripts/ci/test-zhrn-ts-release.sh
+        run: bash scripts/ci/test-zhrn-ts.sh --release
 
   agent-models:
     # models.json role -> model policy matches agents/*.md frontmatter.
