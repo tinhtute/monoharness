@@ -68,6 +68,10 @@ export LC_ALL=C
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CORPUS="$ROOT/cli/tests/fixtures/plan-corpus"
+# The per-plan fixture trees live in corpus.bundle; TREE is their unpacked copy.
+TREE=$(mktemp -d)
+trap 'rm -rf "$TREE"' EXIT
+bash "$CORPUS/reconstruct.sh" --unpack "$TREE"
 TABLE="$CORPUS/before.tsv"
 
 # Reference sizes in bytes at 7c05f75 (data; the stage references are rewritten later).
@@ -149,7 +153,7 @@ compute() {
       }
       close $h;
     }
-  ' "$CORPUS" "$1" "$REF_BYTES" "$LOG_TAIL"
+  ' "$TREE" "$1" "$REF_BYTES" "$LOG_TAIL"
 }
 
 # rebuild DEST: runs reconstruct.sh; on failure names the plan and index it stopped at.
@@ -159,7 +163,7 @@ rebuild() {
   [ "$rc" -eq 0 ] && return 0
   printf '%s\n' "$out" | sed 's/^/  reconstruct: /' >&2
   printf '%s\n' "$out" | awk '/^MISMATCH /{printf "FAIL %s index %s: rebuilt snapshot does not match its manifest blob (%s)\n", $2, $3, substr($4,1,7)}' >&2
-  for m in "$CORPUS"/*/manifest.tsv; do
+  for m in "$TREE"/*/manifest.tsv; do
     slug=$(basename "$(dirname "$m")")
     while IFS="$(printf '\t')" read -r idx sha _; do
       [ "$idx" = index ] && continue
@@ -337,14 +341,14 @@ check_floor() {
   local e slug want got rows fail=0 d
   for e in $PINNED; do
     slug=${e%%:*}; want=${e##*:}
-    if [ -f "$CORPUS/$slug/manifest.tsv" ]; then
-      got=$(awk -F'\t' 'NR > 1 && $1 != "index" && $1 != "" {n++} END {print n + 0}' "$CORPUS/$slug/manifest.tsv")
+    if [ -f "$TREE/$slug/manifest.tsv" ]; then
+      got=$(awk -F'\t' 'NR > 1 && $1 != "index" && $1 != "" {n++} END {print n + 0}' "$TREE/$slug/manifest.tsv")
     else got=missing; fi
     if [ "$got" != "$want" ]; then if [ "$got" = missing ]; then echo "FAIL $slug: manifest.tsv missing (plan dir dropped), pinned $want transitions" >&2; else echo "FAIL $slug: manifest.tsv has $got transitions, pinned $want" >&2; fi; fail=1; fi
     rows=$(awk -F'\t' -v s="$slug" '!/^#/ && $1 == s {n++} END {print n + 0}' "$TABLE")
     if [ "$rows" != "$want" ]; then echo "FAIL $slug: before.tsv has $rows rows, pinned $want" >&2; fail=1; fi
   done
-  for d in "$CORPUS"/*/; do
+  for d in "$TREE"/*/; do
     [ -d "$d" ] || continue
     slug=$(basename "$d")
     case " $PINNED " in *" $slug:"*) ;; *) echo "FAIL $slug: plan dir is not in the pinned set" >&2; fail=1 ;; esac
@@ -388,7 +392,7 @@ check() {
   [ -f "$TABLE" ] || { echo "FAIL missing $TABLE" >&2; exit 1; }
   check_floor || { echo "bench-plan --check: FAIL (transition counts differ from the pinned set)" >&2; exit 1; }
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "$tmp" "$TREE"' EXIT
   rebuild "$tmp/snap" || { echo "bench-plan --check: FAIL (fixtures do not rebuild)" >&2; exit 1; }
   compute "$tmp/snap" > "$tmp/computed" || { echo "bench-plan --check: FAIL" >&2; exit 1; }
   grep -v '^#' "$TABLE" | awk -F'\t' '$1 != "plan"' > "$tmp/table" || true
@@ -426,7 +430,7 @@ case "${1:-}" in
     esac ;;
   --report) print_table; report_after ;;
   --recompute)
-    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp" "$TREE"' EXIT
     rebuild "$tmp/snap" || exit 1
     printf 'plan\tindex\tsha7\tdiff_bytes\tphysical_bytes\ttokens_read\n'
     compute "$tmp/snap" ;;

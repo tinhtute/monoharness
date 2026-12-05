@@ -5,7 +5,6 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 root=${SKILL_SCRIPTS_ROOT:-$here}
-fx="$here/scripts/ci/fixtures/skill-scripts"
 # Run from inside a Git hook, the caller's GIT_* would steer fixture repos.
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
@@ -13,6 +12,8 @@ unset $(git rev-parse --local-env-vars)
 tmp=$(mktemp -d)
 cleanup() { if command -v trash >/dev/null 2>&1; then trash "$tmp" 2>/dev/null || true; else rm -rf "${tmp:?}"; fi; }
 trap cleanup EXIT
+perl "$here/scripts/ci/bundle.pl" unpack "$here/scripts/ci/fixtures/skills.bundle" "$tmp/fx"
+fx="$tmp/fx/skill-scripts"
 
 pass=0
 fail=0

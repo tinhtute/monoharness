@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { executeTransaction, TransactionError } from '../../../src/transaction/plan'
-import { removeTempDirs, tempDir } from '../../helpers/tmp'
+import { removeTempDirs, tempDir } from '../../helpers'
 
 afterAll(removeTempDirs)
 

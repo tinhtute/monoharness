@@ -24,7 +24,7 @@ assert enforcement the repository does not have.
 bash scripts/ci/test-zhrn-ts.sh
 
 # [CI] TypeScript/Bun release dry-run — .github/workflows/cli-ci.yml, job `typescript-bun-release`
-bash scripts/ci/test-zhrn-ts-release.sh
+bash scripts/ci/test-zhrn-ts.sh --release
 
 # [CI] Agent model policy (agents/*.md vs models.json) — .github/workflows/cli-ci.yml, job `agent-models`
 bash scripts/ci/test-agent-models.sh

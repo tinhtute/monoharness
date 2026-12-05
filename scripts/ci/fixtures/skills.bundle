@@ -1,0 +1,222 @@
+=== bad-skill-link-escape/SKILL.bad.md 335 644
+---
+name: bad-skill-link-escape
+description: "Bad fixture: a relative link that climbs out of the skill directory must fail validate-skill.sh."
+---
+
+# Bad skill (escaping link)
+
+Read [the sibling fixture](../good-skill-metadata-version/SKILL.md) first, then [the other one][sib].
+
+[sib]: ../good-skill-metadata-comment-escape/SKILL.md
+
+=== bad-skill-metadata-colzero-comment/SKILL.bad.md 334 644
+---
+name: bad-skill-metadata-colzero-comment
+description: "Bad fixture: a column-0 comment inside metadata must not end the block, so the unquoted value after it must make validate-skill.sh exit non-zero."
+metadata:
+  version: "1"
+# a column-0 comment does not end a YAML block
+  bad: 1.0
+---
+
+# Bad skill (metadata column-0 comment)
+
+=== bad-skill-metadata-digit-key/SKILL.bad.md 181 644
+---
+name: bad-skill-metadata-digit-key
+description: "Bad fixture: a digit-leading metadata key with a bare value must fail."
+metadata:
+  v2: 1.0
+---
+
+# bad-skill-metadata-digit-key
+
+=== bad-skill-metadata-dotted-key/SKILL.bad.md 180 644
+---
+name: bad-skill-metadata-dotted-key
+description: "Bad fixture: a dotted metadata key with a list value must fail."
+metadata:
+  x.y: [a, b]
+---
+
+# bad-skill-metadata-dotted-key
+
+=== bad-skill-metadata-empty/SKILL.bad.md 174 644
+---
+name: bad-skill-metadata-empty
+description: "Bad fixture: an empty metadata block must make validate-skill.sh exit non-zero."
+metadata:
+---
+
+# Bad skill (metadata empty)
+
+=== bad-skill-metadata-inline/SKILL.bad.md 188 644
+---
+name: bad-skill-metadata-inline
+description: "Bad fixture: an inline metadata map must make validate-skill.sh exit non-zero."
+metadata: {version: 1.0}
+---
+
+# bad-skill-metadata-inline
+
+=== bad-skill-metadata-list/SKILL.bad.md 184 644
+---
+name: bad-skill-metadata-list
+description: "Bad fixture: a list under metadata must make validate-skill.sh exit non-zero."
+metadata:
+  - a
+  - 1.0
+---
+
+# Bad skill (metadata list)
+
+=== bad-skill-metadata-nonstring/SKILL.bad.md 250 644
+---
+name: bad-skill-metadata-nonstring
+description: "Bad fixture: a numeric metadata.version and a list metadata.tags must make validate-skill.sh exit non-zero."
+metadata:
+  version: 1.0
+  tags: [fixture, list]
+---
+
+# Bad skill (non-string metadata)
+
+=== bad-skill-metadata-quoted-key/SKILL.bad.md 198 644
+---
+name: bad-skill-metadata-quoted-key
+description: "Bad fixture: a quoted metadata key must make validate-skill.sh exit non-zero."
+metadata:
+  "my key": 1.0
+---
+
+# Bad skill (metadata quoted-key)
+
+=== bad-skill-metadata-space-key/SKILL.bad.md 200 644
+---
+name: bad-skill-metadata-space-key
+description: "Bad fixture: a metadata key with a space must make validate-skill.sh exit non-zero."
+metadata:
+  my key: 1.0
+---
+
+# Bad skill (metadata space-key)
+
+=== bad-skill-toplevel-quoted/SKILL.bad.md 201 644
+---
+name: bad-skill-toplevel-quoted
+"version": "1.0.0"
+description: "Bad fixture: a quoted top-level version key must make validate-skill.sh exit non-zero."
+---
+
+# Bad skill (quoted top-level version)
+
+=== bad-skill-toplevel-spaced/SKILL.bad.md 193 644
+---
+name: bad-skill-toplevel-spaced
+tags : "fixture"
+description: "Bad fixture: a spaced top-level tags key must make validate-skill.sh exit non-zero."
+---
+
+# Bad skill (spaced top-level tags)
+
+=== bad-skill-toplevel-version/SKILL.bad.md 207 644
+---
+name: bad-skill-toplevel-version
+version: "1.0.0"
+tags: [fixture]
+description: "Bad fixture: a top-level version and tags must make validate-skill.sh exit non-zero."
+---
+
+# Bad skill (top-level version)
+
+=== good-skill-metadata-comment-escape/SKILL.md 247 644
+---
+name: good-skill-metadata-comment-escape
+description: "Good fixture: a quoted value with a trailing comment and an escaped quote must pass."
+metadata:
+  version: "1.0.0"  # pinned
+  note: "say \"hi\""
+---
+
+# good-skill-metadata-comment-escape
+
+=== good-skill-metadata-version/SKILL.md 247 644
+---
+name: good-skill-metadata-version
+description: "Good fixture: version and tags under metadata as strings must pass validate-skill.sh with no error."
+metadata:
+  version: "1.0.0"
+  tags: "fixture, metadata"
+---
+
+# Good skill (metadata version)
+
+=== skill-scripts/bad-prompt.txt 44 644
+Field: SRE incident response
+Raw: some logs
+
+=== skill-scripts/good-prompt.txt 205 644
+Field: SRE incident response
+Raw: ./logs/incident.log
+Instruments: grep, jq
+Assumption: the outage began after the deploy
+Judge: cargo test --test outage
+Pass: exit 0 and 12 tests green
+Fail: any test red
+
+=== skill-scripts/pr-state-bin/gh 3984 755
+#!/usr/bin/env bash
+# Fake gh for the pr-state.sh cases in scripts/ci/test-skill-scripts.sh.
+# Answers `gh pr view <n> --json <fields>` for PRs 1 and 2 with payloads shaped
+# like real gh output; fails like gh (stderr, exit 1) for any other PR or call.
+set -euo pipefail
+if [ "${1:-}" != pr ] || [ "${2:-}" != view ] || [ "${4:-}" != --json ]; then
+	echo "fake gh: unsupported call: $*" >&2
+	exit 1
+fi
+case "${3:-}" in
+1)
+	# risk-verdict ran twice in one workflow: the newer SUCCESS is listed first.
+	# e2e ran twice too, in real gh order: the older FAILURE first, the newer
+	# SUCCESS after it. Only "latest startedAt wins" gives 4/1/1: counting every
+	# run, first in the array, and last in the array each miss on one pair.
+	cat <<'JSON'
+{"headRefOid":"1111111111111111111111111111111111111111","number":1,"state":"OPEN","statusCheckRollup":[
+{"__typename":"CheckRun","completedAt":"2026-11-19T16:05:10Z","conclusion":"SUCCESS","name":"risk-verdict","startedAt":"2026-11-19T16:05:04Z","status":"COMPLETED","workflowName":"risk-verdict"},
+{"__typename":"CheckRun","completedAt":"2026-11-19T16:02:02Z","conclusion":"SUCCESS","name":"build-test","startedAt":"2026-11-19T16:01:40Z","status":"COMPLETED","workflowName":"cli-ci"},
+{"__typename":"CheckRun","completedAt":"2026-11-19T16:01:46Z","conclusion":"FAILURE","name":"risk-verdict","startedAt":"2026-11-19T16:01:40Z","status":"COMPLETED","workflowName":"risk-verdict"},
+{"__typename":"CheckRun","completedAt":"2026-11-19T16:01:55Z","conclusion":"FAILURE","name":"e2e","startedAt":"2026-11-19T16:01:41Z","status":"COMPLETED","workflowName":"cli-ci"},
+{"__typename":"CheckRun","completedAt":"2026-11-19T16:04:30Z","conclusion":"SUCCESS","name":"e2e","startedAt":"2026-11-19T16:04:00Z","status":"COMPLETED","workflowName":"cli-ci"},
+{"__typename":"CheckRun","completedAt":"2026-11-19T16:01:50Z","conclusion":"FAILURE","name":"lint","startedAt":"2026-11-19T16:01:41Z","status":"COMPLETED","workflowName":"cli-ci"},
+{"__typename":"CheckRun","completedAt":"0001-01-01T00:00:00Z","conclusion":"","name":"doc-links","startedAt":"2026-11-19T16:01:42Z","status":"IN_PROGRESS","workflowName":"docs-ci"},
+{"__typename":"StatusContext","context":"ci/external","startedAt":"2026-11-19T16:01:43Z","state":"SUCCESS","targetUrl":""}
+],"updatedAt":"2026-11-19T16:07:50Z"}
+JSON
+	;;
+2)
+	# Two "build" jobs from different workflows are two checks, not a rerun.
+	cat <<'JSON'
+{"headRefOid":"2222222222222222222222222222222222222222","number":2,"state":"MERGED","statusCheckRollup":[
+{"__typename":"StatusContext","context":"ci/a","startedAt":"2026-11-20T09:00:00Z","state":"ERROR","targetUrl":""},
+{"__typename":"StatusContext","context":"ci/b","startedAt":"2026-11-20T09:00:01Z","state":"PENDING","targetUrl":""},
+{"__typename":"CheckRun","completedAt":"2026-11-20T09:01:00Z","conclusion":"SKIPPED","name":"deploy","startedAt":"2026-11-20T09:00:02Z","status":"COMPLETED","workflowName":"cd"},
+{"__typename":"CheckRun","completedAt":"2026-11-20T09:01:00Z","conclusion":"CANCELLED","name":"e2e","startedAt":"2026-11-20T09:00:03Z","status":"COMPLETED","workflowName":"cd"},
+{"__typename":"CheckRun","completedAt":"2026-11-20T09:01:00Z","conclusion":"NEUTRAL","name":"advice","startedAt":"2026-11-20T09:00:04Z","status":"COMPLETED","workflowName":"lint"},
+{"__typename":"CheckRun","completedAt":"0001-01-01T00:00:00Z","conclusion":"","name":"slow","startedAt":"2026-11-20T09:00:05Z","status":"QUEUED","workflowName":"lint"},
+{"__typename":"CheckRun","completedAt":"2026-11-20T09:01:00Z","conclusion":"SUCCESS","name":"build","startedAt":"2026-11-20T09:00:06Z","status":"COMPLETED","workflowName":"web"},
+{"__typename":"CheckRun","completedAt":"2026-11-20T09:01:00Z","conclusion":"SUCCESS","name":"build","startedAt":"2026-11-20T09:00:07Z","status":"COMPLETED","workflowName":"api"}
+],"updatedAt":"2026-11-20T09:05:00Z"}
+JSON
+	;;
+*)
+	echo "GraphQL: Could not resolve to a PullRequest with the number of ${3:-}. (repository.pullRequest)" >&2
+	exit 1
+	;;
+esac
+
+=== skill-scripts/session.jsonl 331 644
+{"type":"user","message":{"content":"fix the build"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}}],"usage":{"input_tokens":10,"output_tokens":5}}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"boom","is_error":true}]}}
+

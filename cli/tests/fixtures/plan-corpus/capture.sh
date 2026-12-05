@@ -35,7 +35,7 @@ history() {
 
 for entry in $REPLAY; do
   slug=${entry%%:*}; want=${entry##*:}
-  dir="$OUT/$slug"
+  dir="$WORK/tree/$slug"
   mkdir -p "$dir"
   history "$slug" > "$WORK/hist"
   got=$(grep -c . "$WORK/hist" || true)
@@ -63,6 +63,7 @@ for entry in $REPLAY; do
     i=$((i + 1))
   done < "$WORK/hist"
 done
+perl "$(git rev-parse --show-toplevel)/scripts/ci/bundle.pl" pack "$WORK/tree" > "$OUT/corpus.bundle"
 
 # Corpus statistics: one row per archived plan at the source commit.
 : > "$WORK/all-commits"
@@ -89,17 +90,26 @@ totals=$(awk -F'\t' 'NR>1{n++; b+=$2; l+=$3; v+=$4; p+=$5; c+=$6} END{printf "%d
 
 cat > "$OUT/reconstruct.sh" <<'RECON'
 #!/usr/bin/env bash
-# Rebuilds every per-commit snapshot of each replay plan from this directory alone
+# Rebuilds every per-commit snapshot of each replay plan from corpus.bundle alone
 # (no git history needed) and checks each against its manifest blob id.
 # Usage: bash reconstruct.sh [DEST_DIR]   DEST_DIR receives <slug>/<index>-<sha7>.md
+#        bash reconstruct.sh --unpack DIR  writes the raw fixture tree (<slug>/manifest.tsv,
+#                                          snapshots, patches) to DIR and checks nothing
 set -euo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
+BUNDLE="$HERE/../../../../scripts/ci/bundle.pl"
+if [ "${1:-}" = --unpack ]; then
+  perl "$BUNDLE" unpack "$HERE/corpus.bundle" "${2:?reconstruct.sh --unpack DIR}"
+  exit 0
+fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+perl "$BUNDLE" unpack "$HERE/corpus.bundle" "$WORK/tree"
+TREE="$WORK/tree"
 DEST=${1:-}
 fail=0
-for manifest in "$HERE"/*/manifest.tsv; do
+for manifest in "$TREE"/*/manifest.tsv; do
   slug=$(basename "$(dirname "$manifest")")
   rm -f "$WORK/plan.md"
   ok=0; total=0
@@ -107,9 +117,9 @@ for manifest in "$HERE"/*/manifest.tsv; do
     [ "$idx" = index ] && continue
     total=$((total + 1))
     case "$file" in
-      *.snapshot) cp "$HERE/$slug/$file" "$WORK/plan.md" ;;
-      *.patch) if [ -s "$HERE/$slug/$file" ]; then
-                 (cd "$WORK" && git apply -p1 "$HERE/$slug/$file")
+      *.snapshot) cp "$TREE/$slug/$file" "$WORK/plan.md" ;;
+      *.patch) if [ -s "$TREE/$slug/$file" ]; then
+                 (cd "$WORK" && git apply -p1 "$TREE/$slug/$file")
                fi ;;
     esac
     got=$(git hash-object "$WORK/plan.md")
@@ -128,15 +138,15 @@ RECON
 cat > "$OUT/README.md" <<README
 # plan-corpus fixtures
 
-Captured from commit \`$SRC_FULL\` (\`$SRC\`) by \`capture.sh\`, so a checkout without git history can replay the archived plans byte-exactly. Do not edit the captured tree by hand: rerun \`bash cli/tests/fixtures/plan-corpus/capture.sh\` from the repository root. That regenerates the per-plan directories, \`stats.tsv\`, \`reconstruct.sh\` and this README, but not \`before.tsv\` or \`latency-before.tsv\`, which are measurements.
+Captured from commit \`$SRC_FULL\` (\`$SRC\`) by \`capture.sh\`, so a checkout without git history can replay the archived plans byte-exactly. Do not edit the captured tree by hand: rerun \`bash cli/tests/fixtures/plan-corpus/capture.sh\` from the repository root. That regenerates \`corpus.bundle\`, \`stats.tsv\`, \`reconstruct.sh\` and this README, but not \`before.tsv\` or \`latency-before.tsv\`, which are measurements.
 
 ## Layout
 
-- \`<slug>/\` for each replay plan: skills-to-monoclaudian (4 commits), split-monoclaudian (5), post-cutover-hardening (61). Each commit that touched the plan, followed across the \`.harness/plans/\` and \`.monows/plans/\` renames with \`git log --follow\`, is one transition.
+- \`corpus.bundle\`: the per-plan fixture trees in one text file (\`scripts/ci/bundle.pl\` format; \`bash reconstruct.sh --unpack DIR\` writes them out). Inside it, \`<slug>/\` for each replay plan: skills-to-monoclaudian (4 commits), split-monoclaudian (5), post-cutover-hardening (61). Each commit that touched the plan, followed across the \`.harness/plans/\` and \`.monows/plans/\` renames with \`git log --follow\`, is one transition.
   - \`000-<sha7>.snapshot\`: the plan as of its first commit.
   - \`NNN-<sha7>.patch\`: the change from snapshot NNN-1 to snapshot NNN, applied with \`git apply -p1\` to a file named \`plan.md\`. A zero-byte patch is a commit that only renamed the plan.
   - \`manifest.tsv\`: index, full commit SHA, path at that commit, bytes, blob id, fixture file.
-- \`reconstruct.sh [DEST]\`: rebuilds every snapshot from the fixtures alone, checks each against its manifest blob id with \`git hash-object\`, and optionally writes them to DEST.
+- \`reconstruct.sh [DEST]\`: rebuilds every snapshot from \`corpus.bundle\` alone, checks each against its manifest blob id with \`git hash-object\`, and optionally writes them to DEST.
 - \`stats.tsv\`: one row per archived plan in \`.monows/plans/completed/\` at the source commit (README.md excluded): plan, bytes, log, validation, phases, commits. \`bench-plan.sh\` prints its totals and \`--check\` verifies them (and the three replayed plans' rows against their last snapshot). The other 20 rows are checked by totals only: a compensating edit between two of them passes, and only a \`capture.sh\` rerun with history (\`diff -r\`) catches it.
 - \`capture.sh [OUT]\`: regenerates the captured tree above (README.md, reconstruct.sh and a copy of itself included); it does not write \`before.tsv\` or \`latency-before.tsv\`.
 - \`before.tsv\`: per-transition numbers for today's plan writes (diff_bytes, physical_bytes, tokens_read, wall_ms). Produced by \`bash scripts/ci/bench-plan.sh --recompute\` for the computed columns, with wall_ms measured once by hand. \`bash scripts/ci/bench-plan.sh --check\` asserts the computed columns and the per-plan counts 4/5/61 against the fixtures. wall_ms is indicative only: host-noisy, 8 NA rows, and two plans' medians rest on one sample.

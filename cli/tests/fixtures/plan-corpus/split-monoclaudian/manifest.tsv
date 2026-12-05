@@ -1,6 +1,0 @@
-index	commit	path	bytes	blob	file
-000	e46bb726be29d0561ae84ff11d55f29270f91be6	.harness/plans/active/split-monoclaudian.md	14120	177e2384a91aa29c0af9da377204d3c76f0c178a	000-e46bb72.snapshot
-001	0d44308a79e26a920fe81aa689135da1ac0e9ebb	.harness/plans/active/split-monoclaudian.md	16794	d1f38ff8301fe65f512bc09143a6e3d9a4c2867a	001-0d44308.patch
-002	3b0ad52d0171afd062ad7939592667ec47843470	.harness/plans/completed/split-monoclaudian.md	16794	d1f38ff8301fe65f512bc09143a6e3d9a4c2867a	002-3b0ad52.patch
-003	7cd493c1f9ef7442eadeb9c1a8aef64b40d0211f	.harness/plans/completed/split-monoclaudian.md	16950	cc3ba41f514f9debc247879f698328fbf380be7d	003-7cd493c.patch
-004	70d60162e4c56c28fe8824d3b27e07e3fd51b000	.monows/plans/completed/split-monoclaudian.md	16950	cc3ba41f514f9debc247879f698328fbf380be7d	004-70d6016.patch

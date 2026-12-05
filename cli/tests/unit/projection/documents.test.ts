@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { agentsBlockOf, applyAgentsBlock, ensureLines } from '../../../src/projection/documents'
 import { BLOCK_BEGIN, BLOCK_END } from '../../../src/installer/paths'
 
@@ -20,4 +22,12 @@ describe('managed document projection', () => {
     const withLines = ensureLines('node_modules\n', ['# zhrn managed set', '/.zhrn/'])
     expect(withLines).toBe('node_modules\n# zhrn managed set\n/.zhrn/\n')
   })
+})
+
+const repoRoot = resolve(import.meta.dir, '../../../..')
+
+test('embedded workflow remains byte-identical to the repository projection', () => {
+  const embedded = readFileSync(join(repoRoot, 'cli/docs/embedded/WORKFLOW.md'))
+  const projected = readFileSync(join(repoRoot, '.monows/WORKFLOW.md'))
+  expect(projected).toEqual(embedded)
 })
