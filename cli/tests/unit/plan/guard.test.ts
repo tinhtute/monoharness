@@ -485,6 +485,19 @@ describe('runGuard', () => {
   const OKP = ['p: build 1 output,unit\ttest -f README.md', 'p: ship 1 output,unit\ttest -f README.md']
   const HOK = hash('output,unit', 'test -f README.md')
 
+  test('the restore next works for a newly added plan that was never committed', async () => {
+    const r = repo()
+    r.plan('---\nzhrn-plan: 1\nlane: huge\n---\n# demo\n')
+    const g = await r.guard('--staged')
+    expect(g.code).toBe(1)
+    const next = g.err.slice(g.err.indexOf('; next: ') + 8).trim()
+    expect(next.startsWith('git ')).toBe(true)
+    const sh = Bun.spawnSync(['sh', '-c', next], { cwd: r.dir, env: r.env, stdout: 'pipe', stderr: 'pipe' })
+    expect(sh.exitCode).toBe(0)
+    expect(r.git('status', '--porcelain')).toBe('')
+    expect((await r.guard('--staged')).code).toBe(0)
+  })
+
   test('nothing staged under .monows/plans exits 0', async () => {
     expect((await repo().guard()).code).toBe(0)
   })
@@ -502,7 +515,7 @@ describe('runGuard', () => {
     r.plan(planText(...HEAD, ...OKP, line.replace('REQUEST_CHANGES', 'APPROVED')))
     const edited = await r.guard('--staged')
     expect(edited.code).toBe(1)
-    expect(edited.err).toMatch(/^refused: demo v build 1: line changed or removed; committed lines are append-only; next: git checkout HEAD -- \.monows\/plans\/active\/demo\.md\n$/)
+    expect(edited.err).toMatch(/^refused: demo v build 1: line changed or removed; committed lines are append-only; next: git stash push -u -- \.monows\/plans\/active\/demo\.md\n$/)
     r.plan(planText(...HEAD, ...OKP, line, 'v: build 2 APPROVED gate same-session m ' + head + ' ' + HOK))
     const gated = await r.guard('--staged')
     expect(gated.code).toBe(0)
@@ -585,7 +598,7 @@ describe('runGuard', () => {
     // The staged copy is the parent's: the p edit is still refused, the v line is not re-run.
     const out = await r.guard('--staged', side)
     expect(out.out).toBe('')
-    expect(out.err).toBe('refused: demo p build 1: line changed or removed; proof sets change only through amend, which appends; next: git checkout HEAD -- ' + PATH + '\n')
+    expect(out.err).toBe('refused: demo p build 1: line changed or removed; proof sets change only through amend, which appends; next: git stash push -u -- ' + PATH + '\n')
   })
 
   test('--range guards the plan between two commits, and an empty-tree base works', async () => {

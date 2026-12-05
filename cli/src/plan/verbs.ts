@@ -13,7 +13,7 @@
 // guard re-runs them (Q7). `migrate` lives in its own module and reaches
 // runVerb through the deps seam (VerbDeps.migrate).
 
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { accessSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   appendRecord,
@@ -341,14 +341,32 @@ async function acquireLock(path: string, waitMs: number): Promise<(() => void) |
   }
 }
 
-/** Runs fn holding the plan's lock; refuses when the lock stays taken. */
+const UNWRITABLE = ['EACCES', 'EPERM', 'EROFS']
+
+/** A permission error on the plan or its directory as a refusal (PS2, R6); null for any other error. */
+function unwritable(sel: Selected, error: unknown): Refusal | null {
+  const { code, path } = error as { code?: string; path?: string }
+  if (code === undefined || !UNWRITABLE.includes(code)) return null
+  const target = path === sel.path ? sel.path : dirname(sel.path)
+  return REFUSALS.planUnwritable(code, target.slice(sel.root.length + 1))
+}
+
+/** Runs fn holding the plan's lock; refuses when the lock stays taken or the plan cannot be written. */
 async function locked(sel: Selected, ctx: PlanContext, deps: VerbDeps, fn: () => Promise<number> | number): Promise<number> {
-  const release = await acquireLock(sel.path, deps.lockWaitMs ?? LOCK_WAIT_MS)
-  if (release === null) return refuse(ctx, REFUSALS.planLocked(lockPath(sel.path).slice(sel.root.length + 1), sel.p))
   try {
-    return await fn()
-  } finally {
-    release()
+    const release = await acquireLock(sel.path, deps.lockWaitMs ?? LOCK_WAIT_MS)
+    if (release === null) return refuse(ctx, REFUSALS.planLocked(lockPath(sel.path).slice(sel.root.length + 1), sel.p))
+    try {
+      // A read-only plan would still be replaced by the rename; honour its mode.
+      if (existsSync(sel.path)) accessSync(sel.path, constants.W_OK)
+      return await fn()
+    } finally {
+      release()
+    }
+  } catch (error) {
+    const r = unwritable(sel, error)
+    if (r === null) throw error
+    return refuse(ctx, r)
   }
 }
 
@@ -434,7 +452,13 @@ async function verbNew(args: string[], ctx: PlanContext, deps: VerbDeps): Promis
   let rc = 0
   for (const set of sets) for (const cmd of set.proofs) rc = Math.max(rc, await deps.runProof(cmd, root, ctx.env))
   const text = serializeBlock({ version: 1, lane, base: { sha: head, rc }, phases, records })
-  mkdirSync(dirname(path), { recursive: true })
+  try {
+    mkdirSync(dirname(path), { recursive: true })
+  } catch (error) {
+    const r = unwritable({ root, slug, path, p: '' }, error)
+    if (r === null) throw error
+    return refuse(ctx, r)
+  }
   // The proofs ran unlocked; the body is read again under the lock, right before the write.
   return locked({ root, slug, path, p: '' }, ctx, deps, () => {
     const body = bodyOf()

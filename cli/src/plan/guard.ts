@@ -191,8 +191,9 @@ function proofRefusals(label: string, proofs: string[], env: RuleEnv, next: stri
 
 // ── New shape: the block ────────────────────────────────────────────────────
 
+/** Undoes the plan change: back to HEAD when tracked, out of the index and tree when newly added. */
 function restore(path: string): string {
-  return 'git checkout HEAD -- ' + path
+  return 'git stash push -u -- ' + path
 }
 
 function gateCommand(phase: string, lane: Lane): string {
